@@ -1,0 +1,106 @@
+/*
+ * SPDX-License-Identifier: MIT
+ * Copyright (c) 2026 Moisés Pita Merino
+ */
+package es.vistavial.application;
+
+import es.vistavial.domain.GeoPoint;
+import java.util.concurrent.ConcurrentHashMap;
+
+/**
+ * Estima la velocidad de cada usuario a partir de las actualizaciones de su ubicación en tiempo real.
+ *
+ * <p>Si la velocidad entre dos muestras consecutivas del mismo mensaje supera {@link #SPEED_LIMIT_KMH}, el usuario se
+ * considera en movimiento. El bot no bloquea la información: pide al usuario que confirme que viaja como
+ * <b>acompañante</b> (no conduce). La confirmación dura mientras siga compartiendo esa misma ubicación en tiempo real;
+ * si empieza a compartir otra, o la anterior caduca, se vuelve a pedir.
+ */
+public final class MotionGuard {
+
+    /** Velocidad a partir de la cual se considera que el usuario se desplaza en un vehículo. */
+    public static final double SPEED_LIMIT_KMH = 10;
+
+    /**
+     * Última muestra de la ubicación en directo de un usuario.
+     *
+     * @param messageId mensaje de la ubicación en directo (identifica la sesión)
+     * @param point     posición
+     * @param time      instante de la muestra (segundos Unix)
+     * @param expires   fin de la ubicación en directo (segundos Unix)
+     * @param moving    la velocidad respecto a la muestra anterior superaba el límite
+     * @param passenger el usuario confirmó que viaja como acompañante en esta sesión
+     */
+    private record Sample(long messageId, GeoPoint point, long time, long expires, boolean moving,
+            boolean passenger) {
+    }
+
+    private final ConcurrentHashMap<Long, Sample> samples = new ConcurrentHashMap<>();
+
+    /**
+     * Registra una muestra de ubicación en directo.
+     *
+     * @param user          usuario
+     * @param messageId     mensaje de Telegram que contiene la ubicación en directo
+     * @param point         posición
+     * @param startedAt     inicio de la ubicación en directo (segundos Unix)
+     * @param time          instante de esta muestra (segundos Unix)
+     * @param livePeriodSec duración de la ubicación en directo
+     */
+    public void update(long user, long messageId, GeoPoint point, long startedAt, long time, long livePeriodSec) {
+        samples.compute(user, (k, previous) -> {
+            boolean sameSession = previous != null && previous.messageId == messageId;
+            if (sameSession && time <= previous.time) {
+                return previous;
+            }
+            boolean moving = sameSession
+                    && previous.expires >= time
+                    && speedKmh(previous.point, point, time - previous.time) > SPEED_LIMIT_KMH;
+            long expires = livePeriodSec >= 0x7FFFFFFF ? Long.MAX_VALUE : startedAt + livePeriodSec;
+            return new Sample(messageId, point, time, expires, moving, sameSession && previous.passenger);
+        });
+    }
+
+    /** Velocidad media entre dos posiciones separadas {@code seconds} segundos, en km/h. */
+    static double speedKmh(GeoPoint a, GeoPoint b, long seconds) {
+        return seconds <= 0 ? 0 : a.distanceKm(b) * 3600 / seconds;
+    }
+
+    /** Muestra vigente del usuario; si su ubicación en directo ya terminó, la olvida y devuelve {@code null}. */
+    private Sample current(long user, long now) {
+        Sample s = samples.get(user);
+        if (s != null && now >= s.expires) {
+            samples.remove(user, s);
+            return null;
+        }
+        return s;
+    }
+
+    /** Indica si el usuario parece desplazarse en el instante {@code now} (segundos Unix). */
+    public boolean isMoving(long user, long now) {
+        Sample s = current(user, now);
+        return s != null && s.moving;
+    }
+
+    /** Indica si el usuario confirmó que viaja como acompañante en la ubicación en directo actual. */
+    public boolean isPassenger(long user, long now) {
+        Sample s = current(user, now);
+        return s != null && s.passenger;
+    }
+
+    /** {@code true} si el usuario se desplaza y aún no ha confirmado que viaja como acompañante. */
+    public boolean needsConsent(long user, long now) {
+        Sample s = current(user, now);
+        return s != null && s.moving && !s.passenger;
+    }
+
+    /** Olvida las ubicaciones en directo que ya terminaron. */
+    public void purge(long now) {
+        samples.values().removeIf(s -> now >= s.expires);
+    }
+
+    /** Registra que el usuario viaja como acompañante hasta que termine la ubicación en directo actual. */
+    public void confirmPassenger(long user) {
+        samples.computeIfPresent(user, (k, s) ->
+                new Sample(s.messageId, s.point, s.time, s.expires, s.moving, true));
+    }
+}

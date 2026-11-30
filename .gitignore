@@ -1,0 +1,30 @@
+# Compilación
+/target/
+/vistavialbot.jar
+*.class
+
+# Configuración local y secretos (¡nunca al repositorio!)
+/config/application.properties
+.env
+*.env
+
+# Datos y registros en tiempo de ejecución
+/data/
+/logs/
+*.db
+*.db-shm
+*.db-wal
+*.log
+
+# IDE y sistema
+.idea/
+*.iml
+.vscode/
+.settings/
+.project
+.classpath
+.DS_Store
+Thumbs.db
+
+# Prompt original del proyecto (contiene el token)
+/prompt-bot-dgt.md

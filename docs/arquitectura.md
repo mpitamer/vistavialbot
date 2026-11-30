@@ -1,0 +1,76 @@
+# Arquitectura
+
+Vista Vial sigue una arquitectura **hexagonal** (puertos y adaptadores): la lógica de negocio no sabe nada de
+Telegram, de la DGT ni de SQLite, de modo que cualquiera de ellos puede sustituirse sin tocar el resto.
+
+```mermaid
+flowchart LR
+    subgraph Adaptadores de entrada
+        LP[LongPollingSource<br/>getUpdates]
+    end
+    subgraph Telegram
+        BC[BotController<br/>pantallas y flujos]
+        V[Views + Texts<br/>formato e idiomas]
+        M[Messenger<br/>envío y edición]
+        AS[AlertScheduler<br/>alertas y avisos]
+    end
+    subgraph Núcleo
+        D[domain<br/>Camera, Incident, Direction…]
+        A[application<br/>CameraCatalog, GeoGrid,<br/>Corridor, MotionGuard]
+    end
+    subgraph Adaptadores de salida
+        TF[TrafficFeeds<br/>DATEX II DGT + SCT]
+        IC[ImageCache]
+        DB[SqliteUserRepository]
+        TC[TelegramClient]
+    end
+    LP --> BC
+    BC --> V
+    BC --> M --> TC
+    AS --> BC
+    BC --> A --> D
+    BC -. TrafficSource .-> TF
+    BC -. ImageProvider .-> IC
+    BC -. UserRepository .-> DB
+```
+
+## Paquetes
+
+| Paquete | Responsabilidad |
+| --- | --- |
+| `domain` | Modelo inmutable: `Camera`, `Incident`, `Panel`, `Direction`, `IncidentType`, `RoadQuery`, utilidades de carreteras. |
+| `application` | Algoritmos sin dependencias externas: índice de cámaras por carretera y PK, rejilla espacial, corredor de ruta, detector de movimiento y semáforo. |
+| `ports` | Interfaces entre capas: `TrafficSource`, `ImageProvider`, `UserRepository`, `MessageGateway`, `UpdateSource`. |
+| `adapters.dgt` | Descarga periódica y lectura en streaming (StAX) de las publicaciones DATEX II 3.7; fuentes autonómicas opcionales. |
+| `adapters.cache` | Caché LRU de imágenes con caducidad, validación y conversión a JPEG. |
+| `adapters.persistence` | SQLite con migraciones automáticas del esquema. |
+| `adapters.telegram` | Cliente de la Bot API, long polling, teclados, textos, formato y lógica de conversación. |
+| `bootstrap` | Configuración y arranque. |
+
+## Decisiones
+
+- **Java 21 y un único JAR.** Hilos virtuales para atender a cada usuario en su propio «carril» (orden garantizado por
+  usuario, paralelismo entre usuarios) sin agotar hilos del sistema.
+- **Sin framework de Telegram.** La Bot API es HTTP + JSON; un cliente propio de unas 150 líneas sobre el `HttpClient`
+  del JDK da control total sobre los tiempos de espera, el error 429 (`retry_after`) y la subida de imágenes, y evita
+  dependencias que cambian de versión con frecuencia.
+- **Lectura en streaming.** Las publicaciones de la DGT ocupan varios megas; StAX las procesa en una pasada con
+  memoria constante. Cada `situation` se convierte en una única incidencia que reúne todos sus registros.
+- **Tolerancia a fallos.** Si una descarga falla se conservan los últimos datos válidos, el bot informa de su
+  antigüedad y `/stats` muestra el error.
+- **Imágenes subidas por el bot.** Se descargan, validan y suben a Telegram, en lugar de pasar la URL: así se detectan
+  imágenes vacías o caducadas y se evita que Telegram reciba errores de los servidores de origen.
+- **Textos externos.** Todo texto visible está en `messages_*.properties`; los botones llevan un prefijo de versión
+  para reconocer los de mensajes antiguos.
+
+## Paso a webhook o serverless
+
+1. Implementar `UpdateSource` con un endpoint HTTP que valide la cabecera `X-Telegram-Bot-Api-Secret-Token` y entregue
+   cada actualización a `BotController.enqueue` (o `handle`, en un entorno sin estado).
+2. Sustituir SQLite por una base de datos gestionada implementando `UserRepository`.
+3. Llevar el estado efímero de conversación (`BotController.Session`) y de movimiento (`MotionGuard`) a un almacén
+   compartido (Redis, DynamoDB…).
+4. Ejecutar `TrafficFeeds` como tarea programada que publique los catálogos en un almacenamiento común, y
+   `AlertScheduler.tick` desde un programador externo cada minuto.
+
+El `Dockerfile` incluido ya permite ejecutar la versión actual en cualquier servidor con Docker.

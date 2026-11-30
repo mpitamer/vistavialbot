@@ -1,0 +1,190 @@
+/*
+ * SPDX-License-Identifier: MIT
+ * Copyright (c) 2026 Moisés Pita Merino
+ */
+package es.vistavial.adapters.telegram;
+
+import es.vistavial.domain.Incident;
+import es.vistavial.ports.TrafficSource;
+import es.vistavial.ports.UserRepository;
+import es.vistavial.ports.UserRepository.Alarm;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.ZonedDateTime;
+import java.time.format.DateTimeFormatter;
+import java.time.temporal.ChronoUnit;
+import java.util.HashSet;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
+import java.util.function.BiConsumer;
+import java.util.function.Supplier;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+/**
+ * Comprueba periódicamente las alertas «Mi trayecto» y los avisos de incidencias graves en favoritos.
+ *
+ * <p>Cada envío se registra en la base de datos para no repetirlo tras un reinicio.
+ */
+public final class AlertScheduler implements AutoCloseable {
+
+    private static final Logger log = LoggerFactory.getLogger(AlertScheduler.class);
+    /** Formato de las horas de las alertas. */
+    private static final DateTimeFormatter HH_MM = DateTimeFormatter.ofPattern("HH:mm");
+    /** Si el parte de incidencias es más antiguo, no se envían avisos para no notificar información caducada. */
+    static final Duration MAX_INCIDENT_AGE = Duration.ofMinutes(15);
+    /** Incidencias como máximo por aviso, para que el mensaje siga siendo legible. */
+    private static final int MAX_WARNINGS_PER_MESSAGE = 4;
+
+    /** Como mucho se recuperan los minutos de los últimos 10 min (por ejemplo, tras suspender el equipo). */
+    private static final int MAX_CATCH_UP_MINUTES = 10;
+
+    private final UserRepository users;
+    private final TrafficSource feeds;
+    private final BotController bot;
+    private final Supplier<Instant> clock;
+    /** Ejecuta cada entrega en el carril de su usuario. */
+    private final BiConsumer<Long, Runnable> dispatcher;
+    /** Temporizador de las comprobaciones periódicas. */
+    private final ScheduledExecutorService timer =
+            Executors.newSingleThreadScheduledExecutor(Thread.ofVirtual().name("alerts").factory());
+    /** Último minuto cuyas alertas ya se revisaron. */
+    private LocalDateTime lastMinute;
+    /** Parte de incidencias con el que se calcularon los últimos avisos (solo se repite cuando llega uno nuevo). */
+    private Instant lastWarnings;
+
+    /** Crea el programador; cada entrega se ejecuta en el carril de su usuario del {@link BotController}. */
+    public AlertScheduler(UserRepository users, TrafficSource feeds, BotController bot, Supplier<Instant> clock) {
+        this(users, feeds, bot, clock, bot::submit);
+    }
+
+    /**
+     * @param dispatcher ejecuta cada entrega en el carril de su usuario, para que muchas alertas a la misma hora se
+     *                   envíen en paralelo sin retrasar la revisión del minuto siguiente
+     */
+    AlertScheduler(UserRepository users, TrafficSource feeds, BotController bot, Supplier<Instant> clock,
+            BiConsumer<Long, Runnable> dispatcher) {
+        this.users = users;
+        this.feeds = feeds;
+        this.bot = bot;
+        this.clock = clock;
+        this.dispatcher = dispatcher;
+    }
+
+    /** Empieza las comprobaciones periódicas: la primera a los 5 s y después cada 15 s. */
+    public void start() {
+        timer.scheduleWithFixedDelay(() -> {
+            try {
+                tick(clock.get().atZone(Texts.MADRID));
+            } catch (Exception e) {
+                log.warn("Error al comprobar las alertas: {}", e.toString());
+            }
+        }, 5, 15, TimeUnit.SECONDS);
+    }
+
+    /**
+     * Ejecuta una comprobación para el instante indicado (público para las pruebas).
+     *
+     * <p>Se revisa cada minuto una sola vez, aunque la comprobación se ejecute cada 15 s, y se recuperan los minutos
+     * que se hayan saltado (equipo ocupado o suspendido), de modo que ninguna alerta se pierde ni se repite.
+     */
+    public synchronized void tick(ZonedDateTime now) {
+        LocalDateTime minute = now.toLocalDateTime().truncatedTo(ChronoUnit.MINUTES);
+        LocalDateTime from = lastMinute == null ? minute.minusMinutes(1) : lastMinute;
+        if (from.isBefore(minute.minusMinutes(MAX_CATCH_UP_MINUTES))) {
+            from = minute.minusMinutes(MAX_CATCH_UP_MINUTES);
+        }
+        if (minute.isAfter(from)) {
+            lastMinute = minute;
+            alarms(from, minute);
+        }
+        warnings(now.toInstant());
+    }
+
+    /** Entrega las alertas programadas en los minutos de {@code (from, to]}. */
+    private void alarms(LocalDateTime from, LocalDateTime to) {
+        var due = new HashSet<String>();
+        for (LocalDateTime m = from.plusMinutes(1); !m.isAfter(to); m = m.plusMinutes(1)) {
+            due.add(m.getDayOfWeek().getValue() + " " + m.format(HH_MM) + " " + m.toLocalDate());
+        }
+        for (Alarm alarm : users.alarms()) {
+            for (String slot : due) {
+                String[] parts = slot.split(" ");
+                if (!alarm.clock().equals(parts[1]) || alarm.days().indexOf(parts[0].charAt(0)) < 0) {
+                    continue;
+                }
+                String key = "alarm:" + alarm.id() + ":" + parts[2];
+                if (users.wasSent(alarm.user(), key)) {
+                    continue;
+                }
+                users.markSent(alarm.user(), key);
+                dispatcher.accept(alarm.user(), () -> {
+                    try {
+                        bot.deliverAlarm(alarm);
+                    } catch (Exception e) {
+                        failed(alarm.user(), e);
+                    }
+                });
+            }
+        }
+    }
+
+    /**
+     * Envía avisos de nuevas incidencias graves (cortes, accidentes) en los favoritos de los usuarios suscritos.
+     *
+     * <p>Solo se calcula cuando llega un parte nuevo y si no tiene más de {@link #MAX_INCIDENT_AGE}; cada incidencia se
+     * notifica una sola vez por usuario.
+     */
+    private void warnings(Instant now) {
+        Instant updated = feeds.updated(TrafficSource.INCIDENTS);
+        if (updated == null || updated.isBefore(now.minus(MAX_INCIDENT_AGE)) || updated.equals(lastWarnings)) {
+            return; // Sin parte reciente, o este parte ya se revisó.
+        }
+        lastWarnings = updated;
+        var severe = feeds.incidents().stream().filter(Incident::severe).toList();
+        if (severe.isEmpty()) {
+            return;
+        }
+        for (long user : users.warningSubscribers()) {
+            var favorites = users.favorites(user);
+            var fresh = severe.stream()
+                    .filter(i -> favorites.stream().anyMatch(f -> BotController.affects(f, i)))
+                    .filter(i -> !users.wasSent(user, "event:" + i.id()))
+                    .limit(MAX_WARNINGS_PER_MESSAGE)
+                    .toList();
+            if (fresh.isEmpty()) {
+                continue;
+            }
+            fresh.forEach(i -> users.markSent(user, "event:" + i.id()));
+            dispatcher.accept(user, () -> {
+                try {
+                    bot.deliverWarning(user, fresh);
+                } catch (Exception e) {
+                    failed(user, e);
+                }
+            });
+        }
+    }
+
+    /**
+     * Trata un envío fallido. Si el usuario bloqueó el bot o borró su cuenta (Telegram responde 403), se eliminan sus
+     * alertas y se desactivan sus avisos: seguir intentándolo cada día solo gastaría peticiones. El resto de errores
+     * (red, límites de Telegram) se registran y se reintentan en la siguiente ocasión.
+     */
+    private void failed(long user, Exception e) {
+        if (e instanceof TelegramClient.TelegramException t && t.code() == 403) {
+            users.alarms(user).forEach(alarm -> users.removeAlarm(user, alarm.id()));
+            users.update(user, UserRepository.Setting.WARNINGS, false);
+            log.info("Un usuario ha bloqueado el bot: se eliminan sus alertas y avisos.");
+        } else {
+            log.warn("No se pudo entregar una alerta o aviso: {}", e.toString());
+        }
+    }
+
+    @Override
+    public void close() {
+        timer.shutdownNow();
+    }
+}

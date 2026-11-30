@@ -1,0 +1,120 @@
+# Registro de cambios
+
+Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versiones según
+[SemVer](https://semver.org/lang/es/).
+
+## [1.3.0] - 2026-11-30
+
+### Cambiado
+- Las cámaras ya no muestran el destino de la señalización («hacia Bailén»): con la carretera, el PK y el sentido ya
+  se identifican, y un destino lejano confundía más que orientaba. Se mantiene solo como nombre de las cámaras
+  urbanas sin punto kilométrico.
+- **Ajustes** más claros: ningún botón es un simple título. Cada fila muestra el valor actual («📏 Radio de búsqueda:
+  25 km ›») y abre una pantalla con una explicación breve y las opciones; los interruptores dicen qué hacen
+  («🚨 Avisos de cortes y accidentes: sí», «👁️ Lectura sin emojis: no»).
+- **Imágenes más recientes**: la caché de imágenes pasa de 90 s a 10 s. Pasado ese tiempo, en lugar de descargar de
+  nuevo, se pregunta al servidor si la imagen ha cambiado (`If-Modified-Since`, respuesta 304 sin imagen que atiende la
+  CDN de la DGT), así que se muestra la última publicada sin aumentar la carga. «🔄 Actualizar» siempre comprueba si hay
+  una imagen nueva, y si el servidor falla un momento se sigue mostrando la última durante 10 min.
+- La hora de la imagen se indica como antigüedad («Imagen de las 19:59 · hace 1 min»).
+- Textos sin información técnica para el usuario: «Mi trayecto» ya no habla del ordenador donde se ejecuta el bot y
+  los botones antiguos dicen «ya no está disponible» en lugar de hablar de versiones.
+- Tipos de vía con el número de carreteras entre paréntesis y explicado; lista «Cerca de ti» sin numeración (ya va
+  ordenada por distancia); explicación de la ruta más sencilla.
+- Los paneles indican el sentido con palabras, no solo con una flecha.
+- **Botones que no se recortan**: el bot estima el ancho de cada texto y, si una fila no cabe en un móvil estrecho, la
+  reparte en más filas en lugar de dejar que Telegram corte el texto. Textos más cortos donde no cabían
+  («🛣️ Ruta», «❄️ Nieve y puertos», «🔎 Buscar por nombre», «🚨 Avisos de cortes: sí», «2 de 5» en la paginación,
+  «👥 Acompañante, no conduzco»), y la explicación de los avisos y de la lectura sin emojis pasa al texto de Ajustes.
+- Ficha de cámara con como mucho dos botones de texto por fila; «⭐ Guardar en favoritos» va en su propia fila.
+- La paginación muestra «‹ Anterior» y «Siguiente ›» solo cuando llevan a algún sitio (sin botones vacíos «·»).
+
+### Corregido
+- La petición de ubicación (Cerca de mí y Ruta entre dos puntos) tiene «‹ Atrás» para abandonar el proceso; en el
+  paso del destino, «Atrás» vuelve a pedir el origen. «Atrás» desde Incidencias o Favoritos vuelve a esa pantalla.
+- Se eliminó del `.jar` una copia temporal de los textos que se había colado en la versión 1.2.0.
+- En lectura sin emojis desaparecía la marca ✅ de la opción elegida (ajustes, días y favoritos de una alerta): ahora
+  se usa «✓», que los lectores de pantalla leen. El sentido de los botones de cámara se escribe con palabras.
+- Pulsar el indicador de página no daba ninguna respuesta: ahora explica cómo cambiar de página.
+
+- Las cámaras sin sentido publicado (Servei Català de Trànsit) dejaban de aparecer en «Cerca de mí» si el usuario
+  tenía un sentido preferido; ahora se muestran siempre.
+- En los tramos cuyas cámaras no publican sentido ya no se pregunta «¿Qué sentido?» con tres botones que llevaban a
+  la misma lista.
+- Las cámaras catalanas sin carretera se agrupan por municipio en lugar de aparecer con un nombre vacío.
+- Los textos largos se recortan sin partir un emoji ni una etiqueta HTML (Telegram habría rechazado el mensaje).
+- Si un usuario bloquea el bot, se eliminan sus alertas y avisos en lugar de reintentarlos cada día.
+
+### Documentación
+- Javadoc completo de todas las clases, métodos, constantes y pruebas, una descripción por paquete y la tabla de
+  acciones de los botones; cabecera de licencia en cada fichero fuente.
+
+### Rendimiento (muchos usuarios)
+- Cada imagen se sube a Telegram una sola vez: si otros usuarios piden la misma cámara, se reenvía por su `file_id`.
+- Límite global de envíos (25 por segundo con ráfagas de 30) para no recibir errores 429 de Telegram.
+- Las alertas de la misma hora se entregan en paralelo, y los minutos que se salten (equipo ocupado o suspendido) se
+  recuperan sin repetir ni disparar alertas pasadas. Los avisos de incidencias solo se calculan cuando llega un parte
+  nuevo.
+- Preferencias en memoria, contador de consultas escrito en bloque cada minuto y SQLite en modo `synchronous=NORMAL`:
+  una pulsación ya no implica escribir en disco.
+- Se libera la memoria de sesiones inactivas (6 h), contadores y ubicaciones en directo caducadas.
+
+## [1.2.0] - 2026-11-30
+
+### Cambiado
+- **Modo acompañante**: al detectar movimiento con la ubicación en tiempo real, el bot ya no bloquea la información;
+  pide confirmar que el usuario viaja como acompañante y, tras confirmarlo, envía lo que había pedido. La confirmación
+  dura mientras se comparta esa ubicación en tiempo real.
+- Ficha de cámara más compacta: provincia junto al título, sin líneas en blanco y teclado de tres filas que muestra
+  el PK de la cámara anterior y siguiente (solo aparecen los botones que llevan a algún sitio).
+- Fichas de incidencia con detalle y gravedad en la misma línea; la antigüedad de los datos pasa al título de cada
+  pantalla en lugar de ocupar una línea al final.
+- Ajustes sin texto duplicado: los botones ya muestran el valor elegido.
+- La explicación de «Mi trayecto» solo se muestra mientras no hay alertas.
+- El aviso «no hay cámara en ese PK» se integra en el pie de la foto en lugar de enviarse como mensaje aparte.
+
+### Corregido
+- Siempre se puede volver atrás o al menú: tras un álbum se envía un mensaje con «Atrás» y «Menú», el mapa de una
+  cámara incluye «Volver a la cámara», la petición de ubicación tiene un botón «Menú», y los avisos, la confirmación
+  de borrado y el límite de consultas incluyen «Menú».
+- «Atrás» desde las incidencias cercanas a una cámara vuelve a la cámara.
+- La paginación de las cámaras sin punto kilométrico generaba una acción no válida.
+- En lectura simplificada, los botones formados solo por un icono (✏️, 🗑) se quedaban sin texto.
+
+## [1.1.0] - 2026-11-30
+
+Revisión completa del proyecto tras probarlo con los datos reales de la DGT.
+
+### Corregido
+- El proyecto no compilaba: TelegramBots 10.4 pasó a Jackson 3 y el código usaba Jackson 2. Se elimina esa
+  dependencia (solo se usaba para una clase trivial) y se declaran las dependencias reales.
+- El cliente HTTP de Java fallaba en Windows con «Unable to establish loopback connection» cuando la carpeta temporal
+  no admite sockets locales; el bot usa ahora su propia carpeta `data/tmp`.
+- Los paneles de mensaje variable nunca mostraban su texto (se leía un campo que no existe en la publicación).
+- Las incidencias se mostraban con códigos DATEX II en inglés («roadworks», «laneClosures»): ahora se traducen.
+- Cada registro de una misma situación aparecía como incidencia distinta: ahora se agrupan por situación.
+- El PK inicial y final de los tramos estaban invertidos (la DGT publica antes el punto «to» que el «from»).
+- Las calzadas cortadas (`carriagewayClosures`) no se reconocían como cortes.
+- Las carreteras se ordenaban alfabéticamente (A-1, A-10, A-2…): ahora en orden natural, también con números romanos.
+- El texto «Madrid 20» se interpretaba como la carretera «MADRID», PK 20.
+- Los botones antiguos quedaban sin respuesta tras actualizar el bot: ahora se reconocen y se muestra el menú.
+- Dependencias con vulnerabilidades conocidas (Logback 1.2) actualizadas.
+
+### Añadido
+- Destino de cada cámara («⬇️ Decreciente · hacia Burgos») y hora real de la imagen; aviso si la imagen está congelada.
+- Fichas de incidencia con tipo, tramo, sentido, municipio, detalle, gravedad y horario.
+- Recuento por tipo (⛔ cortes, 🚧 obras…) y semáforo que combina color, icono y texto.
+- Búsqueda de incidencias por provincia y carretera con botones, y búsqueda por texto.
+- Lectura simplificada para lectores de pantalla (sin emojis) y traducción completa al inglés.
+- Ajustes con botones (radio, número de cámaras, sentido, idioma, avisos, accesibilidad).
+- Alertas en tres pasos con días y horas rápidas; confirmación antes de borrar favoritos.
+- Ruta entre dos puntos eligiéndolos en el mapa de Telegram.
+- Aviso de cobertura en Cataluña y el País Vasco; cámaras del Servei Català de Trànsit activadas por defecto.
+- Notificaciones breves al pulsar botones («⭐ Cámara guardada en favoritos»).
+- Descripción del bot y comandos en español e inglés.
+- Registro en `logs/` con rotación diaria, CI en GitHub Actions, Dockerfile y documentación.
+- 54 pruebas automáticas y una prueba de integración que recorre todas las pantallas con datos reales.
+
+## [1.0.0] - 2026-11-30
+
+Primera versión generada a partir del prompt inicial.

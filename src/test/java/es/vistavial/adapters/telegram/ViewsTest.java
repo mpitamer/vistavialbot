@@ -1,0 +1,117 @@
+/*
+ * SPDX-License-Identifier: MIT
+ * Copyright (c) 2026 Moisés Pita Merino
+ */
+package es.vistavial.adapters.telegram;
+
+import static es.vistavial.TestData.camera;
+import static es.vistavial.TestData.incident;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import es.vistavial.domain.Direction;
+import es.vistavial.domain.GeoPoint;
+import es.vistavial.domain.IncidentType;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.List;
+import java.util.Properties;
+import org.junit.jupiter.api.Test;
+
+/** Pruebas del formato de los mensajes. */
+class ViewsTest {
+
+    private static final Instant NOW = Instant.parse("2026-11-30T19:00:00Z");
+    private final Views es = new Views(Texts.ES, NOW);
+    private final Views en = new Views(Texts.EN, NOW);
+
+    /** Los recortes no parten emojis ni etiquetas HTML. */
+    @Test
+    void shortensWithoutBreakingEmojisOrHtml() {
+        String emoji = Views.shorten("abc📷def", 5);
+        assertEquals("abc…", emoji, "No deja medio emoji (par sustituto UTF-16) antes del «…»");
+        String html = "<b>Título</b>\n<i>Línea dos</i>\n<blockquote>" + "x".repeat(50) + "</blockquote>";
+        String cut = Views.shortenHtml(html, 40);
+        assertEquals("<b>Título</b>\n<i>Línea dos</i>\n…", cut, "Se quitan líneas completas");
+        RecordingGateway.checkHtml(cut);
+        RecordingGateway.checkHtml(Views.shortenHtml("<b>" + "y".repeat(80) + "</b>", 20));
+    }
+
+    /** Los pies de foto son legibles y HTML válido. */
+    @Test
+    void captionsAreReadableAndValidHtml() {
+        var c = camera("x", 25.3, Direction.DOWN);
+        var near = List.of(incident("1", "A-6", 24, 26, IncidentType.CLOSURE, c.point()));
+        String caption = es.caption(c, NOW.minusSeconds(60), near, NOW);
+        RecordingGateway.checkHtml(caption);
+        assertTrue(caption.contains("<b>A-6 · PK 25,3</b>"));
+        assertTrue(caption.contains("⬇️ Decreciente") && !caption.contains("hacia"), "Sin destino lejano");
+        assertTrue(caption.contains("Imagen de las 19:59 · hace 1 min"));
+        assertEquals("A-6 · PK 25,3 · decreciente", new Views(Texts.ES, NOW, true).cameraButton(c),
+                "En lectura sin emojis el sentido va en palabras");
+        assertEquals("✓ 5 km", Messenger.plainLabel("✓ 5 km"), "La marca ✓ no se elimina");
+        assertTrue(caption.contains("🔴 Cortes de tráfico"));
+        assertTrue(caption.contains("⛔ Corte de tráfico · A-6 PK 24–26"));
+        assertTrue(en.caption(c, null, List.of(), NOW).contains("No incidents within 5 km"));
+        assertTrue(es.caption(c, NOW.minus(Duration.ofHours(3)), List.of(), NOW).contains("Imagen de hace 3 h"));
+    }
+
+    /** Las fichas de incidencia traducen los códigos DATEX II. */
+    @Test
+    void incidentCardsTranslateDatexCodes() {
+        var card = es.incidentCard(incident("1", "A-6", 12, 14, IncidentType.ROADWORKS, new GeoPoint(40.5, -3.8)),
+                new GeoPoint(40.45, -3.75));
+        RecordingGateway.checkHtml(card);
+        assertTrue(card.contains("🚧 <b>Obras</b>"));
+        assertTrue(card.contains("Las Rozas de Madrid (Madrid)"));
+        assertTrue(card.contains("<i>Carril derecho</i>"), card);
+        assertTrue(card.contains("desde hoy 08:00"));
+        assertTrue(card.contains("hasta 02/12 18:00"));
+        assertEquals("unmapped code", es.datex("unmappedCode"));
+    }
+
+    /** Formato de números, días de las alertas y textos en mayúsculas de las fuentes. */
+    @Test
+    void formatsNumbersDaysAndSentenceCase() {
+        assertEquals("25,3", Texts.ES.pk(25.3));
+        assertEquals("25.3", Texts.EN.pk(25.3));
+        assertEquals("101,45", Texts.ES.pk(101.45));
+        assertEquals("lunes a viernes", es.days("12345"));
+        assertEquals("L, X, V", es.days("135"));
+        assertEquals("Velocidad controlada por radar en A-6", Views.sentenceCase("VELOCIDAD CONTROLADA POR RADAR EN A-6"));
+        assertEquals("1 incidencia", es.count(1, "incidents"));
+        assertEquals("3 incidencias", es.count(3, "incidents"));
+    }
+
+    /** Detecta Cataluña y el País Vasco, fuera de la cobertura de la DGT. */
+    @Test
+    void detectsRegionsOutsideDgtCoverage() {
+        assertTrue(Views.outsideDgtCoverage(new GeoPoint(41.39, 2.17)), "Barcelona");
+        assertTrue(Views.outsideDgtCoverage(new GeoPoint(43.26, -2.93)), "Bilbao");
+        assertFalse(Views.outsideDgtCoverage(new GeoPoint(40.42, -3.70)), "Madrid");
+    }
+
+    /** El español y el inglés definen exactamente los mismos textos. */
+    @Test
+    void bothLanguagesDefineTheSameKeys() throws Exception {
+        var es = new Properties();
+        var en = new Properties();
+        try (var a = getClass().getResourceAsStream("/messages_es.properties");
+                var b = getClass().getResourceAsStream("/messages_en.properties")) {
+            es.load(new java.io.InputStreamReader(a, java.nio.charset.StandardCharsets.UTF_8));
+            en.load(new java.io.InputStreamReader(b, java.nio.charset.StandardCharsets.UTF_8));
+        }
+        var missing = new java.util.TreeSet<>(es.stringPropertyNames());
+        missing.removeAll(en.stringPropertyNames());
+        missing.remove("scope.none");
+        missing.removeIf(k -> k.startsWith("command."));
+        assertEquals(java.util.Set.of(), missing, "Claves sin traducir al inglés");
+        for (String key : es.stringPropertyNames()) {
+            RecordingGateway.checkHtml(es.getProperty(key).replaceAll("\\{\\d}", "x"));
+        }
+        for (String key : en.stringPropertyNames()) {
+            RecordingGateway.checkHtml(en.getProperty(key).replaceAll("\\{\\d}", "x"));
+        }
+    }
+}

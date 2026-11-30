@@ -1,0 +1,141 @@
+/*
+ * SPDX-License-Identifier: MIT
+ * Copyright (c) 2026 Moisés Pita Merino
+ */
+package es.vistavial.adapters.dgt;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.time.Duration;
+
+/**
+ * Cliente HTTP para descargar datos públicos, con tiempos de espera y reintentos con espera exponencial.
+ *
+ * <p>Reintenta los errores de red, los 5xx y los 429 (respetando {@code Retry-After}); los 4xx restantes se consideran
+ * definitivos.
+ */
+public class HttpFetcher {
+
+    /** Identificación del bot en las peticiones, para que los servidores públicos puedan reconocer su tráfico. */
+    public static final String USER_AGENT = "vistavialbot/1.3";
+    /** Intentos por petición ante errores de red o del servidor. */
+    private static final int ATTEMPTS = 3;
+
+    private final HttpClient client;
+    private final Duration timeout;
+
+    /** Cliente con un tiempo máximo de 30 s por petición. */
+    public HttpFetcher() {
+        this(Duration.ofSeconds(30));
+    }
+
+    /** Cliente con el tiempo máximo indicado por petición; sigue las redirecciones normales. */
+    public HttpFetcher(Duration timeout) {
+        this.timeout = timeout;
+        this.client = HttpClient.newBuilder()
+                .connectTimeout(Duration.ofSeconds(8))
+                .followRedirects(HttpClient.Redirect.NORMAL)
+                .build();
+    }
+
+    /**
+     * Resultado de una descarga condicional.
+     *
+     * @param body         contenido, o {@code null} si el servidor respondió 304 (no ha cambiado)
+     * @param lastModified cabecera {@code Last-Modified}, o {@code null}
+     * @param etag         cabecera {@code ETag}, o {@code null}
+     */
+    public record Conditional(byte[] body, String lastModified, String etag) {
+        /** {@code true} si el servidor respondió 304: el contenido no ha cambiado. */
+        public boolean unchanged() {
+            return body == null;
+        }
+    }
+
+    /** Descarga {@code url}; el llamante debe cerrar el cuerpo de la respuesta. */
+    public HttpResponse<InputStream> get(String url) throws IOException, InterruptedException {
+        return send(HttpRequest.newBuilder(URI.create(url)).timeout(timeout).header("User-Agent", USER_AGENT)
+                .GET().build());
+    }
+
+    /**
+     * Descarga {@code url} solo si ha cambiado desde la versión indicada por {@code lastModified} / {@code etag}.
+     * Si no ha cambiado, el servidor responde 304 sin enviar el contenido: comprobar si hay una imagen nueva cuesta
+     * unos pocos bytes y, en la DGT, lo responde la red de distribución (CDN) sin llegar a sus servidores.
+     *
+     * @param maxBytes tamaño máximo admitido del contenido
+     */
+    public Conditional getIfChanged(String url, String lastModified, String etag, int maxBytes)
+            throws IOException, InterruptedException {
+        var builder = HttpRequest.newBuilder(URI.create(url)).timeout(timeout).header("User-Agent", USER_AGENT);
+        if (lastModified != null) {
+            builder.header("If-Modified-Since", lastModified);
+        }
+        if (etag != null) {
+            builder.header("If-None-Match", etag);
+        }
+        var response = send(builder.GET().build());
+        String modified = response.headers().firstValue("Last-Modified").orElse(lastModified);
+        String tag = response.headers().firstValue("ETag").orElse(etag);
+        try (var in = response.body()) {
+            if (response.statusCode() == 304) {
+                return new Conditional(null, modified, tag);
+            }
+            byte[] body = in.readNBytes(maxBytes + 1);
+            if (body.length > maxBytes) {
+                throw new IOException("Contenido demasiado grande");
+            }
+            return new Conditional(body, modified, tag);
+        }
+    }
+
+    /** Envía con reintentos; devuelve las respuestas 200 y 304. */
+    private HttpResponse<InputStream> send(HttpRequest request) throws IOException, InterruptedException {
+        IOException last = null;
+        for (int attempt = 0; attempt < ATTEMPTS; attempt++) {
+            if (attempt > 0) {
+                Thread.sleep(500L << attempt);
+            }
+            try {
+                var response = client.send(request, HttpResponse.BodyHandlers.ofInputStream());
+                int status = response.statusCode();
+                if (status == 200 || status == 304) {
+                    return response;
+                }
+                response.body().close();
+                if (status == 429) {
+                    long wait = response.headers().firstValueAsLong("Retry-After").orElse(2);
+                    Thread.sleep(1000L * Math.clamp(wait, 1, 30));
+                } else if (status < 500) {
+                    throw new HttpStatusException(status);
+                }
+                last = new HttpStatusException(status);
+            } catch (HttpStatusException e) {
+                throw e;
+            } catch (IOException e) {
+                last = e;
+            }
+        }
+        throw last;
+    }
+
+    /** Respuesta HTTP distinta de 200. */
+    public static final class HttpStatusException extends IOException {
+        private final int status;
+
+        /** Crea la excepción para el código de estado HTTP recibido. */
+        public HttpStatusException(int status) {
+            super("HTTP " + status);
+            this.status = status;
+        }
+
+        /** Código de estado HTTP recibido. */
+        public int status() {
+            return status;
+        }
+    }
+}

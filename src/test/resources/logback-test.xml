@@ -1,0 +1,12 @@
+<configuration>
+  <!-- Durante las pruebas solo se registra en consola (sin ficheros en logs/). -->
+  <appender name="console" class="ch.qos.logback.core.ConsoleAppender">
+    <encoder>
+      <pattern>%d{HH:mm:ss} %-5level %-16logger{0} %msg%n</pattern>
+    </encoder>
+  </appender>
+  <logger name="es.vistavial" level="WARN"/>
+  <root level="WARN">
+    <appender-ref ref="console"/>
+  </root>
+</configuration>

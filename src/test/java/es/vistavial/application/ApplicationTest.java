@@ -1,0 +1,130 @@
+/*
+ * SPDX-License-Identifier: MIT
+ * Copyright (c) 2026 Moisés Pita Merino
+ */
+package es.vistavial.application;
+
+import static es.vistavial.TestData.camera;
+import static es.vistavial.TestData.incident;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import es.vistavial.domain.Camera;
+import es.vistavial.domain.Direction;
+import es.vistavial.domain.GeoPoint;
+import es.vistavial.domain.IncidentType;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.List;
+import org.junit.jupiter.api.Test;
+
+/** Pruebas de los casos de uso: catálogo, índice espacial, rutas y detector de movimiento. */
+class ApplicationTest {
+
+    private final CameraCatalog catalog = new CameraCatalog(List.of(
+            camera("a", 10, Direction.UP), camera("b", 20, Direction.UP), camera("c", 30, Direction.UP),
+            camera("d", 20.2, Direction.DOWN), camera("e", 45, Direction.BOTH), camera("a", 99, Direction.UP)));
+
+    /** Indexa por carretera y descarta identificadores repetidos. */
+    @Test
+    void indexesByRoadAndIgnoresDuplicates() {
+        assertEquals(5, catalog.size());
+        assertEquals(List.of("a", "b", "d", "c", "e"), catalog.road("a 6").stream().map(Camera::id).toList());
+        assertTrue(catalog.hasRoad("A6"));
+        assertEquals(List.of("A-6"), catalog.roadNames());
+    }
+
+    /** Encuentra la cámara más próxima a un PK en cada sentido. */
+    @Test
+    void findsClosestCameraByKilometrePoint() {
+        assertEquals("b", catalog.closestByPk("A-6", 21, Direction.UP).getFirst().id());
+        assertEquals("d", catalog.closestByPk("A-6", 21, Direction.DOWN).getFirst().id());
+        assertEquals(List.of("b"), catalog.closestByPk("A-6", 19, Direction.BOTH).stream().map(Camera::id).toList());
+        assertTrue(catalog.closestByPk("N-1", 1, Direction.BOTH).isEmpty());
+    }
+
+    /** La cámara anterior y siguiente son del mismo sentido; el sentido contrario, la más próxima. */
+    @Test
+    void navigatesWithinTheSameDirection() {
+        Camera b = catalog.get("b").orElseThrow();
+        assertEquals("c", catalog.step(b, 1).orElseThrow().id());
+        assertEquals("a", catalog.step(b, -1).orElseThrow().id());
+        assertTrue(catalog.step(catalog.get("a").orElseThrow(), -1).isEmpty());
+        assertEquals("d", catalog.opposite(b).orElseThrow().id());
+        assertTrue(catalog.opposite(catalog.get("e").orElseThrow()).isEmpty(), "BOTH no tiene sentido contrario");
+    }
+
+    /** Filtra por tramo y sentido y encuentra las cámaras más cercanas. */
+    @Test
+    void filtersRangesAndNearestCameras() {
+        assertEquals(List.of("b", "d"), catalog.range("A6", 0, 50, Direction.BOTH).stream()
+                .filter(c -> c.pk() >= 20 && c.pk() < 25).map(Camera::id).toList());
+        assertEquals(List.of("a", "b", "c", "e"), catalog.range("A6", 0, 50, Direction.UP).stream()
+                .map(Camera::id).toList());
+        var origin = catalog.get("a").orElseThrow().point();
+        assertEquals(List.of("a", "b"), catalog.closest(origin, 2, Direction.UP).stream().map(Camera::id).toList());
+        assertEquals(5, catalog.closest(origin, 20, Direction.BOTH).size());
+    }
+
+    /** El índice espacial devuelve lo que está dentro del radio, por distancia. */
+    @Test
+    void gridFindsItemsWithinRadiusOrderedByDistance() {
+        var grid = new GeoGrid<>(catalog.all());
+        var found = grid.near(new GeoPoint(40.42, -3.70), 15);
+        assertEquals("a", found.getFirst().id());
+        assertTrue(found.stream().allMatch(c -> new GeoPoint(40.42, -3.70).distanceKm(c.point()) <= 15));
+    }
+
+    /** La ruta solo incluye lo que está cerca del recorrido. */
+    @Test
+    void corridorKeepsOnlyCamerasAlongTheRoute() {
+        var route = Corridor.parse("40.42,-3.70 / 40.70,-3.98", 5);
+        var along = route.filter(catalog.all());
+        assertEquals(List.of("a", "b", "d", "c", "e"), along.stream().map(Camera::id).toList());
+        assertFalse(route.contains(new GeoPoint(41.5, -2.0)));
+        assertEquals(39, route.lengthKm(), 2);
+    }
+
+    /** Detecta el movimiento con la ubicación en directo y gestiona la confirmación del modo acompañante. */
+    @Test
+    void detectsMovementFromLiveLocation() {
+        var guard = new MotionGuard();
+        long t = 1_000_000;
+        guard.update(7, 1, new GeoPoint(40.0, -3.0), t, t, 3600);
+        assertFalse(guard.isMoving(7, t + 1));
+        guard.update(7, 1, new GeoPoint(40.003, -3.0), t, t + 10, 3600); // ~330 m en 10 s ≈ 120 km/h
+        assertTrue(guard.isMoving(7, t + 11));
+        guard.update(7, 1, new GeoPoint(40.003, -3.0), t, t + 60, 3600); // detenido
+        assertFalse(guard.isMoving(7, t + 61));
+        guard.update(7, 1, new GeoPoint(40.006, -3.0), t, t + 70, 3600);
+        assertTrue(guard.isMoving(7, t + 71));
+        assertFalse(guard.isMoving(7, t + 3601), "La protección caduca con la ubicación en directo");
+        assertFalse(guard.isMoving(8, t), "Usuario sin ubicación en directo");
+
+        guard.update(9, 1, new GeoPoint(40.0, -3.0), t, t, 3600);
+        guard.update(9, 1, new GeoPoint(40.003, -3.0), t, t + 10, 3600);
+        assertTrue(guard.needsConsent(9, t + 11));
+        guard.confirmPassenger(9);
+        assertFalse(guard.needsConsent(9, t + 11), "Acompañante confirmado");
+        guard.update(9, 1, new GeoPoint(40.006, -3.0), t, t + 20, 3600);
+        assertTrue(guard.isPassenger(9, t + 21), "Se mantiene en la misma ubicación en directo");
+        guard.update(9, 2, new GeoPoint(40.0, -3.0), t + 30, t + 30, 3600);
+        guard.update(9, 2, new GeoPoint(40.003, -3.0), t + 30, t + 40, 3600);
+        assertTrue(guard.needsConsent(9, t + 41), "Una nueva ubicación en directo vuelve a preguntar");
+    }
+
+    /** El semáforo resume las incidencias y la antigüedad del parte. */
+    @Test
+    void summarisesTrafficLevel() {
+        var now = Instant.parse("2026-11-30T12:00:00Z");
+        var p = new GeoPoint(40.5, -3.8);
+        assertEquals(TrafficLevel.NO_DATA, TrafficLevel.of(List.of(), null, now));
+        assertEquals(TrafficLevel.STALE, TrafficLevel.of(List.of(), now.minus(Duration.ofHours(1)), now));
+        assertEquals(TrafficLevel.CLEAR, TrafficLevel.of(List.of(), now, now));
+        assertEquals(TrafficLevel.CLOSURE,
+                TrafficLevel.of(List.of(incident("1", "A-6", 1, 2, IncidentType.CLOSURE, p)), now, now));
+        assertEquals(TrafficLevel.SEVERE,
+                TrafficLevel.of(List.of(incident("1", "A-6", 1, 2, IncidentType.ACCIDENT, p)), now, now));
+    }
+}

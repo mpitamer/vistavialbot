@@ -1,0 +1,122 @@
+/*
+ * SPDX-License-Identifier: MIT
+ * Copyright (c) 2026 Moisés Pita Merino
+ */
+package es.vistavial.domain;
+
+import java.text.Normalizer;
+import java.util.Comparator;
+import java.util.Locale;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/** Utilidades para normalizar, clasificar y ordenar nombres de carreteras. */
+public final class Roads {
+
+    /** Grupo de vía usado en el menú de cámaras. */
+    public enum Group {
+        /** Autopistas y autovías: A-x, AP-x. */
+        HIGHWAY,
+        /** Carreteras nacionales: N-x. */
+        NATIONAL,
+        /** Resto: autonómicas, provinciales, accesos, etc. */
+        OTHER
+    }
+
+    /** Prefijo, número (arábigo o romano) y resto del nombre. */
+    private static final Pattern NAME = Pattern.compile("^([A-Z]+)-?([0-9]+|[IVXLCDM]+)?(.*)$");
+
+    /** Orden natural: A-1, A-2 … A-10, AP-7; N-I, N-II … N-VI, N-100. */
+    public static final Comparator<String> NATURAL = Comparator.comparing(Roads::prefix)
+            .thenComparingInt(Roads::numberOf)
+            .thenComparing(Roads::key);
+
+    /** Clase de utilidades: no se instancia. */
+    private Roads() {
+    }
+
+    /** Clave de comparación: mayúsculas, sin espacios ni guiones ({@code "a 6"} → {@code "A6"}). */
+    public static String key(String name) {
+        return name == null ? "" : name.toUpperCase(Locale.ROOT).replaceAll("[\\s–—_\\-]", "");
+    }
+
+    /** Grupo del menú de cámaras al que pertenece una carretera. */
+    public static Group group(String name) {
+        String k = key(name);
+        if (k.matches("A[P]?\\d.*")) {
+            return Group.HIGHWAY;
+        }
+        if (k.matches("N(\\d|[IVX]).*")) {
+            return Group.NATIONAL;
+        }
+        return Group.OTHER;
+    }
+
+    /** Separa un nombre en prefijo, número (arábigo o romano) y resto; {@code null} si no tiene esa forma. */
+    private static Matcher parts(String name) {
+        Matcher m = NAME.matcher(name.toUpperCase(Locale.ROOT).replaceAll("\\s", ""));
+        return m.matches() ? m : null;
+    }
+
+    /** Prefijo alfabético del nombre: «AP» en «AP-7». */
+    private static String prefix(String name) {
+        Matcher m = parts(name);
+        return m == null ? key(name) : m.group(1);
+    }
+
+    /** Número de la carretera para ordenar: «7» en «AP-7», 6 en «N-VI»; las que no tienen número van al final. */
+    private static int numberOf(String name) {
+        Matcher m = parts(name);
+        if (m == null || m.group(2) == null) {
+            return Integer.MAX_VALUE;
+        }
+        String n = m.group(2);
+        return Character.isDigit(n.charAt(0)) ? Integer.parseInt(n) : roman(n);
+    }
+
+    /** Valor de un número romano (las letras desconocidas valen 0). */
+    static int roman(String s) {
+        int total = 0;
+        int previous = 0;
+        for (int i = s.length() - 1; i >= 0; i--) {
+            int v = switch (s.charAt(i)) {
+                case 'I' -> 1;
+                case 'V' -> 5;
+                case 'X' -> 10;
+                case 'L' -> 50;
+                case 'C' -> 100;
+                case 'D' -> 500;
+                case 'M' -> 1000;
+                default -> 0;
+            };
+            total += v < previous ? -v : v;
+            previous = Math.max(previous, v);
+        }
+        return total;
+    }
+
+    /** Convierte «LAS PALMAS» en «Las Palmas» para facilitar la lectura (también a lectores de pantalla). */
+    public static String titleCase(String text) {
+        if (text == null || text.isBlank()) {
+            return "";
+        }
+        if (!text.equals(text.toUpperCase(Locale.ROOT))) {
+            return text.strip();
+        }
+        var out = new StringBuilder();
+        boolean start = true;
+        for (char c : text.strip().toLowerCase(Locale.of("es")).toCharArray()) {
+            out.append(start ? Character.toUpperCase(c) : c);
+            start = c == ' ' || c == '-' || c == '/' || c == '(' || c == '\'';
+        }
+        return out.toString()
+                .replace(" De ", " de ").replace(" Del ", " del ").replace(" La ", " la ")
+                .replace(" Las ", " las ").replace(" Los ", " los ").replace(" Y ", " y ");
+    }
+
+    /** Minúsculas sin tildes, para comparar textos introducidos por el usuario. */
+    public static String fold(String text) {
+        return Normalizer.normalize(text == null ? "" : text, Normalizer.Form.NFD)
+                .replaceAll("\\p{M}", "").strip().toLowerCase(Locale.ROOT);
+    }
+}

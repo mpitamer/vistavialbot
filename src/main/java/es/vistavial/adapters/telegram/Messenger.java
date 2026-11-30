@@ -1,0 +1,289 @@
+/*
+ * SPDX-License-Identifier: MIT
+ * Copyright (c) 2026 Moisés Pita Merino
+ */
+package es.vistavial.adapters.telegram;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import es.vistavial.adapters.telegram.TelegramClient.TelegramException;
+import es.vistavial.ports.MessageGateway;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.WeakHashMap;
+import java.util.function.UnaryOperator;
+
+/**
+ * Envía y edita mensajes de Telegram aplicando las preferencias de presentación del usuario.
+ *
+ * <p>Al navegar por los menús se edita el mensaje existente en lugar de enviar otro, para no llenar el chat. Si el
+ * usuario activó la «lectura simplificada», se eliminan los emojis de textos y botones: los lectores de pantalla los
+ * leen en voz alta («flecha hacia arriba», «círculo rojo»…) y entorpecen la escucha.
+ */
+public final class Messenger {
+
+    /** Destino de una respuesta: el chat y, si la acción viene de un botón, el mensaje que lo contiene. */
+    public record Target(long chatId, int messageId, boolean photo, boolean plain) {
+        /** Destino sin mensaje de origen: la respuesta siempre se envía como mensaje nuevo. */
+        public static Target fresh(long chatId, boolean plain) {
+            return new Target(chatId, 0, false, plain);
+        }
+
+        /** El mismo chat, pero forzando un mensaje nuevo en lugar de editar el de origen. */
+        public Target asNew() {
+            return new Target(chatId, 0, false, plain);
+        }
+    }
+
+    /** Imagen de un álbum. */
+    public record AlbumItem(byte[] jpeg, String caption) {
+    }
+
+    private final MessageGateway api;
+    /**
+     * {@code file_id} de cada imagen ya subida. La clave es el propio array de la caché de imágenes (los arrays se
+     * comparan por identidad), así que la entrada desaparece sola cuando la imagen caduca y se descarta.
+     */
+    private final Map<byte[], String> uploaded = Collections.synchronizedMap(new WeakHashMap<>());
+
+    /** Crea el mensajero sobre el cliente de la Bot API. */
+    public Messenger(MessageGateway api) {
+        this.api = api;
+    }
+
+    /** Cliente de la Bot API, para los métodos que no tienen envoltorio propio. */
+    public MessageGateway api() {
+        return api;
+    }
+
+    /** Elimina los pictogramas emoji (no los dígitos ni la puntuación) y limpia los espacios sobrantes. */
+    static String stripEmoji(String text) {
+        var out = new StringBuilder(text.length());
+        text.codePoints().forEach(cp -> {
+            boolean emoji = Character.isExtendedPictographic(cp)
+                    || cp == 0xFE0F || cp == 0x200D || cp == 0x20E3
+                    || cp >= 0x2190 && cp <= 0x21FF
+                    || cp >= 0x2B00 && cp <= 0x2BFF
+                    || cp >= 0x1F1E6 && cp <= 0x1F1FF
+                    || cp == 0x2022;
+            if (!emoji) {
+                out.appendCodePoint(cp);
+            }
+        });
+        return out.toString()
+                .replaceAll("(?m)^[ \\t·]+", "")
+                .replaceAll("[ \\t]{2,}", " ")
+                .replaceAll("(?m)[ \\t]+$", "")
+                .replaceAll("\\(\\s*\\)", "")
+                .strip();
+    }
+
+    /** Transformación de los textos según las preferencias del destino: sin emojis en lectura simplificada. */
+    private static UnaryOperator<String> filter(Target target) {
+        return target.plain() ? Messenger::plainLabel : UnaryOperator.identity();
+    }
+
+    /** Quita los emojis salvo que el texto quede vacío (botones formados solo por un icono, como ✏️). */
+    static String plainLabel(String text) {
+        String plain = stripEmoji(text);
+        return plain.isBlank() ? text : plain;
+    }
+
+    /** Muestra un texto: edita el mensaje de origen si es posible o envía uno nuevo. */
+    public void text(Target target, String html, Keyboard keyboard) throws Exception {
+        var f = filter(target);
+        String body = Views.shortenHtml(f.apply(html), Views.TEXT_LIMIT);
+        var fields = new HashMap<String, Object>();
+        fields.put("chat_id", target.chatId());
+        fields.put("text", body);
+        fields.put("parse_mode", "HTML");
+        fields.put("link_preview_options", Map.of("is_disabled", true));
+        if (keyboard != null && !keyboard.isEmpty()) {
+            fields.put("reply_markup", keyboard.markup(f));
+        }
+        if (target.messageId() != 0 && !target.photo()) {
+            fields.put("message_id", target.messageId());
+            try {
+                api.call("editMessageText", fields);
+                return;
+            } catch (TelegramException e) {
+                if (e.notModified()) {
+                    return;
+                }
+                if (e.code() != 400) {
+                    throw e;
+                }
+            }
+            fields.remove("message_id");
+        }
+        api.call("sendMessage", fields);
+    }
+
+    /** Envía un texto con un teclado de respuesta (por ejemplo, para pedir la ubicación). */
+    public void request(Target target, String html, Map<String, Object> replyKeyboard) throws Exception {
+        var fields = new HashMap<String, Object>();
+        fields.put("chat_id", target.chatId());
+        fields.put("text", filter(target).apply(html));
+        fields.put("parse_mode", "HTML");
+        fields.put("reply_markup", replyKeyboard);
+        api.call("sendMessage", fields);
+    }
+
+    /**
+     * Muestra una foto. Si el origen ya es una foto se sustituye ({@code editMessageMedia}); si era un menú de texto,
+     * se envía la foto y se borra el menú para mantener el chat ordenado.
+     */
+    public void photo(Target target, byte[] jpeg, String caption, Keyboard keyboard) throws Exception {
+        var f = filter(target);
+        String text = Views.shortenHtml(f.apply(caption), Views.CAPTION_LIMIT);
+        var fields = new HashMap<String, Object>();
+        fields.put("chat_id", target.chatId());
+        if (keyboard != null && !keyboard.isEmpty()) {
+            fields.put("reply_markup", keyboard.markup(f));
+        }
+        if (target.messageId() != 0 && target.photo()) {
+            fields.put("message_id", target.messageId());
+            try {
+                sendImages("editMessageMedia", fields, List.of(jpeg), (media, ref) -> fields.put("media",
+                        Map.of("type", "photo", "media", ref, "caption", text, "parse_mode", "HTML")));
+                return;
+            } catch (TelegramException e) {
+                if (e.notModified()) {
+                    return;
+                }
+                if (e.code() != 400) {
+                    throw e;
+                }
+            }
+            fields.remove("message_id");
+            fields.remove("media");
+        }
+        fields.put("caption", text);
+        fields.put("parse_mode", "HTML");
+        sendImages("sendPhoto", fields, List.of(jpeg), (media, ref) -> fields.put("photo", ref));
+        if (target.messageId() != 0 && !target.photo()) {
+            delete(target);
+        }
+    }
+
+    /** Coloca en la petición la referencia a una imagen: un {@code file_id} ya subido o {@code attach://nombre}. */
+    @FunctionalInterface
+    private interface Placer {
+        void place(int index, String reference);
+    }
+
+    /**
+     * Envía una petición con imágenes. Las que ya se subieron antes (la misma imagen de la caché, pedida por otro
+     * usuario) se envían por su {@code file_id}, sin volver a subirlas: con muchos usuarios mirando las mismas cámaras
+     * se ahorra casi todo el tráfico de subida. Si Telegram rechaza un {@code file_id}, se repite subiendo los datos.
+     */
+    private JsonNode sendImages(String method, Map<String, Object> fields, List<byte[]> images, Placer placer)
+            throws Exception {
+        var files = new LinkedHashMap<String, byte[]>();
+        boolean reused = false;
+        for (int i = 0; i < images.size(); i++) {
+            String fileId = uploaded.get(images.get(i));
+            if (fileId != null) {
+                reused = true;
+                placer.place(i, fileId);
+            } else {
+                String name = "p" + i;
+                files.put(name, images.get(i));
+                placer.place(i, "attach://" + name);
+            }
+        }
+        JsonNode result;
+        try {
+            result = api.call(method, fields, files);
+        } catch (TelegramException e) {
+            if (!reused || e.code() != 400 || e.notModified()) {
+                throw e;
+            }
+            images.forEach(uploaded::remove);
+            return sendImages(method, fields, images, placer);
+        }
+        remember(images, result);
+        return result;
+    }
+
+    /** Guarda el {@code file_id} de cada foto enviada (Telegram devuelve el mensaje o la lista de mensajes). */
+    private void remember(List<byte[]> images, JsonNode result) {
+        if (result == null) {
+            return;
+        }
+        for (int i = 0; i < images.size(); i++) {
+            JsonNode message = result.isArray() ? result.path(i) : result;
+            JsonNode sizes = message.path("photo");
+            if (sizes.isArray() && !sizes.isEmpty()) {
+                uploaded.put(images.get(i), sizes.get(sizes.size() - 1).path("file_id").asText());
+            }
+        }
+    }
+
+    /** Borra el mensaje de origen del destino, si se puede. */
+    public void delete(Target target) {
+        try {
+            api.call("deleteMessage", Map.of("chat_id", target.chatId(), "message_id", target.messageId()));
+        } catch (Exception ignored) {
+            // Telegram solo permite borrar mensajes de menos de 48 h; no es un error relevante.
+        }
+    }
+
+    /** Envía hasta 10 imágenes por álbum; con una sola imagen, una foto normal. */
+    public void album(Target target, List<AlbumItem> items) throws Exception {
+        var f = filter(target);
+        for (int first = 0; first < items.size(); first += 10) {
+            var chunk = items.subList(first, Math.min(items.size(), first + 10));
+            var images = chunk.stream().map(AlbumItem::jpeg).toList();
+            if (chunk.size() == 1) {
+                var fields = new HashMap<String, Object>();
+                fields.put("chat_id", target.chatId());
+                fields.put("caption", Views.shortenHtml(f.apply(chunk.getFirst().caption()), Views.CAPTION_LIMIT));
+                fields.put("parse_mode", "HTML");
+                sendImages("sendPhoto", fields, images, (i, ref) -> fields.put("photo", ref));
+                continue;
+            }
+            var media = new ArrayList<Map<String, String>>();
+            chunk.forEach(item -> media.add(null));
+            var fields = new HashMap<String, Object>();
+            fields.put("chat_id", target.chatId());
+            fields.put("media", media);
+            sendImages("sendMediaGroup", fields, images, (i, ref) -> media.set(i, Map.of("type", "photo",
+                    "media", ref, "caption", Views.shortenHtml(f.apply(chunk.get(i).caption()), Views.CAPTION_LIMIT),
+                    "parse_mode", "HTML")));
+        }
+    }
+
+    /** Notificación breve sobre el botón pulsado (aparece unos segundos en la parte superior del chat). */
+    public void toast(String callbackId, String text, boolean plain) {
+        if (callbackId == null || callbackId.isEmpty()) {
+            return;
+        }
+        var fields = new HashMap<String, Object>();
+        fields.put("callback_query_id", callbackId);
+        if (text != null && !text.isEmpty()) {
+            fields.put("text", Views.shorten(plain ? stripEmoji(text) : text, 190));
+        }
+        try {
+            api.call("answerCallbackQuery", fields);
+        } catch (Exception ignored) {
+            // La consulta caduca a los pocos segundos; si ya caducó no hay nada que hacer.
+        }
+    }
+
+    /**
+     * Muestra «escribiendo…» o «enviando foto…» mientras se prepara una respuesta lenta.
+     *
+     * @param action acción de {@code sendChatAction}, p. ej. {@code typing} o {@code upload_photo}
+     */
+    public void typing(long chatId, String action) {
+        try {
+            api.call("sendChatAction", Map.of("chat_id", chatId, "action", action));
+        } catch (Exception ignored) {
+            // Indicador cosmético.
+        }
+    }
+}

@@ -1,0 +1,212 @@
+/*
+ * SPDX-License-Identifier: MIT
+ * Copyright (c) 2026 Moisés Pita Merino
+ */
+package es.vistavial.adapters.dgt;
+
+import es.vistavial.adapters.dgt.DatexReader.Batch;
+import es.vistavial.application.CameraCatalog;
+import es.vistavial.application.GeoGrid;
+import es.vistavial.domain.Camera;
+import es.vistavial.domain.Direction;
+import es.vistavial.domain.GeoPoint;
+import es.vistavial.domain.Incident;
+import es.vistavial.domain.Panel;
+import es.vistavial.ports.TrafficSource;
+import java.io.InputStream;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Properties;
+import java.util.TreeMap;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Consumer;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+/**
+ * Descarga periódicamente las publicaciones de la DGT (y, opcionalmente, las autonómicas) y las mantiene en memoria.
+ *
+ * <p>Si una actualización falla, se conserva la última versión válida y se registra el error; el bot sigue funcionando
+ * e informa de la antigüedad de los datos.
+ */
+public final class TrafficFeeds implements TrafficSource, AutoCloseable {
+
+    private static final Logger log = LoggerFactory.getLogger(TrafficFeeds.class);
+    /** Raíz de las publicaciones DATEX II 3.7 del Punto de Acceso Nacional. */
+    private static final String NAP = "https://nap.dgt.es/datex2/v3/dgt/";
+
+    /** Analizador de una publicación. */
+    @FunctionalInterface
+    interface Parser<T> {
+        Batch<T> parse(InputStream in) throws Exception;
+    }
+
+    private final HttpFetcher http;
+    private final Properties config;
+    /** Ejecutor de las descargas; los hilos virtuales permiten que una fuente lenta no retrase a las demás. */
+    private final ScheduledExecutorService scheduler =
+            Executors.newScheduledThreadPool(8, Thread.ofVirtual().name("feed-", 0).factory());
+    /** Tarea de descarga de cada fuente, para {@link #refresh()}. */
+    private final Map<String, Runnable> jobs = new LinkedHashMap<>();
+    /** Estado de cada fuente. */
+    private final Map<String, FeedStatus> statuses = new ConcurrentHashMap<>();
+    /** Cámaras de cada fuente, que se combinan en un único catálogo. Protegido por {@code this}. */
+    private final Map<String, List<Camera>> cameraParts = new HashMap<>();
+
+    /** Catálogo vigente (inmutable). */
+    private volatile CameraCatalog catalog = CameraCatalog.empty();
+    /** Incidencias vigentes (inmutable). */
+    private volatile List<Incident> incidents = List.of();
+    /** Índice espacial de las incidencias. */
+    private volatile GeoGrid<Incident> incidentGrid = GeoGrid.empty();
+    /** Índice espacial de los paneles. */
+    private volatile GeoGrid<Panel> panelGrid = GeoGrid.empty();
+    /** Mensaje activo de cada panel, por identificador. */
+    private volatile Map<String, String> panelTexts = Map.of();
+
+    /**
+     * Crea el gestor de fuentes; no descarga nada hasta llamar a {@link #start()}.
+     *
+     * @param http   cliente HTTP compartido
+     * @param config configuración: URL e intervalo de cada fuente ({@code <fuente>.url},
+     * {@code <fuente>.refresh.seconds}) y fuentes opcionales ({@code sct.enabled}, {@code vitoria.enabled})
+     */
+    public TrafficFeeds(HttpFetcher http, Properties config) {
+        this.http = http;
+        this.config = config;
+    }
+
+    /** Programa todas las fuentes; la primera descarga empieza inmediatamente. */
+    public void start() {
+        schedule(CAMERAS, NAP + "DevicePublication/camaras_datex2_v37.xml", 10_800, DgtParsers::cameras,
+                rows -> replaceCameras(CAMERAS, rows));
+        schedule(INCIDENTS, NAP + "SituationPublication/datex2_v37.xml", 180,
+                in -> DgtParsers.incidents(in, Instant.now()), rows -> {
+                    incidents = rows;
+                    incidentGrid = new GeoGrid<>(rows);
+                });
+        schedule("panel.locations", NAP + "DevicePublication/vms_datex2_v37.xml", 10_800, DgtParsers::panels,
+                rows -> panelGrid = new GeoGrid<>(rows));
+        schedule(PANELS, NAP + "VmsPublication/datex2_v37.xml", 180, DgtParsers::panelMessages, rows -> {
+            var texts = new HashMap<String, String>();
+            rows.stream().filter(r -> !r.text().isEmpty()).forEach(r -> texts.put(r.id(), r.text()));
+            panelTexts = Map.copyOf(texts);
+        });
+        if (Boolean.parseBoolean(config.getProperty("sct.enabled", "false"))) {
+            schedule("sct", RegionalParsers.SCT_URL, 10_800, RegionalParsers::sct, rows -> replaceCameras("sct", rows));
+        }
+        if (Boolean.parseBoolean(config.getProperty("vitoria.enabled", config.getProperty("euskadi.enabled", "false")))) {
+            schedule("vitoria", RegionalParsers.VITORIA_URL, 10_800, RegionalParsers::vitoria,
+                    rows -> replaceCameras("vitoria", rows));
+        }
+    }
+
+    /**
+     * Sustituye las cámaras de una fuente y reconstruye el catálogo con las de todas las fuentes. El catálogo nuevo se
+     * publica de una vez, de modo que las consultas en curso nunca ven un catálogo a medio construir.
+     */
+    private synchronized void replaceCameras(String source, List<Camera> rows) {
+        cameraParts.put(source, rows);
+        var all = new ArrayList<Camera>();
+        cameraParts.values().forEach(all::addAll);
+        catalog = new CameraCatalog(all);
+    }
+
+    /**
+     * Programa la descarga periódica de una fuente.
+     *
+     * @param name           nombre de la fuente (estado en {@code /stats} y prefijo de su configuración)
+     * @param defaultUrl     URL si no se configura otra
+     * @param defaultSeconds intervalo entre descargas si no se configura otro (mínimo 60 s)
+     * @param parser         interpreta el documento descargado
+     * @param publish        publica las filas interpretadas (solo se llama si la lectura fue correcta)
+     */
+    private <T> void schedule(String name, String defaultUrl, int defaultSeconds, Parser<T> parser,
+            Consumer<List<T>> publish) {
+        String url = config.getProperty(name + ".url", defaultUrl);
+        int seconds = Math.max(60, Integer.parseInt(config.getProperty(name + ".refresh.seconds", "" + defaultSeconds)));
+        var running = new AtomicBoolean();
+        statuses.put(name, new FeedStatus(name, false, 0, null, "pendiente"));
+        Runnable job = () -> {
+            if (!running.compareAndSet(false, true)) {
+                return;
+            }
+            long begin = System.nanoTime();
+            try (InputStream body = http.get(url).body()) {
+                var batch = parser.parse(body);
+                publish.accept(batch.rows());
+                Instant published = batch.published() == null ? Instant.now() : batch.published();
+                statuses.put(name, new FeedStatus(name, true, batch.rows().size(), published, ""));
+                log.info("Fuente {}: {} registros ({} ms)", name, batch.rows().size(),
+                        (System.nanoTime() - begin) / 1_000_000);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            } catch (Exception e) {
+                var previous = statuses.get(name);
+                statuses.put(name, new FeedStatus(name, false, previous.records(), previous.updated(),
+                        e.getClass().getSimpleName() + ": " + e.getMessage()));
+                log.warn("Fuente {}: no se pudo actualizar ({}: {}). Se mantienen los últimos datos válidos.", name,
+                        e.getClass().getSimpleName(), e.getMessage());
+            } finally {
+                running.set(false);
+            }
+        };
+        jobs.put(name, job);
+        scheduler.scheduleWithFixedDelay(job, 0, seconds, TimeUnit.SECONDS);
+    }
+
+    @Override
+    public void refresh() {
+        jobs.values().forEach(scheduler::execute);
+    }
+
+    @Override
+    public CameraCatalog cameras() {
+        return catalog;
+    }
+
+    @Override
+    public List<Incident> incidents() {
+        return incidents;
+    }
+
+    @Override
+    public List<Incident> incidentsNear(GeoPoint point, double radiusKm) {
+        return incidentGrid.near(point, radiusKm);
+    }
+
+    @Override
+    public List<PanelMessage> panelsNear(GeoPoint point, double radiusKm, int limit) {
+        var texts = panelTexts;
+        return panelGrid.near(point, radiusKm, p -> texts.containsKey(p.id())).stream()
+                .limit(limit)
+                .map(p -> new PanelMessage(p.road(), p.pk(),
+                        p.direction() == Direction.UNKNOWN ? "" : p.direction().name(),
+                        point.distanceKm(p.point()), texts.get(p.id())))
+                .toList();
+    }
+
+    @Override
+    public Instant updated(String source) {
+        FeedStatus status = statuses.get(source);
+        return status == null ? null : status.updated();
+    }
+
+    @Override
+    public Map<String, FeedStatus> status() {
+        return new TreeMap<>(statuses);
+    }
+
+    @Override
+    public void close() {
+        scheduler.shutdownNow();
+    }
+}

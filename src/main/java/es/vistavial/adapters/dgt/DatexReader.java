@@ -1,0 +1,247 @@
+/*
+ * SPDX-License-Identifier: MIT
+ * Copyright (c) 2026 Moisés Pita Merino
+ */
+package es.vistavial.adapters.dgt;
+
+import java.io.InputStream;
+import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Deque;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.function.Function;
+import javax.xml.stream.XMLInputFactory;
+import javax.xml.stream.XMLStreamConstants;
+import javax.xml.stream.XMLStreamException;
+
+/**
+ * Lector XML en streaming (StAX) para publicaciones DATEX II y documentos similares.
+ *
+ * <p>Recorre el documento una sola vez y, por cada elemento «fila» (por ejemplo {@code device} o {@code situation}),
+ * recoge sus valores en un {@link Row} que se transforma con una función de mapeo. Así se procesan ficheros de varios
+ * megas sin cargar el árbol completo en memoria.
+ */
+public final class DatexReader {
+
+    /** Ámbitos que se registran como prefijo para distinguir, por ejemplo, el PK inicial ({@code from}) del final. */
+    private static final Set<String> SCOPES = Set.of("from", "to", "generalPublicComment", "comment",
+            "locationDescription");
+
+    /** Fábrica de analizadores, segura frente a XXE y reutilizable entre hilos. */
+    private static final XMLInputFactory FACTORY = createFactory();
+
+    /** Clase de utilidades: no se instancia. */
+    private DatexReader() {
+    }
+
+    /**
+     * Crea el analizador StAX con las entidades externas y los DTD desactivados, para que un documento malicioso no
+     * pueda leer ficheros locales ni hacer peticiones (ataques XXE).
+     */
+    private static XMLInputFactory createFactory() {
+        var factory = XMLInputFactory.newFactory();
+        factory.setProperty(XMLInputFactory.SUPPORT_DTD, false);
+        factory.setProperty(XMLInputFactory.IS_SUPPORTING_EXTERNAL_ENTITIES, false);
+        factory.setProperty(XMLInputFactory.IS_COALESCING, true);
+        return factory;
+    }
+
+    /** Resultado de una lectura: filas interpretadas y fecha de publicación del documento. */
+    public record Batch<T>(List<T> rows, Instant published) {
+    }
+
+    /**
+     * Valores de una fila. Cada texto se guarda con varias claves: su nombre local ({@code roadName}), con el padre
+     * ({@code roadInformation/roadName}) y con el ámbito más cercano ({@code from.kilometerPoint}). Los atributos usan
+     * {@code elemento@atributo}.
+     */
+    public static final class Row {
+        /** Valores de la fila por clave, en orden de aparición. */
+        private final Map<String, List<String>> values = new LinkedHashMap<>();
+
+        /** Añade un valor a la clave; los textos vacíos se ignoran. */
+        void add(String key, String value) {
+            if (value != null && !value.isBlank()) {
+                values.computeIfAbsent(key, k -> new ArrayList<>()).add(value.strip());
+            }
+        }
+
+        /** Primer valor de la primera clave presente, o cadena vacía. */
+        public String first(String... keys) {
+            for (String key : keys) {
+                List<String> list = values.get(key);
+                if (list != null) {
+                    return list.getFirst();
+                }
+            }
+            return "";
+        }
+
+        /** Todos los valores de la clave, en orden de aparición (lista vacía si no hay). */
+        public List<String> all(String key) {
+            return values.getOrDefault(key, List.of());
+        }
+
+        /** Primer valor numérico de las claves indicadas, o {@code NaN} si no hay ninguno o no es un número. */
+        public double number(String... keys) {
+            return parseNumber(first(keys));
+        }
+
+        @Override
+        public String toString() {
+            return values.toString();
+        }
+    }
+
+    /** Convierte un número con punto o coma decimal; devuelve {@code NaN} si el texto está vacío o no es válido. */
+    public static double parseNumber(String text) {
+        if (text == null || text.isBlank()) {
+            return Double.NaN;
+        }
+        try {
+            return Double.parseDouble(text.strip().replace(',', '.'));
+        } catch (NumberFormatException e) {
+            return Double.NaN;
+        }
+    }
+
+    /** Interpreta una fecha ISO 8601 con o sin desfase horario; devuelve {@code null} si no es válida. */
+    public static Instant parseInstant(String text) {
+        if (text == null || text.isBlank()) {
+            return null;
+        }
+        try {
+            return OffsetDateTime.parse(text.strip()).toInstant();
+        } catch (RuntimeException e) {
+            try {
+                return Instant.parse(text.strip());
+            } catch (RuntimeException ignored) {
+                return null;
+            }
+        }
+    }
+
+    /**
+     * Lee el documento.
+     *
+     * @param in          contenido XML
+     * @param rowElement  nombre local del elemento que delimita cada fila
+     * @param publication nombre local o {@code xsi:type} que debe aparecer para aceptar el documento
+     * @param mapper      transforma una fila; devuelve {@code null} para descartarla
+     * @throws XMLStreamException si el documento no es del tipo esperado o ninguna fila es interpretable
+     */
+    public static <T> Batch<T> read(InputStream in, String rowElement, String publication, Function<Row, T> mapper)
+            throws XMLStreamException {
+        var xml = FACTORY.createXMLStreamReader(in);
+        var result = new ArrayList<T>();
+        Deque<String> path = new ArrayDeque<>();
+        var text = new StringBuilder();
+        Row row = null;
+        int rowDepth = 0;
+        int rowsSeen = 0;
+        boolean recognised = false;
+        Instant published = null;
+        try {
+            while (xml.hasNext()) {
+                switch (xml.next()) {
+                    case XMLStreamConstants.START_ELEMENT -> {
+                        String tag = xml.getLocalName();
+                        path.push(tag);
+                        text.setLength(0);
+                        String type = xml.getAttributeValue("http://www.w3.org/2001/XMLSchema-instance", "type");
+                        if (tag.equalsIgnoreCase(publication)
+                                || type != null && type.replaceFirst("^.*:", "").equalsIgnoreCase(publication)) {
+                            recognised = true;
+                        }
+                        if (row == null && tag.equals(rowElement)) {
+                            row = new Row();
+                            rowDepth = path.size();
+                            rowsSeen++;
+                        }
+                        if (row != null) {
+                            for (int i = 0; i < xml.getAttributeCount(); i++) {
+                                row.add(tag + "@" + xml.getAttributeLocalName(i), xml.getAttributeValue(i));
+                            }
+                        }
+                    }
+                    case XMLStreamConstants.CHARACTERS, XMLStreamConstants.CDATA -> text.append(xml.getText());
+                    case XMLStreamConstants.END_ELEMENT -> {
+                        String tag = path.pop();
+                        String value = text.toString().strip();
+                        text.setLength(0);
+                        if (row == null && tag.equals("publicationTime")) {
+                            published = parseInstant(value);
+                        }
+                        if (row != null) {
+                            record(row, path, rowDepth, tag, value);
+                            if (path.size() + 1 == rowDepth) {
+                                addMapped(result, mapper, row);
+                                row = null;
+                            }
+                        }
+                    }
+                    default -> {
+                        // Comentarios, instrucciones de proceso, etc.
+                    }
+                }
+            }
+        } finally {
+            xml.close();
+        }
+        if (!recognised) {
+            throw new XMLStreamException("El documento no es una publicación " + publication);
+        }
+        if (rowsSeen > 0 && result.isEmpty()) {
+            throw new XMLStreamException("Ningún registro interpretable de " + rowsSeen);
+        }
+        return new Batch<>(List.copyOf(result), published);
+    }
+
+    /**
+     * Registra el texto de un elemento en la fila con sus claves: nombre local, «padre/nombre» y, si está dentro de un
+     * ámbito de {@link #SCOPES}, «ámbito.nombre».
+     *
+     * @param path     elementos abiertos, del más interno al más externo
+     * @param rowDepth profundidad del elemento fila, para no buscar ámbitos fuera de ella
+     */
+    private static void record(Row row, Deque<String> path, int rowDepth, String tag, String value) {
+        if (value.isEmpty()) {
+            return;
+        }
+        row.add(tag, value);
+        String parent = path.peek();
+        if (parent != null) {
+            row.add(parent + "/" + tag, value);
+        }
+        int depth = path.size();
+        for (String ancestor : path) {
+            if (depth-- < rowDepth) {
+                break;
+            }
+            if (SCOPES.contains(ancestor)) {
+                row.add(ancestor + "." + tag, value);
+                break;
+            }
+        }
+    }
+
+    /**
+     * Transforma una fila y la añade al resultado. Las filas con datos incoherentes se descartan sin interrumpir la
+     * lectura del resto del documento.
+     */
+    private static <T> void addMapped(List<T> result, Function<Row, T> mapper, Row row) {
+        try {
+            T item = mapper.apply(row);
+            if (item != null) {
+                result.add(item);
+            }
+        } catch (IllegalArgumentException ignored) {
+            // Registro con datos incoherentes (coordenadas fuera de rango, etc.): se descarta.
+        }
+    }
+}

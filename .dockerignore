@@ -1,0 +1,6 @@
+target/
+data/
+logs/
+config/application.properties
+vistavialbot.jar
+.git/

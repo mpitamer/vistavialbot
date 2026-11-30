@@ -1,0 +1,208 @@
+/*
+ * SPDX-License-Identifier: MIT
+ * Copyright (c) 2026 Moisés Pita Merino
+ */
+package es.vistavial.adapters.cache;
+
+import es.vistavial.adapters.dgt.HttpFetcher;
+import es.vistavial.domain.Camera;
+import es.vistavial.ports.ImageProvider;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.time.Instant;
+import java.time.ZonedDateTime;
+import java.time.format.DateTimeFormatter;
+import java.util.Arrays;
+import java.util.Iterator;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.function.LongSupplier;
+import javax.imageio.ImageIO;
+
+/**
+ * Descarga las imágenes de las cámaras y las guarda en una caché LRU de tamaño máximo.
+ *
+ * <p>Objetivo: mostrar siempre la imagen más reciente que publica la DGT sin saturar sus servidores.
+ *
+ * <ul>
+ *   <li>Durante {@code freshSeconds} (10 s por defecto) una imagen se reutiliza sin preguntar al servidor. Basta para
+ *       que muchos usuarios que piden la misma cámara a la vez provoquen una sola petición.</li>
+ *   <li>Pasado ese tiempo no se vuelve a descargar: se pregunta al servidor si ha cambiado ({@code If-Modified-Since}).
+ *       Si no ha cambiado responde 304, sin imagen, y lo atiende la red de distribución de la DGT; solo cuando hay una
+ *       imagen nueva se descarga.</li>
+ *   <li>El botón «Actualizar» siempre pregunta al servidor (como mucho una vez cada 3 s por cámara).</li>
+ *   <li>Si el servidor falla, se sigue mostrando la última imagen durante 10 min; el pie de foto indica su hora real.</li>
+ * </ul>
+ *
+ * <p>Las imágenes se validan (formato legible y no completamente negras) y se convierten a JPEG si llegan en otro
+ * formato. Una imagen que no cambia conserva el mismo array de bytes, de modo que Telegram la reenvía sin subirla.
+ */
+public final class ImageCache implements ImageProvider {
+
+    /** Segundos por defecto durante los que una imagen se reutiliza sin preguntar al servidor. */
+    public static final int DEFAULT_FRESH_SECONDS = 10;
+    /** Intervalo mínimo entre comprobaciones de una misma cámara al pulsar «Actualizar» varias veces seguidas. */
+    static final long MIN_REFRESH_MILLIS = 3_000;
+    /** Tiempo durante el que se sigue mostrando la última imagen si el servidor falla. */
+    static final long STALE_ON_ERROR_MILLIS = 10 * 60_000;
+    /** Tamaño máximo admitido de una imagen. */
+    private static final int MAX_IMAGE_BYTES = 5_000_000;
+    /** Memoria máxima de la caché (suficiente para todas las cámaras de la DGT). */
+    private static final long MAX_CACHE_BYTES = 48_000_000;
+
+    /** Imagen en caché, con los datos para preguntar al servidor si ha cambiado. */
+    private record Entry(Snapshot snapshot, String lastModified, String etag, long checkedAt) {
+    }
+
+    /** Entradas por identificador de cámara, en orden de uso (LRU). Protegido por {@code this}. */
+    private final Map<String, Entry> entries = new LinkedHashMap<>(64, 0.75f, true);
+    /** Cerrojos por grupo de cámaras: serializan las descargas de una misma cámara sin bloquear las demás. */
+    private final Object[] locks = new Object[64];
+    private final HttpFetcher http;
+    private final long freshMillis;
+    private final LongSupplier clock;
+    /** Bytes ocupados por las imágenes de la caché. Protegido por {@code this}. */
+    private long bytes;
+
+    /**
+     * Crea la caché con el reloj del sistema.
+     *
+     * @param http         cliente HTTP con el que se descargan las imágenes
+     * @param freshSeconds segundos durante los que una imagen se reutiliza sin preguntar al servidor
+     */
+    public ImageCache(HttpFetcher http, int freshSeconds) {
+        this(http, freshSeconds, System::currentTimeMillis);
+    }
+
+    /** Crea la caché con un reloj propio (milisegundos), para poder simular el paso del tiempo en las pruebas. */
+    ImageCache(HttpFetcher http, int freshSeconds, LongSupplier clock) {
+        this.http = http;
+        this.freshMillis = freshSeconds * 1000L;
+        this.clock = clock;
+        Arrays.setAll(locks, i -> new Object());
+    }
+
+    @Override
+    public synchronized int cached() {
+        return entries.size();
+    }
+
+    @Override
+    public Snapshot image(Camera camera) throws IOException, InterruptedException {
+        return image(camera, false);
+    }
+
+    @Override
+    public Snapshot image(Camera camera, boolean refresh) throws IOException, InterruptedException {
+        // Un cerrojo por grupo de cámaras: dos usuarios que piden la misma imagen provocan una sola petición.
+        synchronized (locks[Math.floorMod(camera.id().hashCode(), locks.length)]) {
+            Entry cached;
+            synchronized (this) {
+                cached = entries.get(camera.id());
+            }
+            long now = clock.getAsLong();
+            long age = cached == null ? Long.MAX_VALUE : now - cached.checkedAt;
+            if (age < (refresh ? Math.min(MIN_REFRESH_MILLIS, freshMillis) : freshMillis)) {
+                return cached.snapshot;
+            }
+            try {
+                var response = http.getIfChanged(camera.imageUrl(), cached == null ? null : cached.lastModified,
+                        cached == null ? null : cached.etag, MAX_IMAGE_BYTES);
+                Snapshot snapshot;
+                boolean same = cached != null && (response.unchanged()
+                        || response.lastModified() != null && response.lastModified().equals(cached.lastModified));
+                if (same) {
+                    snapshot = cached.snapshot; // Sin cambios: se conserva el mismo array (y su file_id en Telegram).
+                } else if (response.unchanged()) {
+                    throw new IOException("Respuesta 304 sin imagen previa");
+                } else {
+                    snapshot = decode(response.body(), response.lastModified());
+                }
+                store(camera.id(), new Entry(snapshot, response.lastModified(), response.etag(), now));
+                return snapshot;
+            } catch (IOException e) {
+                if (cached != null && age < STALE_ON_ERROR_MILLIS) {
+                    return cached.snapshot;
+                }
+                throw e;
+            }
+        }
+    }
+
+    /**
+     * Valida una imagen descargada y la convierte en {@link Snapshot}.
+     *
+     * @param raw          bytes recibidos del servidor
+     * @param lastModified cabecera {@code Last-Modified}, de la que se obtiene la hora real de la imagen
+     * @throws IOException si el formato no es legible o la imagen es completamente negra (cámara sin señal)
+     */
+    private static Snapshot decode(byte[] raw, String lastModified) throws IOException {
+        Instant captured = lastModified == null ? null : httpDate(lastModified);
+        BufferedImage picture = ImageIO.read(new ByteArrayInputStream(raw));
+        if (picture == null) {
+            throw new IOException("Formato de imagen no reconocido");
+        }
+        if (isBlank(picture)) {
+            throw new IOException("Imagen vacía (negra)");
+        }
+        boolean jpeg = raw.length > 2 && raw[0] == (byte) 0xFF && raw[1] == (byte) 0xD8;
+        return new Snapshot(jpeg ? raw : toJpeg(picture), captured);
+    }
+
+    /** Interpreta una fecha HTTP (RFC 1123); devuelve {@code null} si no es válida. */
+    private static Instant httpDate(String value) {
+        try {
+            return ZonedDateTime.parse(value, DateTimeFormatter.RFC_1123_DATE_TIME).toInstant();
+        } catch (RuntimeException e) {
+            return null;
+        }
+    }
+
+    /** {@code true} si ningún píxel de una muestra de 32×32 supera un brillo mínimo. */
+    static boolean isBlank(BufferedImage picture) {
+        int stepY = Math.max(1, picture.getHeight() / 32);
+        int stepX = Math.max(1, picture.getWidth() / 32);
+        for (int y = 0; y < picture.getHeight(); y += stepY) {
+            for (int x = 0; x < picture.getWidth(); x += stepX) {
+                int rgb = picture.getRGB(x, y);
+                if (((rgb >> 16) & 0xFF) + ((rgb >> 8) & 0xFF) + (rgb & 0xFF) > 40) {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+
+    /** Recodifica en JPEG una imagen recibida en otro formato (PNG, GIF…), que es el que admite Telegram como foto. */
+    private static byte[] toJpeg(BufferedImage picture) throws IOException {
+        var rgb = new BufferedImage(picture.getWidth(), picture.getHeight(), BufferedImage.TYPE_INT_RGB);
+        var graphics = rgb.createGraphics();
+        try {
+            graphics.drawImage(picture, 0, 0, null);
+        } finally {
+            graphics.dispose();
+        }
+        var out = new ByteArrayOutputStream();
+        ImageIO.write(rgb, "jpg", out);
+        return out.toByteArray();
+    }
+
+    /**
+     * Guarda o sustituye una entrada y descarta las menos usadas recientemente si se supera el tamaño máximo.
+     *
+     * <p>El tamaño solo cambia cuando cambia la imagen: una revalidación sin cambios conserva el mismo array.
+     */
+    private synchronized void store(String id, Entry entry) {
+        Entry previous = entries.put(id, entry);
+        if (previous == null || previous.snapshot != entry.snapshot) {
+            bytes += entry.snapshot.jpeg().length - (previous == null ? 0 : previous.snapshot.jpeg().length);
+        }
+        Iterator<Entry> oldest = entries.values().iterator();
+        while (bytes > MAX_CACHE_BYTES && oldest.hasNext()) {
+            bytes -= oldest.next().snapshot.jpeg().length;
+            oldest.remove();
+        }
+    }
+}

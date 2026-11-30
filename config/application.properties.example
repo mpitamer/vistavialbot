@@ -1,0 +1,43 @@
+# ---------------------------------------------------------------------------
+# Vista Vial - configuración
+# Copia este fichero como config/application.properties y rellena el token.
+# Cualquier clave puede sobrescribirse con una variable de entorno en
+# mayúsculas y con guiones bajos (search.radius.km -> SEARCH_RADIUS_KM).
+# ¡No subas nunca application.properties a un repositorio!
+# ---------------------------------------------------------------------------
+
+# Token que te da @BotFather. También puede definirse en la variable de
+# entorno TELEGRAM_BOT_TOKEN, que tiene prioridad.
+TELEGRAM_BOT_TOKEN=
+
+# Identificadores de chat (separados por comas) que pueden usar /stats y
+# /recargar. Para conocer el tuyo, escribe a @userinfobot en Telegram.
+admin.chat.ids=
+
+# Base de datos SQLite (ruta relativa a la carpeta del JAR).
+db.path=data/vistavial.db
+
+# Valores por defecto para usuarios nuevos.
+language=es
+search.radius.km=25
+search.count=5
+
+# Segundos durante los que una imagen se reutiliza sin preguntar al servidor (1-600). Después solo se pregunta
+# si ha cambiado (respuesta 304, sin imagen), así que un valor bajo da imágenes más recientes sin saturar la DGT.
+images.ttl.seconds=10
+
+# Intervalos de actualización de las fuentes de la DGT, en segundos (mínimo 60).
+cameras.refresh.seconds=10800
+incidents.refresh.seconds=180
+panels.refresh.seconds=180
+panel.locations.refresh.seconds=10800
+
+# Fuentes opcionales de cámaras que la DGT no publica.
+# Servei Català de Trànsit (Cataluña).
+sct.enabled=true
+# Ayuntamiento de Vitoria-Gasteiz. Su certificado HTTPS no siempre es
+# reconocido por Java; si falla, el bot sigue funcionando sin estas cámaras.
+vitoria.enabled=false
+
+# Cualquier URL puede sustituirse, por ejemplo:
+# incidents.url=https://nap.dgt.es/datex2/v3/dgt/SituationPublication/datex2_v37.xml

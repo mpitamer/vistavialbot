@@ -1,0 +1,123 @@
+/*
+ * SPDX-License-Identifier: MIT
+ * Copyright (c) 2026 Moisés Pita Merino
+ */
+package es.vistavial.adapters.cache;
+
+import static es.vistavial.TestData.camera;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+
+import es.vistavial.adapters.dgt.HttpFetcher;
+import es.vistavial.domain.Camera;
+import es.vistavial.domain.Direction;
+import java.awt.Color;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.atomic.AtomicLong;
+import javax.imageio.ImageIO;
+import org.junit.jupiter.api.Test;
+
+/** Pruebas de la caché de imágenes contra un servidor simulado. */
+class ImageCacheTest {
+
+    /** Servidor falso: publica una imagen con su {@code Last-Modified} y responde 304 si no ha cambiado. */
+    private static final class FakeServer extends HttpFetcher {
+        final List<String> requests = new ArrayList<>();
+        String lastModified = "Mon, 30 Nov 2026 22:01:09 GMT";
+        byte[] image = jpeg(Color.GRAY);
+        boolean down;
+
+        @Override
+        public Conditional getIfChanged(String url, String since, String etag, int maxBytes) throws IOException {
+            requests.add(since == null ? "GET" : "IF-MODIFIED-SINCE");
+            if (down) {
+                throw new IOException("Sin conexión");
+            }
+            return lastModified.equals(since) ? new Conditional(null, lastModified, null)
+                    : new Conditional(image, lastModified, null);
+        }
+    }
+
+    private final FakeServer server = new FakeServer();
+    private final AtomicLong now = new AtomicLong(1_000_000);
+    private final ImageCache cache = new ImageCache(server, 10, now::get);
+    private final Camera camera = camera("a", 10, Direction.UP);
+
+    /** Imagen JPEG de 32×32 de un solo color. */
+    private static byte[] jpeg(Color color) {
+        var picture = new BufferedImage(32, 32, BufferedImage.TYPE_INT_RGB);
+        var g = picture.createGraphics();
+        g.setColor(color);
+        g.fillRect(0, 0, 32, 32);
+        g.dispose();
+        var out = new ByteArrayOutputStream();
+        try {
+            ImageIO.write(picture, "jpg", out);
+        } catch (IOException e) {
+            throw new IllegalStateException(e);
+        }
+        return out.toByteArray();
+    }
+
+    /** Reutiliza la imagen unos segundos y después solo pregunta si cambió; descarga solo cuando hay una nueva. */
+    @Test
+    void reusesAnImageForAFewSecondsThenAsksIfItChanged() throws Exception {
+        var first = cache.image(camera);
+        assertEquals(Instant.parse("2026-11-30T22:01:09Z"), first.capturedAt(), "Hora real de la imagen");
+        now.addAndGet(9_000);
+        assertSame(first, cache.image(camera), "Dentro de los 10 s no se pregunta al servidor");
+        assertEquals(List.of("GET"), server.requests);
+
+        now.addAndGet(2_000);
+        assertSame(first.jpeg(), cache.image(camera).jpeg(), "Sin cambios: mismo array, se reenvía sin subirlo");
+        assertEquals(List.of("GET", "IF-MODIFIED-SINCE"), server.requests, "Solo se pregunta si ha cambiado");
+
+        server.lastModified = "Mon, 30 Nov 2026 22:04:09 GMT";
+        server.image = jpeg(Color.WHITE);
+        now.addAndGet(11_000);
+        var updated = cache.image(camera);
+        assertNotSame(first.jpeg(), updated.jpeg(), "Imagen nueva");
+        assertEquals(Instant.parse("2026-11-30T22:04:09Z"), updated.capturedAt());
+    }
+
+    /** «Actualizar» comprueba siempre el servidor, sin repetir la consulta en pulsaciones seguidas. */
+    @Test
+    void refreshButtonAlwaysChecksTheServer() throws Exception {
+        cache.image(camera);
+        now.addAndGet(1_000);
+        cache.image(camera, true);
+        assertEquals(1, server.requests.size(), "Pulsaciones seguidas (menos de 3 s) no repiten la consulta");
+        now.addAndGet(3_000);
+        cache.image(camera, true);
+        assertEquals(List.of("GET", "IF-MODIFIED-SINCE"), server.requests, "«Actualizar» no espera los 10 s");
+    }
+
+    /**
+     * Ante un fallo puntual del servidor se muestra la última imagen; pasado un tiempo, la cámara deja de estar
+     * disponible.
+     */
+    @Test
+    void keepsShowingTheLastImageIfTheServerFailsForAWhile() throws Exception {
+        var first = cache.image(camera);
+        server.down = true;
+        now.addAndGet(60_000);
+        assertSame(first, cache.image(camera), "Fallo puntual: última imagen, con su hora real en el pie");
+        now.addAndGet(ImageCache.STALE_ON_ERROR_MILLIS);
+        assertThrows(IOException.class, () -> cache.image(camera), "Pasados 10 min, la cámara no está disponible");
+    }
+
+    /** Una imagen completamente negra (cámara sin señal) no se muestra. */
+    @Test
+    void rejectsBlankImages() {
+        server.image = jpeg(Color.BLACK);
+        server.lastModified = "x";
+        assertThrows(IOException.class, () -> cache.image(camera), "Imagen negra: cámara sin señal");
+    }
+}
