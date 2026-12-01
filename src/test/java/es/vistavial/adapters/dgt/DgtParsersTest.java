@@ -83,6 +83,50 @@ class DgtParsersTest {
         assertTrue(past.rows().isEmpty(), "Ninguna había empezado en 2020");
     }
 
+    /**
+     * La vigencia se decide registro a registro: un registro abierto mantiene la situación aunque otro haya
+     * terminado, y solo los registros vigentes aportan tramo, detalles, gravedad y horario.
+     */
+    @Test
+    void decidesValidityPerSituationRecord() throws Exception {
+        var now = Instant.parse("2026-12-01T12:00:00Z");
+        Map<String, Incident> byId = DgtParsers.incidents(resource("validity.xml"), now).rows().stream()
+                .collect(Collectors.toMap(Incident::id, Function.identity()));
+        assertEquals(java.util.Set.of("S1", "S3:A3", "S3:N3"), byId.keySet(),
+                "S2 está suspendida, S4 aún no ha empezado y S3 afecta a dos carreteras");
+
+        Incident open = byId.get("S1");
+        assertEquals(IncidentType.ACCIDENT, open.type(), "Solo cuenta el registro vigente (accidente), no las obras");
+        assertEquals(List.of("collision"), open.details());
+        assertEquals(42, open.fromPk(), 1e-9, "Tramo del registro vigente");
+        assertEquals(es.vistavial.domain.Severity.MEDIUM, open.severity(), "Sin la gravedad del registro terminado");
+        assertEquals(null, open.end(), "Un registro vigente sin fin deja la incidencia abierta");
+        assertEquals("N-3", byId.get("S3:N3").road());
+    }
+
+    /** Un parte en el que ninguna situación está vigente es válido: devuelve cero incidencias, no un error. */
+    @Test
+    void acceptsAReportWithoutCurrentIncidents() throws Exception {
+        String xml = """
+                <d2:payload xmlns:d2="d2" xmlns:sit="sit" xmlns:com="com" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                            xsi:type="sit:SituationPublication">
+                  <sit:situation id="X"><sit:situationRecord id="X-1">
+                    <sit:validity><com:validityStatus>suspended</com:validityStatus></sit:validity>
+                  </sit:situationRecord></sit:situation>
+                </d2:payload>""";
+        var batch = DgtParsers.incidents(new ByteArrayInputStream(xml.getBytes(StandardCharsets.UTF_8)),
+                Instant.parse("2026-12-01T12:00:00Z"));
+        assertTrue(batch.rows().isEmpty());
+    }
+
+    /** Un catálogo de cámaras que llega vacío no sustituye al anterior. */
+    @Test
+    void rejectsACameraCatalogThatSuddenlyEmpties() {
+        TrafficFeeds.requirePlausible("cameras", 0, 0);
+        TrafficFeeds.requirePlausible("cameras", 1982, 1950);
+        assertThrows(IllegalStateException.class, () -> TrafficFeeds.requirePlausible("cameras", 1982, 0));
+    }
+
     /** Lee la ubicación de los paneles y sus mensajes. */
     @Test
     void readsPanelsAndTheirMessages() throws Exception {

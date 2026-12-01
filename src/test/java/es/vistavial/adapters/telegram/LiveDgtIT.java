@@ -63,7 +63,9 @@ class LiveDgtIT {
             }
             System.out.println("Fuentes: " + feeds.status());
             assertTrue(feeds.cameras().size() > 1000, "Catálogo de cámaras de la DGT");
-            assertTrue(feeds.incidents().size() > 50, "Incidencias de la DGT");
+            // No se exige un número de incidencias (un día tranquilo puede tener pocas): basta con que el parte se
+            // haya leído correctamente.
+            assertTrue(feeds.status().get(TrafficSource.INCIDENTS).healthy(), "Parte de incidencias de la DGT");
             assertTrue(feeds.cameras().all().stream().anyMatch(c -> c.source().startsWith("Servei")), "SCT");
 
             users.update(1, Setting.ACCEPTED, true);

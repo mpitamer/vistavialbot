@@ -4,3 +4,8 @@ logs/
 config/application.properties
 vistavialbot.jar
 .git/
+# Secretos y datos locales: nunca en el contexto de construcción.
+prompt-bot-dgt.md
+.env
+*.env
+*.db

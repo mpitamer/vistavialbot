@@ -317,6 +317,14 @@ public final class BotController implements AutoCloseable {
 
     /** Encola una actualización en el carril de su usuario. */
     public void enqueue(JsonNode update) {
+        // La ubicación en directo se registra al recibirla, antes de encolar: si el usuario tiene un álbum en
+        // preparación, el detector de movimiento ya conoce su velocidad cuando se va a enviar.
+        for (String kind : List.of("message", "edited_message")) {
+            JsonNode m = update.path(kind);
+            if (m.has("location") && m.at("/chat/type").asText().equals("private")) {
+                observeLiveLocation(m.at("/from/id").asLong(), m);
+            }
+        }
         submit(userOf(update), () -> handle(update));
     }
 
@@ -406,6 +414,7 @@ public final class BotController implements AutoCloseable {
             return; // Las ediciones solo actualizan la ubicación en directo.
         }
         Preferences prefs = users.preferences(user);
+        users.setBlocked(user, false); // Si había bloqueado el bot, sus alertas y avisos se reanudan.
         var ctx = new Ctx(user, Target.fresh(m.at("/chat/id").asLong(), prefs.plainText()), prefs, null);
         if (throttled(user)) {
             if (rate.get(user)[1] == rateLimit + 1) {
@@ -452,6 +461,7 @@ public final class BotController implements AutoCloseable {
         JsonNode m = cb.path("message");
         String callbackId = cb.path("id").asText();
         Preferences prefs = users.preferences(user);
+        users.setBlocked(user, false);
         var target = new Target(m.at("/chat/id").asLong(user), m.path("message_id").asInt(),
                 m.has("photo"), prefs.plainText());
         var ctx = new Ctx(user, target, prefs, callbackId);
@@ -1157,6 +1167,11 @@ public final class BotController implements AutoCloseable {
                     ctx.t.get("camera.unavailable", ctx.v.cameraTitle(c)), keyboard);
             return;
         }
+        if (ctx.needsConsent()) {
+            // Empezó a desplazarse mientras se descargaba la imagen.
+            askPassenger(ctx, "cam:" + c.id());
+            return;
+        }
         out.photo(ctx.target, snapshot.jpeg(), caption(ctx, c, snapshot.capturedAt()), cameraKeyboard(ctx, c));
     }
 
@@ -1261,6 +1276,11 @@ public final class BotController implements AutoCloseable {
             } catch (Exception e) {
                 failed++;
             }
+        }
+        if (ctx.needsConsent()) {
+            // Empezó a desplazarse mientras se descargaban las imágenes.
+            askPassenger(ctx, pendingAction);
+            return;
         }
         if (!items.isEmpty()) {
             out.album(ctx.target, items);
@@ -1982,8 +2002,13 @@ public final class BotController implements AutoCloseable {
         boolean allowed = prefs.accepted() && !consent && !throttled(user);
         if (allowed && query.isPresent()) {
             var rq = query.get();
-            Direction d = rq.direction() == null ? Direction.BOTH : rq.direction();
-            for (Camera c : feeds.cameras().closestByPk(rq.road(), rq.pk(), d).stream().limit(10).toList()) {
+            // Mismo criterio que en el chat: sentido pedido o, si no se indica, el preferido (y ambos si no hay).
+            Direction d = rq.direction() != null ? rq.direction() : prefs.direction();
+            var found = feeds.cameras().closestByPk(rq.road(), rq.pk(), d);
+            if (found.isEmpty() && d != Direction.BOTH) {
+                found = feeds.cameras().closestByPk(rq.road(), rq.pk(), Direction.BOTH);
+            }
+            for (Camera c : found.stream().limit(10).toList()) {
                 var near = feeds.incidentsNear(c.point(), CAMERA_INCIDENT_RADIUS_KM);
                 results.add(Map.of("type", "photo", "id", c.id(), "photo_url", c.imageUrl(),
                         "thumbnail_url", c.imageUrl(), "title", views.cameraButton(c),
@@ -1995,7 +2020,9 @@ public final class BotController implements AutoCloseable {
         var answer = new LinkedHashMap<String, Object>();
         answer.put("inline_query_id", q.path("id").asText());
         answer.put("results", results);
-        answer.put("cache_time", 30);
+        // Los resultados dependen de si el usuario se desplaza: con una ubicación en directo activa no se guardan.
+        boolean live = motion.isMoving(user, now) || motion.isPassenger(user, now);
+        answer.put("cache_time", live ? 0 : 30);
         answer.put("is_personal", true);
         if (!allowed || results.isEmpty()) {
             String hint = !prefs.accepted() ? "inline.start" : consent ? "inline.passenger" : "inline.hint";

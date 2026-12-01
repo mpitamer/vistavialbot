@@ -1,0 +1,89 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Situaciones sintéticas (con la estructura de la DGT) para comprobar la vigencia por registro.
+  Instante de referencia de las pruebas: 2026-12-01T12:00:00Z.
+-->
+<d2:payload xsi:type="sit:SituationPublication" xmlns:com="http://levelC/schema/3/common"
+            xmlns:loc="http://levelC/schema/3/locationReferencing" xmlns:d2="http://levelC/schema/3/d2Payload"
+            xmlns:sit="http://levelC/schema/3/situation" xmlns:lse="http://levelC/schema/3/locationReferencingSpanishExtension"
+            xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+    <com:publicationTime>2026-12-01T12:00:00Z</com:publicationTime>
+
+    <!-- S1: un registro terminado ayer (obras) y otro abierto desde esta mañana y sin fin (accidente). -->
+    <sit:situation id="S1">
+        <sit:situationRecord id="S1-a">
+            <sit:validity>
+                <com:validityStatus>definedByValidityTimeSpec</com:validityStatus>
+                <com:validityTimeSpecification>
+                    <com:overallStartTime>2026-11-29T08:00:00Z</com:overallStartTime>
+                    <com:overallEndTime>2026-11-30T18:00:00Z</com:overallEndTime>
+                </com:validityTimeSpecification>
+            </sit:validity>
+            <sit:severity>highest</sit:severity>
+            <sit:locationReference>
+                <loc:roadName>A-1</loc:roadName>
+                <loc:from><loc:latitude>40.6</loc:latitude><loc:longitude>-3.6</loc:longitude>
+                    <lse:kilometerPoint>30</lse:kilometerPoint></loc:from>
+            </sit:locationReference>
+            <sit:roadMaintenanceType>roadworks</sit:roadMaintenanceType>
+        </sit:situationRecord>
+        <sit:situationRecord id="S1-b">
+            <sit:validity>
+                <com:validityStatus>active</com:validityStatus>
+                <com:validityTimeSpecification>
+                    <com:overallStartTime>2026-12-01T07:00:00Z</com:overallStartTime>
+                </com:validityTimeSpecification>
+            </sit:validity>
+            <sit:severity>medium</sit:severity>
+            <sit:locationReference>
+                <loc:roadName>A-1</loc:roadName>
+                <loc:from><loc:latitude>40.7</loc:latitude><loc:longitude>-3.6</loc:longitude>
+                    <lse:kilometerPoint>42</lse:kilometerPoint></loc:from>
+            </sit:locationReference>
+            <sit:accidentType>collision</sit:accidentType>
+        </sit:situationRecord>
+    </sit:situation>
+
+    <!-- S2: todos los registros suspendidos. -->
+    <sit:situation id="S2">
+        <sit:situationRecord id="S2-a">
+            <sit:validity><com:validityStatus>suspended</com:validityStatus></sit:validity>
+            <sit:locationReference><loc:roadName>A-2</loc:roadName></sit:locationReference>
+            <sit:roadMaintenanceType>roadworks</sit:roadMaintenanceType>
+        </sit:situationRecord>
+    </sit:situation>
+
+    <!-- S3: dos registros vigentes en carreteras distintas. -->
+    <sit:situation id="S3">
+        <sit:situationRecord id="S3-a">
+            <sit:validity><com:validityStatus>active</com:validityStatus></sit:validity>
+            <sit:locationReference>
+                <loc:roadName>A-3</loc:roadName>
+                <loc:from><lse:kilometerPoint>10</lse:kilometerPoint></loc:from>
+            </sit:locationReference>
+            <sit:poorEnvironmentType>fog</sit:poorEnvironmentType>
+        </sit:situationRecord>
+        <sit:situationRecord id="S3-b">
+            <sit:validity><com:validityStatus>active</com:validityStatus></sit:validity>
+            <sit:locationReference>
+                <loc:roadName>N-3</loc:roadName>
+                <loc:from><lse:kilometerPoint>5</lse:kilometerPoint></loc:from>
+            </sit:locationReference>
+            <sit:poorEnvironmentType>fog</sit:poorEnvironmentType>
+        </sit:situationRecord>
+    </sit:situation>
+
+    <!-- S4: un único registro que aún no ha empezado. -->
+    <sit:situation id="S4">
+        <sit:situationRecord id="S4-a">
+            <sit:validity>
+                <com:validityStatus>definedByValidityTimeSpec</com:validityStatus>
+                <com:validityTimeSpecification>
+                    <com:overallStartTime>2026-12-02T08:00:00Z</com:overallStartTime>
+                </com:validityTimeSpecification>
+            </sit:validity>
+            <sit:locationReference><loc:roadName>A-4</loc:roadName></sit:locationReference>
+            <sit:roadMaintenanceType>roadworks</sit:roadMaintenanceType>
+        </sit:situationRecord>
+    </sit:situation>
+</d2:payload>

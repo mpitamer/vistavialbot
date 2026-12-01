@@ -31,7 +31,7 @@ import java.util.stream.Collectors;
 public final class SqliteUserRepository implements UserRepository, AutoCloseable {
 
     /** Versión actual del esquema ({@code pragma user_version}). */
-    private static final int SCHEMA_VERSION = 2;
+    private static final int SCHEMA_VERSION = 3;
     /** Antigüedad a partir de la cual se purgan los registros de avisos enviados. */
     private static final long SENT_RETENTION_SECONDS = 90L * 24 * 3600;
 
@@ -42,6 +42,10 @@ public final class SqliteUserRepository implements UserRepository, AutoCloseable
     private final Connection db;
     /** Preferencias ya leídas; se invalidan al cambiar un ajuste. */
     private final Map<Long, Preferences> preferences = new ConcurrentHashMap<>();
+    /** Preferencias en memoria como máximo; al superarlo se vacía la caché (SQLite sigue siendo la fuente). */
+    private static final int MAX_CACHED_PREFERENCES = 10_000;
+    /** Usuarios que bloquearon el bot (copia en memoria de la columna {@code blocked}). */
+    private final java.util.Set<Long> blocked = ConcurrentHashMap.newKeySet();
     /** Consultas acumuladas por usuario pendientes de escribir. */
     private final Map<Long, Integer> pendingVisits = new ConcurrentHashMap<>();
     /** Momento de la última escritura de las consultas. */
@@ -68,12 +72,26 @@ public final class SqliteUserRepository implements UserRepository, AutoCloseable
         this.defaultRadius = defaultRadius;
         this.defaultCount = defaultCount;
         this.defaultLanguage = defaultLanguage;
-        migrate();
+        try {
+            migrate();
+        } catch (SQLException | RuntimeException e) {
+            db.close(); // No se deja abierta (y bloqueada) una base de datos que no se puede usar.
+            throw e;
+        }
     }
 
     /**
      * Crea las tablas que falten y migra el esquema hasta {@link #SCHEMA_VERSION} (guardada en {@code user_version}).
-     * También purga los registros de avisos enviados con más de 90 días.
+     * Las migraciones se aplican en una sola transacción: si algo falla, la base de datos queda como estaba.
+     *
+     * <ul>
+     *   <li>Versión 2: lectura simplificada ({@code plain}) y fecha de alta de los usuarios.</li>
+     *   <li>Versión 3: identificadores de alerta que nunca se reutilizan ({@code AUTOINCREMENT}), usuarios que
+     *       bloquearon el bot ({@code blocked}) y estado del programador de alertas ({@code state}).</li>
+     * </ul>
+     *
+     * @throws IllegalStateException si la base de datos es de una versión más nueva del bot: abrirla con esta podría
+     *                               estropearla
      */
     private void migrate() throws SQLException {
         try (var s = db.createStatement()) {
@@ -82,56 +100,121 @@ public final class SqliteUserRepository implements UserRepository, AutoCloseable
             s.execute("pragma synchronous=NORMAL");
             s.execute("pragma busy_timeout=5000");
             s.execute("pragma foreign_keys=ON");
-            s.execute("""
-                    create table if not exists users(
-                      id integer primary key,
-                      accepted integer not null default 0,
-                      radius integer,
-                      count integer,
-                      direction text not null default 'BOTH',
-                      language text,
-                      warnings integer not null default 0,
-                      visits integer not null default 0)""");
-            s.execute("""
-                    create table if not exists favorites(
-                      id integer primary key,
-                      user integer not null,
-                      label text not null,
-                      camera text not null default '',
-                      road text not null,
-                      lo real not null,
-                      hi real not null,
-                      unique(user, camera, road, lo, hi))""");
-            s.execute("""
-                    create table if not exists alarms(
-                      id integer primary key,
-                      user integer not null,
-                      clock text not null,
-                      days text not null,
-                      favorites text not null)""");
-            s.execute("""
-                    create table if not exists sent(
-                      user integer not null,
-                      k text not null,
-                      created integer not null default (unixepoch()),
-                      primary key(user, k))""");
             int version;
             try (ResultSet r = s.executeQuery("pragma user_version")) {
                 version = r.getInt(1);
             }
-            if (version < 2) {
-                if (!hasColumn("users", "plain")) {
-                    s.execute("alter table users add column plain integer not null default 0");
+            if (version > SCHEMA_VERSION) {
+                throw new IllegalStateException("La base de datos es de una versión más nueva de Vista Vial (esquema "
+                        + version + "); actualiza el bot antes de usarla");
+            }
+            db.setAutoCommit(false);
+            try {
+                createTables(s);
+                if (version < 2) {
+                    if (!hasColumn("users", "plain")) {
+                        s.execute("alter table users add column plain integer not null default 0");
+                    }
+                    if (!hasColumn("users", "created")) {
+                        s.execute("alter table users add column created integer");
+                    }
                 }
-                if (!hasColumn("users", "created")) {
-                    s.execute("alter table users add column created integer");
+                if (version < 3) {
+                    migrateToVersion3(s);
+                }
+                s.execute("pragma user_version=" + SCHEMA_VERSION);
+                s.execute("create index if not exists favorites_user on favorites(user)");
+                s.execute("create index if not exists alarms_user on alarms(user)");
+                db.commit();
+            } catch (SQLException | RuntimeException e) {
+                db.rollback();
+                throw e;
+            } finally {
+                db.setAutoCommit(true);
+            }
+            try (ResultSet r = s.executeQuery("select id from users where blocked = 1")) {
+                while (r.next()) {
+                    blocked.add(r.getLong(1));
                 }
             }
-            s.execute("pragma user_version=" + SCHEMA_VERSION);
-            s.execute("create index if not exists favorites_user on favorites(user)");
-            s.execute("create index if not exists alarms_user on alarms(user)");
-            s.execute("delete from sent where created < unixepoch() - " + SENT_RETENTION_SECONDS);
         }
+        purgeSent();
+    }
+
+    /** Crea las tablas con el esquema actual si todavía no existen (base de datos nueva). */
+    private static void createTables(java.sql.Statement s) throws SQLException {
+        s.execute("""
+                create table if not exists users(
+                  id integer primary key,
+                  accepted integer not null default 0,
+                  radius integer,
+                  count integer,
+                  direction text not null default 'BOTH',
+                  language text,
+                  warnings integer not null default 0,
+                  visits integer not null default 0)""");
+        s.execute("""
+                create table if not exists favorites(
+                  id integer primary key,
+                  user integer not null,
+                  label text not null,
+                  camera text not null default '',
+                  road text not null,
+                  lo real not null,
+                  hi real not null,
+                  unique(user, camera, road, lo, hi))""");
+        s.execute("""
+                create table if not exists alarms(
+                  id integer primary key autoincrement,
+                  user integer not null,
+                  clock text not null,
+                  days text not null,
+                  favorites text not null)""");
+        s.execute("""
+                create table if not exists sent(
+                  user integer not null,
+                  k text not null,
+                  created integer not null default (unixepoch()),
+                  primary key(user, k))""");
+        s.execute("create table if not exists state(k text primary key, v text not null)");
+    }
+
+    /**
+     * Migración a la versión 3. SQLite reutiliza el identificador más alto de una tabla sin {@code AUTOINCREMENT}
+     * cuando se borra esa fila: una alerta nueva podía heredar el identificador de una borrada y quedar silenciada si
+     * aquella ya se había enviado ese día. Se reconstruye la tabla con {@code AUTOINCREMENT}, empezando por encima de
+     * cualquier identificador usado antes (también los que solo quedan en el registro de envíos).
+     */
+    private void migrateToVersion3(java.sql.Statement s) throws SQLException {
+        if (!hasColumn("users", "blocked")) {
+            s.execute("alter table users add column blocked integer not null default 0");
+        }
+        String sql;
+        try (ResultSet r = s.executeQuery("select sql from sqlite_master where type = 'table' and name = 'alarms'")) {
+            sql = r.next() ? r.getString(1) : "";
+        }
+        if (!sql.toLowerCase(java.util.Locale.ROOT).contains("autoincrement")) {
+            s.execute("""
+                    create table alarms_v3(
+                      id integer primary key autoincrement,
+                      user integer not null,
+                      clock text not null,
+                      days text not null,
+                      favorites text not null)""");
+            s.execute("insert into alarms_v3(id, user, clock, days, favorites) select id, user, clock, days, favorites "
+                    + "from alarms");
+            s.execute("drop table alarms");
+            s.execute("alter table alarms_v3 rename to alarms");
+        }
+        long used;
+        try (ResultSet r = s.executeQuery("""
+                select max(coalesce((select max(id) from alarms), 0),
+                           coalesce((select max(cast(substr(k, 7, instr(substr(k, 7), ':') - 1) as integer))
+                                     from sent where k like 'alarm:%'), 0))""")) {
+            used = r.getLong(1);
+        }
+        s.execute("delete from sqlite_sequence where name = 'alarms'");
+        s.execute("insert into sqlite_sequence(name, seq) values('alarms', " + used + ")");
     }
 
     /** Indica si una tabla tiene la columna, para que las migraciones puedan repetirse sin error. */
@@ -214,6 +297,9 @@ public final class SqliteUserRepository implements UserRepository, AutoCloseable
                 r.getString("language"),
                 r.getBoolean("warnings"),
                 r.getBoolean("plain")), user).getFirst();
+        if (preferences.size() >= MAX_CACHED_PREFERENCES) {
+            preferences.clear();
+        }
         preferences.put(user, loaded);
         return loaded;
     }
@@ -250,21 +336,32 @@ public final class SqliteUserRepository implements UserRepository, AutoCloseable
         if (pendingVisits.isEmpty()) {
             return;
         }
+        // Se retira el lote de la memoria; si la escritura falla, se devuelve para el siguiente intento.
+        var batch = new java.util.HashMap<Long, Integer>();
+        for (Long user : List.copyOf(pendingVisits.keySet())) {
+            Integer n = pendingVisits.remove(user);
+            if (n != null) {
+                batch.put(user, n);
+            }
+        }
         try {
             db.setAutoCommit(false);
             try (var s = db.prepareStatement("update users set visits = visits + ? where id = ?")) {
-                for (Long user : List.copyOf(pendingVisits.keySet())) {
-                    Integer n = pendingVisits.remove(user);
-                    if (n != null) {
-                        s.setInt(1, n);
-                        s.setLong(2, user);
-                        s.addBatch();
-                    }
+                for (var entry : batch.entrySet()) {
+                    s.setInt(1, entry.getValue());
+                    s.setLong(2, entry.getKey());
+                    s.addBatch();
                 }
                 s.executeBatch();
             }
             db.commit();
         } catch (SQLException e) {
+            try {
+                db.rollback();
+            } catch (SQLException ignored) {
+                // Se informa del error original.
+            }
+            batch.forEach((user, n) -> pendingVisits.merge(user, n, Integer::sum));
             throw new IllegalStateException("Error de base de datos", e);
         } finally {
             try {
@@ -307,17 +404,42 @@ public final class SqliteUserRepository implements UserRepository, AutoCloseable
 
     @Override
     public synchronized void removeFavorite(long user, long id) {
-        execute("delete from favorites where id = ? and user = ?", id, user);
-        // Las alertas que solo contenían este favorito dejan de tener sentido.
-        for (Alarm alarm : alarms(user)) {
-            if (alarm.favorites().contains(id)) {
-                var remaining = alarm.favorites().stream().filter(f -> f != id).toList();
-                if (remaining.isEmpty()) {
-                    removeAlarm(user, alarm.id());
-                } else {
-                    execute("update alarms set favorites = ? where id = ?", join(remaining), alarm.id());
+        // Una sola transacción: un cierre a mitad no puede dejar alertas que apunten a un favorito borrado.
+        transaction(() -> {
+            execute("delete from favorites where id = ? and user = ?", id, user);
+            // Las alertas que solo contenían este favorito dejan de tener sentido.
+            for (Alarm alarm : alarms(user)) {
+                if (alarm.favorites().contains(id)) {
+                    var remaining = alarm.favorites().stream().filter(f -> f != id).toList();
+                    if (remaining.isEmpty()) {
+                        removeAlarm(user, alarm.id());
+                    } else {
+                        execute("update alarms set favorites = ? where id = ?", join(remaining), alarm.id());
+                    }
                 }
             }
+        });
+    }
+
+    /**
+     * Ejecuta varias operaciones en una transacción: o se aplican todas o ninguna.
+     *
+     * @throws IllegalStateException si falla la base de datos (tras deshacer los cambios)
+     */
+    private synchronized void transaction(Runnable work) {
+        try {
+            db.setAutoCommit(false);
+            try {
+                work.run();
+                db.commit();
+            } catch (RuntimeException e) {
+                db.rollback();
+                throw e;
+            } finally {
+                db.setAutoCommit(true);
+            }
+        } catch (SQLException e) {
+            throw new IllegalStateException("Error de base de datos", e);
         }
     }
 
@@ -341,7 +463,8 @@ public final class SqliteUserRepository implements UserRepository, AutoCloseable
 
     @Override
     public List<Alarm> alarms() {
-        return query("select * from alarms order by clock", SqliteUserRepository::alarm);
+        return query("select a.* from alarms a join users u on u.id = a.user where u.blocked = 0 order by a.clock",
+                SqliteUserRepository::alarm);
     }
 
     @Override
@@ -366,7 +489,30 @@ public final class SqliteUserRepository implements UserRepository, AutoCloseable
 
     @Override
     public List<Long> warningSubscribers() {
-        return query("select id from users where warnings = 1 and accepted = 1", r -> r.getLong(1));
+        return query("select id from users where warnings = 1 and accepted = 1 and blocked = 0", r -> r.getLong(1));
+    }
+
+    @Override
+    public void setBlocked(long user, boolean value) {
+        // Solo se escribe si cambia: se llama con cada mensaje del usuario.
+        if (value ? blocked.add(user) : blocked.remove(user)) {
+            execute("update users set blocked = ? where id = ?", value ? 1 : 0, user);
+        }
+    }
+
+    @Override
+    public Optional<String> state(String key) {
+        return query("select v from state where k = ?", r -> r.getString(1), key).stream().findFirst();
+    }
+
+    @Override
+    public void saveState(String key, String value) {
+        execute("insert into state(k, v) values(?, ?) on conflict(k) do update set v = excluded.v", key, value);
+    }
+
+    @Override
+    public void purgeSent() {
+        execute("delete from sent where created < unixepoch() - " + SENT_RETENTION_SECONDS);
     }
 
     @Override

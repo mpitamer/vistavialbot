@@ -6,6 +6,7 @@ package es.vistavial.adapters.persistence;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import es.vistavial.domain.Direction;
@@ -24,6 +25,92 @@ class SqliteUserRepositoryTest {
     /** Abre el repositorio de prueba. */
     private SqliteUserRepository open() throws Exception {
         return new SqliteUserRepository(dir.resolve("data/test.db"), 25, 5, "es");
+    }
+
+    /** Una alerta nueva nunca reutiliza el identificador de una borrada (cuyo envío de hoy ya consta). */
+    @Test
+    void neverReusesAlarmIds() throws Exception {
+        try (var repo = open()) {
+            repo.addAlarm(1, "07:40", "12345", List.of());
+            long first = repo.alarms(1).getFirst().id();
+            repo.removeAlarm(1, first);
+            repo.addAlarm(1, "08:00", "12345", List.of());
+            assertTrue(repo.alarms(1).getFirst().id() > first, "Identificador nuevo");
+        }
+    }
+
+    /** Una base de datos de la versión 2 se migra conservando los datos y sin reutilizar identificadores. */
+    @Test
+    void migratesVersion2Databases() throws Exception {
+        Path file = dir.resolve("data/test.db");
+        java.nio.file.Files.createDirectories(file.getParent());
+        try (var db = java.sql.DriverManager.getConnection("jdbc:sqlite:" + file);
+                var s = db.createStatement()) {
+            s.execute("create table users(id integer primary key, accepted integer not null default 0, radius integer,"
+                    + " count integer, direction text not null default 'BOTH', language text,"
+                    + " warnings integer not null default 0, visits integer not null default 0,"
+                    + " plain integer not null default 0, created integer)");
+            s.execute("create table alarms(id integer primary key, user integer not null, clock text not null,"
+                    + " days text not null, favorites text not null)");
+            s.execute("create table sent(user integer not null, k text not null,"
+                    + " created integer not null default (unixepoch()), primary key(user, k))");
+            s.execute("insert into users(id, accepted, radius, count, language) values(1, 1, 25, 5, 'es')");
+            s.execute("insert into alarms values(3, 1, '07:40', '12345', '')");
+            s.execute("insert into sent(user, k) values(1, 'alarm:9:2026-12-01')"); // Alerta 9, ya borrada.
+            s.execute("pragma user_version=2");
+        }
+        try (var repo = open()) {
+            assertEquals(1, repo.alarms(1).size(), "Se conservan las alertas");
+            repo.addAlarm(1, "08:00", "12345", List.of());
+            assertTrue(repo.alarms(1).stream().allMatch(a -> a.id() == 3 || a.id() > 9),
+                    "Las nuevas no reutilizan ni el 3 ni el 9 del registro de envíos");
+            repo.setBlocked(1, true);
+            assertTrue(repo.alarms().isEmpty(), "La columna nueva funciona");
+        }
+    }
+
+    /** Un bot antiguo no abre una base de datos de una versión más nueva (podría estropearla). */
+    @Test
+    void refusesDatabasesFromANewerVersion() throws Exception {
+        open().close();
+        try (var db = java.sql.DriverManager.getConnection("jdbc:sqlite:" + dir.resolve("data/test.db"));
+                var s = db.createStatement()) {
+            s.execute("pragma user_version=99");
+        }
+        assertThrows(IllegalStateException.class, this::open);
+    }
+
+    /** Las alertas y avisos de quien bloqueó el bot se suspenden sin borrarse y se reanudan al desbloquear. */
+    @Test
+    void suspendsBlockedUsersWithoutDeletingTheirData() throws Exception {
+        try (var repo = open()) {
+            repo.update(1, Setting.ACCEPTED, true);
+            repo.update(1, Setting.WARNINGS, true);
+            repo.addAlarm(1, "07:40", "12345", List.of());
+            repo.setBlocked(1, true);
+            assertTrue(repo.alarms().isEmpty());
+            assertTrue(repo.warningSubscribers().isEmpty());
+            assertEquals(1, repo.alarms(1).size(), "Sus alertas se conservan");
+        }
+        try (var repo = open()) {
+            assertTrue(repo.alarms().isEmpty(), "El bloqueo persiste tras reiniciar");
+            repo.setBlocked(1, false);
+            assertEquals(1, repo.alarms().size());
+            assertEquals(List.of(1L), repo.warningSubscribers());
+        }
+    }
+
+    /** Los datos internos del bot se guardan y sobreviven a un reinicio. */
+    @Test
+    void storesInternalState() throws Exception {
+        try (var repo = open()) {
+            assertTrue(repo.state("x").isEmpty());
+            repo.saveState("x", "1");
+            repo.saveState("x", "2");
+        }
+        try (var repo = open()) {
+            assertEquals("2", repo.state("x").orElseThrow());
+        }
     }
 
     /** Los usuarios nuevos reciben los valores por defecto y sus ajustes se guardan. */

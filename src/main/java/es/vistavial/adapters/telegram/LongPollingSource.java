@@ -81,8 +81,11 @@ public final class LongPollingSource implements UpdateSource {
 
     /** Espera antes de reintentar y devuelve la espera siguiente (el doble, hasta 30 s). */
     private int pause(int seconds, Exception cause) throws InterruptedException {
-        log.warn("Conexión con Telegram interrumpida ({}). Reintento en {} s.", cause.getClass().getSimpleName(),
-                seconds);
+        // Se registra el código de Telegram (409 = otra instancia, 429 = límite, 5xx = Telegram) para poder
+        // diagnosticar; nunca la URL, que contiene el token.
+        String reason = cause instanceof TelegramException t ? "Telegram " + t.code() + ": " + t.description()
+                : cause.getClass().getSimpleName();
+        log.warn("Conexión con Telegram interrumpida ({}). Reintento en {} s.", reason, seconds);
         Thread.sleep(1000L * seconds);
         return Math.min(30, seconds * 2);
     }

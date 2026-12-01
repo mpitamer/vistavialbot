@@ -3,6 +3,43 @@
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versiones según
 [SemVer](https://semver.org/lang/es/).
 
+## [1.3.1] - 2026-12-01
+
+Correcciones de una revisión técnica externa del proyecto.
+
+### Corregido
+- **Incidencias que desaparecían estando activas.** La vigencia se calculaba para la situación completa: si uno de sus
+  registros ya había terminado, otro abierto y sin fecha de fin no la mantenía. Ahora se decide registro a registro, y
+  solo los registros vigentes aportan el tramo, los detalles, la gravedad y el horario. Una situación que afecta a
+  varias carreteras genera una incidencia por carretera.
+- Un parte de incidencias en el que ninguna está vigente se acepta como válido (antes se conservaba el anterior). Un
+  catálogo de cámaras que llega vacío de golpe ya no sustituye al anterior.
+- **«Actualizar» podía repetir una foto antigua.** Si una respuesta completa llegaba sin cabecera de fecha, heredaba
+  la de la anterior y la imagen nueva se descartaba. Ahora una imagen se considera igual solo si su contenido es
+  idéntico.
+- **Alertas silenciadas.** SQLite reutilizaba el número de una alerta borrada; si aquella ya se había enviado ese día,
+  la nueva no llegaba. Los números ya no se reutilizan (esquema de base de datos versión 3, con migración automática).
+- **Alertas perdidas tras reiniciar el bot.** El último minuto revisado se guarda en la base de datos y, al volver a
+  arrancar, se recuperan las alertas de los minutos en que estuvo parado (hasta 10 minutos).
+- **Avisos dados por enviados sin haber salido.** Ahora se registran después de que Telegram los acepte y se
+  reintentan hasta tres veces si fallan.
+- Si un usuario bloquea el bot, sus alertas y avisos se **suspenden** en lugar de borrarse, y se reanudan cuando
+  vuelve a escribir.
+- La velocidad de la ubicación en directo se registra al recibirla, sin esperar detrás de una foto en preparación, y
+  el modo acompañante se comprueba de nuevo justo antes de enviar imágenes. El modo inline usa el sentido preferido,
+  como el chat, y no guarda resultados mientras hay una ubicación en directo activa.
+- La base de datos se niega a abrirse con una versión anterior del bot (podría estropearla) y aplica las migraciones
+  en una transacción. Borrar un favorito y limpiar sus alertas es una sola operación. Las estadísticas no se pierden
+  si falla su escritura. El registro de avisos enviados se limpia periódicamente y la caché de preferencias está
+  acotada.
+- El registro del long polling indica el código de error de Telegram (por ejemplo, 409 si hay otra instancia).
+- `.dockerignore` excluye el prompt original y otros ficheros con secretos o datos locales.
+
+### Cambiado
+- Dependencias actualizadas: Logback 1.6.8, JUnit 6.1.3 y complementos de Maven y de GitHub Actions.
+- La prueba con datos reales ya no exige un número mínimo de incidencias, sino que el parte se lea correctamente.
+- 83 pruebas automáticas (12 nuevas de regresión para estas correcciones).
+
 ## [1.3.0] - 2026-11-30
 
 ### Cambiado

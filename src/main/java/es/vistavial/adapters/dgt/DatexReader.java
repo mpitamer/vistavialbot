@@ -63,6 +63,16 @@ public final class DatexReader {
     public static final class Row {
         /** Valores de la fila por clave, en orden de aparición. */
         private final Map<String, List<String>> values = new LinkedHashMap<>();
+        /** Subfilas (p. ej. cada {@code situationRecord} de una {@code situation}), con sus propios valores. */
+        private final List<Row> parts = new ArrayList<>();
+
+        /**
+         * Subfilas de la fila, en orden de aparición. Cada valor de una subfila también figura en la fila completa,
+         * así que quien no necesite distinguirlas puede ignorarlas.
+         */
+        public List<Row> parts() {
+            return parts;
+        }
 
         /** Añade un valor a la clave; los textos vacíos se ignoran. */
         void add(String key, String value) {
@@ -137,11 +147,25 @@ public final class DatexReader {
      */
     public static <T> Batch<T> read(InputStream in, String rowElement, String publication, Function<Row, T> mapper)
             throws XMLStreamException {
+        return read(in, rowElement, null, publication, mapper);
+    }
+
+    /**
+     * Lee el documento distinguiendo además, dentro de cada fila, las subfilas {@code partElement} (véase
+     * {@link Row#parts()}). Así se pueden evaluar por separado, por ejemplo, la vigencia de cada registro de una
+     * situación.
+     *
+     * @param partElement nombre local del elemento que delimita cada subfila, o {@code null} para no distinguirlas
+     */
+    public static <T> Batch<T> read(InputStream in, String rowElement, String partElement, String publication,
+            Function<Row, T> mapper) throws XMLStreamException {
         var xml = FACTORY.createXMLStreamReader(in);
         var result = new ArrayList<T>();
         Deque<String> path = new ArrayDeque<>();
         var text = new StringBuilder();
         Row row = null;
+        Row part = null;
+        int partDepth = 0;
         int rowDepth = 0;
         int rowsSeen = 0;
         boolean recognised = false;
@@ -163,9 +187,16 @@ public final class DatexReader {
                             rowDepth = path.size();
                             rowsSeen++;
                         }
+                        if (row != null && part == null && tag.equals(partElement)) {
+                            part = new Row();
+                            partDepth = path.size();
+                        }
                         if (row != null) {
                             for (int i = 0; i < xml.getAttributeCount(); i++) {
                                 row.add(tag + "@" + xml.getAttributeLocalName(i), xml.getAttributeValue(i));
+                                if (part != null) {
+                                    part.add(tag + "@" + xml.getAttributeLocalName(i), xml.getAttributeValue(i));
+                                }
                             }
                         }
                     }
@@ -179,6 +210,13 @@ public final class DatexReader {
                         }
                         if (row != null) {
                             record(row, path, rowDepth, tag, value);
+                            if (part != null) {
+                                record(part, path, partDepth, tag, value);
+                                if (path.size() + 1 == partDepth) {
+                                    row.parts.add(part);
+                                    part = null;
+                                }
+                            }
                             if (path.size() + 1 == rowDepth) {
                                 addMapped(result, mapper, row);
                                 row = null;

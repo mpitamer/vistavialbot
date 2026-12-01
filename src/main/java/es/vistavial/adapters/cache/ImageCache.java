@@ -52,8 +52,17 @@ public final class ImageCache implements ImageProvider {
     /** Memoria máxima de la caché (suficiente para todas las cámaras de la DGT). */
     private static final long MAX_CACHE_BYTES = 48_000_000;
 
-    /** Imagen en caché, con los datos para preguntar al servidor si ha cambiado. */
-    private record Entry(Snapshot snapshot, String lastModified, String etag, long checkedAt) {
+    /**
+     * Imagen en caché, con los datos para preguntar al servidor si ha cambiado.
+     *
+     * @param snapshot     imagen ya validada
+     * @param digest       huella SHA-256 de los bytes recibidos, para reconocer una imagen idéntica aunque el
+     *                     servidor la envíe completa
+     * @param lastModified validador {@code Last-Modified} de la última respuesta, o {@code null}
+     * @param etag         validador {@code ETag} de la última respuesta, o {@code null}
+     * @param checkedAt    última comprobación correcta con el servidor (milisegundos)
+     */
+    private record Entry(Snapshot snapshot, byte[] digest, String lastModified, String etag, long checkedAt) {
     }
 
     /** Entradas por identificador de cámara, en orden de uso (LRU). Protegido por {@code this}. */
@@ -110,17 +119,22 @@ public final class ImageCache implements ImageProvider {
             try {
                 var response = http.getIfChanged(camera.imageUrl(), cached == null ? null : cached.lastModified,
                         cached == null ? null : cached.etag, MAX_IMAGE_BYTES);
-                Snapshot snapshot;
-                boolean same = cached != null && (response.unchanged()
-                        || response.lastModified() != null && response.lastModified().equals(cached.lastModified));
-                if (same) {
-                    snapshot = cached.snapshot; // Sin cambios: se conserva el mismo array (y su file_id en Telegram).
-                } else if (response.unchanged()) {
-                    throw new IOException("Respuesta 304 sin imagen previa");
-                } else {
-                    snapshot = decode(response.body(), response.lastModified());
+                if (response.unchanged()) {
+                    if (cached == null) {
+                        throw new IOException("Respuesta 304 sin imagen previa");
+                    }
+                    // 304: la imagen no ha cambiado; se conserva el mismo array (y su file_id en Telegram).
+                    store(camera.id(), new Entry(cached.snapshot, cached.digest, response.lastModified(),
+                            response.etag(), now));
+                    return cached.snapshot;
                 }
-                store(camera.id(), new Entry(snapshot, response.lastModified(), response.etag(), now));
+                // 200: se decide por el contenido, nunca por la fecha. Dos imágenes distintas pueden compartir
+                // «Last-Modified» (precisión de segundos) y una respuesta puede llegar sin cabeceras.
+                byte[] digest = sha256(response.body());
+                Snapshot snapshot = cached != null && Arrays.equals(digest, cached.digest)
+                        ? cached.snapshot
+                        : decode(response.body(), response.lastModified());
+                store(camera.id(), new Entry(snapshot, digest, response.lastModified(), response.etag(), now));
                 return snapshot;
             } catch (IOException e) {
                 if (cached != null && age < STALE_ON_ERROR_MILLIS) {
@@ -149,6 +163,15 @@ public final class ImageCache implements ImageProvider {
         }
         boolean jpeg = raw.length > 2 && raw[0] == (byte) 0xFF && raw[1] == (byte) 0xD8;
         return new Snapshot(jpeg ? raw : toJpeg(picture), captured);
+    }
+
+    /** Huella SHA-256 de unos bytes. */
+    private static byte[] sha256(byte[] data) {
+        try {
+            return java.security.MessageDigest.getInstance("SHA-256").digest(data);
+        } catch (java.security.NoSuchAlgorithmException e) {
+            throw new IllegalStateException("SHA-256 no disponible", e); // Obligatorio en toda JVM.
+        }
     }
 
     /** Interpreta una fecha HTTP (RFC 1123); devuelve {@code null} si no es válida. */

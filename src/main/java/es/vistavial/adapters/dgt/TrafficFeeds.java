@@ -114,10 +114,25 @@ public final class TrafficFeeds implements TrafficSource, AutoCloseable {
      * publica de una vez, de modo que las consultas en curso nunca ven un catálogo a medio construir.
      */
     private synchronized void replaceCameras(String source, List<Camera> rows) {
+        requirePlausible(source, cameraParts.getOrDefault(source, List.of()).size(), rows.size());
         cameraParts.put(source, rows);
         var all = new ArrayList<Camera>();
         cameraParts.values().forEach(all::addAll);
         catalog = new CameraCatalog(all);
+    }
+
+    /**
+     * Rechaza un catálogo de cámaras que llega vacío cuando el anterior no lo estaba. El inventario de cámaras cambia
+     * poco; si desaparece entero, lo más probable es un fallo de la fuente, no que se hayan retirado todas. Al lanzar
+     * la excepción se conserva el catálogo anterior y la fuente queda marcada con error en {@code /stats}.
+     *
+     * @throws IllegalStateException si el catálogo nuevo está vacío y el anterior no
+     */
+    static void requirePlausible(String source, int previous, int current) {
+        if (current == 0 && previous > 0) {
+            throw new IllegalStateException("La fuente " + source + " no devolvió ninguna cámara (antes había "
+                    + previous + "); se conserva el catálogo anterior");
+        }
     }
 
     /**

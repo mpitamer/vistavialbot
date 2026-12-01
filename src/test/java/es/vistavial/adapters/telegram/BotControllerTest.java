@@ -395,6 +395,10 @@ class BotControllerTest {
         var results = (List<?>) api.last().fields().get("results");
         assertEquals(1, results.size());
         assertTrue(results.getFirst().toString().contains("https://example.test/c.jpg"));
+        users.update(USER, es.vistavial.ports.UserRepository.Setting.DIRECTION, Direction.DOWN);
+        update("inline_query", Map.of("id", "q3", "from", Map.of("id", USER), "query", "A-6 km 20"));
+        assertTrue(api.last().fields().get("results").toString().contains("https://example.test/d.jpg"),
+                "Sin sentido en la consulta se usa el preferido, como en el chat");
         update("inline_query", Map.of("id", "q2", "from", Map.of("id", 999), "query", "A-6 km 30"));
         assertTrue(api.last().fields().containsKey("button"), "Usuario sin aceptar: botón para abrir el bot");
     }

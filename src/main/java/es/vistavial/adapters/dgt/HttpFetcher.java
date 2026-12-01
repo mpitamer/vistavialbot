@@ -79,12 +79,15 @@ public class HttpFetcher {
             builder.header("If-None-Match", etag);
         }
         var response = send(builder.GET().build());
-        String modified = response.headers().firstValue("Last-Modified").orElse(lastModified);
-        String tag = response.headers().firstValue("ETag").orElse(etag);
         try (var in = response.body()) {
             if (response.statusCode() == 304) {
-                return new Conditional(null, modified, tag);
+                // Un 304 puede omitir los validadores: siguen valiendo los de la versión que ya se tiene.
+                return new Conditional(null, response.headers().firstValue("Last-Modified").orElse(lastModified),
+                        response.headers().firstValue("ETag").orElse(etag));
             }
+            // Un 200 trae una versión nueva: solo valen sus propias cabeceras (nunca las de la petición anterior).
+            String modified = response.headers().firstValue("Last-Modified").orElse(null);
+            String tag = response.headers().firstValue("ETag").orElse(null);
             byte[] body = in.readNBytes(maxBytes + 1);
             if (body.length > maxBytes) {
                 throw new IOException("Contenido demasiado grande");

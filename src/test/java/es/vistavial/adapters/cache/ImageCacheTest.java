@@ -7,6 +7,7 @@ package es.vistavial.adapters.cache;
 import static es.vistavial.TestData.camera;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
@@ -33,6 +34,10 @@ class ImageCacheTest {
         String lastModified = "Mon, 30 Nov 2026 22:01:09 GMT";
         byte[] image = jpeg(Color.GRAY);
         boolean down;
+        /** {@code false}: el servidor ignora las peticiones condicionales y responde siempre 200. */
+        boolean conditional = true;
+        /** {@code false}: las respuestas 200 llegan sin {@code Last-Modified}. */
+        boolean headers = true;
 
         @Override
         public Conditional getIfChanged(String url, String since, String etag, int maxBytes) throws IOException {
@@ -40,8 +45,10 @@ class ImageCacheTest {
             if (down) {
                 throw new IOException("Sin conexión");
             }
-            return lastModified.equals(since) ? new Conditional(null, lastModified, null)
-                    : new Conditional(image, lastModified, null);
+            if (conditional && lastModified.equals(since)) {
+                return new Conditional(null, lastModified, null);
+            }
+            return new Conditional(image, headers ? lastModified : null, null);
         }
     }
 
@@ -111,6 +118,30 @@ class ImageCacheTest {
         assertSame(first, cache.image(camera), "Fallo puntual: última imagen, con su hora real en el pie");
         now.addAndGet(ImageCache.STALE_ON_ERROR_MILLIS);
         assertThrows(IOException.class, () -> cache.image(camera), "Pasados 10 min, la cámara no está disponible");
+    }
+
+    /**
+     * Una imagen nueva se muestra aunque tenga la misma fecha que la anterior o llegue sin cabeceras; una imagen
+     * idéntica recibida completa conserva el mismo array (para reenviarla en Telegram sin subirla).
+     */
+    @Test
+    void decidesByContentWhenTheServerSendsTheWholeImage() throws Exception {
+        server.conditional = false;
+        var first = cache.image(camera);
+        server.image = jpeg(Color.WHITE); // Imagen distinta con la misma fecha (precisión de segundos).
+        now.addAndGet(11_000);
+        var second = cache.image(camera);
+        assertNotSame(first.jpeg(), second.jpeg(), "Misma fecha, contenido distinto: imagen nueva");
+
+        server.headers = false; // Respuesta completa sin cabeceras y con la misma imagen.
+        now.addAndGet(11_000);
+        assertSame(second.jpeg(), cache.image(camera).jpeg(), "Mismo contenido: se reutiliza la misma imagen");
+
+        server.image = jpeg(Color.DARK_GRAY);
+        now.addAndGet(11_000);
+        var fourth = cache.image(camera);
+        assertNotSame(second.jpeg(), fourth.jpeg(), "Sin cabeceras no se hereda la fecha anterior");
+        assertNull(fourth.capturedAt(), "Sin «Last-Modified» la hora de la imagen es desconocida");
     }
 
     /** Una imagen completamente negra (cámara sin señal) no se muestra. */

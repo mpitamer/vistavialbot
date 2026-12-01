@@ -89,7 +89,7 @@ public interface UserRepository {
     /** Crea una alerta programada con los favoritos indicados. */
     void addAlarm(long user, String clock, String days, List<Long> favorites);
 
-    /** Todas las alertas de todos los usuarios, ordenadas por hora. */
+    /** Alertas de todos los usuarios que no han bloqueado el bot, ordenadas por hora. */
     List<Alarm> alarms();
 
     /** Alertas del usuario, ordenadas por hora. */
@@ -104,8 +104,23 @@ public interface UserRepository {
     /** Registra que se envió el aviso {@code key} al usuario. */
     void markSent(long user, String key);
 
-    /** Usuarios que aceptaron el aviso de uso y activaron los avisos de incidencias graves. */
+    /** Usuarios que aceptaron el aviso de uso, activaron los avisos de incidencias graves y no bloquearon el bot. */
     List<Long> warningSubscribers();
+
+    /**
+     * Marca si el usuario bloqueó el bot. Mientras está bloqueado no se le envían alertas ni avisos, pero se conservan
+     * para cuando vuelva a escribir.
+     */
+    void setBlocked(long user, boolean blocked);
+
+    /** Valor guardado de un dato interno del bot (p. ej. el último minuto revisado por las alertas). */
+    Optional<String> state(String key);
+
+    /** Guarda un dato interno del bot. */
+    void saveState(String key, String value);
+
+    /** Elimina los registros de avisos enviados que ya no hacen falta para evitar repeticiones. */
+    void purgeSent();
 
     /** Contabiliza una consulta del usuario. */
     void recordVisit(long user);

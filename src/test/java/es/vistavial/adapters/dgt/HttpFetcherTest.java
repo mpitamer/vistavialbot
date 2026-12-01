@@ -1,0 +1,77 @@
+/*
+ * SPDX-License-Identifier: MIT
+ * Copyright (c) 2026 Moisés Pita Merino
+ */
+package es.vistavial.adapters.dgt;
+
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.sun.net.httpserver.HttpServer;
+import java.net.InetSocketAddress;
+import java.util.concurrent.atomic.AtomicReference;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+/** Pruebas de las descargas condicionales contra un servidor HTTP local. */
+class HttpFetcherTest {
+
+    private HttpServer server;
+    private String url;
+    /** Cabecera {@code Last-Modified} que enviará el servidor en la próxima respuesta 200 ({@code null}: ninguna). */
+    private final AtomicReference<String> lastModified = new AtomicReference<>("Mon, 30 Nov 2026 22:01:09 GMT");
+    /** Cabecera {@code If-Modified-Since} recibida en la última petición. */
+    private final AtomicReference<String> received = new AtomicReference<>();
+
+    /** Arranca un servidor que responde 304 si la imagen no cambió y 200 con la imagen en otro caso. */
+    @BeforeEach
+    void start() throws Exception {
+        server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/img.jpg", exchange -> {
+            String since = exchange.getRequestHeaders().getFirst("If-Modified-Since");
+            received.set(since);
+            String current = lastModified.get();
+            if (since != null && since.equals(current)) {
+                exchange.sendResponseHeaders(304, -1);
+            } else {
+                if (current != null) {
+                    exchange.getResponseHeaders().add("Last-Modified", current);
+                }
+                byte[] body = {1, 2, 3};
+                exchange.sendResponseHeaders(200, body.length);
+                exchange.getResponseBody().write(body);
+            }
+            exchange.close();
+        });
+        server.start();
+        url = "http://127.0.0.1:" + server.getAddress().getPort() + "/img.jpg";
+    }
+
+    /** Detiene el servidor. */
+    @AfterEach
+    void stop() {
+        server.stop(0);
+    }
+
+    /** Un 304 conserva los validadores anteriores; un 200 sin cabeceras no los hereda. */
+    @Test
+    void keepsValidatorsOnlyWhenTheContentDidNotChange() throws Exception {
+        var http = new HttpFetcher();
+        var first = http.getIfChanged(url, null, null, 1000);
+        assertArrayEquals(new byte[] {1, 2, 3}, first.body());
+        assertEquals("Mon, 30 Nov 2026 22:01:09 GMT", first.lastModified());
+
+        var unchanged = http.getIfChanged(url, first.lastModified(), null, 1000);
+        assertTrue(unchanged.unchanged(), "304: sin contenido");
+        assertEquals(first.lastModified(), received.get(), "Se envía la fecha de la versión que ya se tiene");
+        assertEquals(first.lastModified(), unchanged.lastModified(), "El 304 conserva el validador");
+
+        lastModified.set(null); // Nueva versión servida sin «Last-Modified».
+        var changed = http.getIfChanged(url, first.lastModified(), null, 1000);
+        assertArrayEquals(new byte[] {1, 2, 3}, changed.body());
+        assertNull(changed.lastModified(), "Un 200 no hereda la fecha de la petición anterior");
+    }
+}
