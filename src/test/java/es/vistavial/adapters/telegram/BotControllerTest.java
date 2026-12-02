@@ -175,6 +175,27 @@ class BotControllerTest {
         assertTrue(users.preferences(USER).accepted());
     }
 
+    /**
+     * Una cámara a mitad de un corte largo lo muestra en su ficha, aunque el inicio del corte esté a más de 5 km; y
+     * una incidencia de su misma carretera cuyo tramo de PK la incluye, aunque no se publique su posición final.
+     */
+    @Test
+    void camerasShowIncidentsWhoseSectionCoversThem() {
+        accept();
+        // Corte de la A-6 entre los PK 0 y 50: empieza junto a la cámara «a» (PK 10) y termina pasado la «e» (PK 60).
+        var start = camera("x", 0, Direction.UP).point();
+        var end = camera("y", 50, Direction.UP).point();
+        traffic.incidents = List.of(new es.vistavial.domain.Incident("cut", "A-6", 0, 50, Direction.UP, start, "",
+                "MADRID", IncidentType.CLOSURE, List.of("roadClosed"), es.vistavial.domain.Severity.HIGHEST, null,
+                null, "", "DGT", end));
+        press("cam:c"); // PK 30: a unos 28 km del inicio del corte.
+        assertTrue(screen().contains("Corte de tráfico"), "El corte llega hasta la cámara");
+
+        traffic.incidents = List.of(incident("pk", "A-6", 25, 35, IncidentType.ROADWORKS, start));
+        press("cam:c");
+        assertTrue(screen().contains("Obras"), "Mismo tramo de PK aunque su posición sea la del inicio");
+    }
+
     /** Busca por texto y navega entre cámaras: PK anterior y siguiente, sentido contrario, mapa y «Actualizar». */
     @Test
     void searchesByTextAndNavigatesBetweenCameras() {
@@ -520,6 +541,53 @@ class BotControllerTest {
         assertEquals(Direction.DOWN, users.preferences(USER).direction());
         assertTrue(api.lastScreen().buttons().stream().noneMatch(b -> b.endsWith(":noop")),
                 "Ningún botón de ajustes es solo un título");
+    }
+
+    /** Más de 10 cámaras se envían en álbumes de 10 con «Siguientes»; más de 10 favoritos, en páginas al crear una alerta. */
+    @Test
+    void pagesLongAlbumsAndFavoriteLists() {
+        accept();
+        var many = new ArrayList<es.vistavial.domain.Camera>();
+        for (int i = 0; i < 12; i++) {
+            many.add(camera("m" + i, 100 + i, Direction.UP));
+        }
+        traffic.catalog = new es.vistavial.application.CameraCatalog(many);
+        many.forEach(c -> users.addFavorite(USER, "Cámara " + c.id(), c.id(), "A6", c.pk(), c.pk()));
+
+        press("fall");
+        assertEquals(10, ((List<?>) api.calls.stream().filter(c -> c.method().equals("sendMediaGroup")).findFirst()
+                .orElseThrow().fields().get("media")).size(), "Primer álbum de 10");
+        assertTrue(screen().contains("1–10 de 12"));
+        pressLabel("Siguientes 2");
+        assertEquals(2, ((List<?>) api.calls.stream().filter(c -> c.method().equals("sendMediaGroup"))
+                .reduce((a, b) -> b).orElseThrow().fields().get("media")).size(), "Las 2 restantes");
+        assertTrue(api.lastScreen().buttons().stream().noneMatch(b -> b.contains("Siguientes")), "No quedan más");
+
+        send("/alertas");
+        pressLabel("Nueva alerta");
+        assertEquals(10, api.lastScreen().buttons().stream().filter(b -> b.contains(" => 2:at:")).count());
+        pressLabel("Siguiente ›");
+        pressLabel("Cámara m11");
+        assertTrue(api.lastScreen().buttons().stream().anyMatch(b -> b.startsWith("✅ Cámara m11")),
+                "El favorito 12 se puede elegir y la página se conserva al marcarlo");
+    }
+
+    /** Si el servidor de la cámara falla, el pie de foto dice que es la última imagen disponible. */
+    @Test
+    void marksFallbackImages() {
+        accept();
+        traffic.fallback.add("b");
+        press("cam:b");
+        assertTrue(screen().contains("No se pudo actualizar"));
+    }
+
+    /** El registro de un error describe su tipo y su ubicación, nunca su mensaje (que puede contener texto del usuario). */
+    @Test
+    void describesErrorsWithoutUserText() {
+        var error = new IllegalStateException("envuelta", new NumberFormatException("For input string: \"secreto\""));
+        String described = BotController.describe(error);
+        assertTrue(described.contains("IllegalStateException") && described.contains("NumberFormatException"));
+        assertFalse(described.contains("secreto") || described.contains("envuelta"));
     }
 
     /** Gestiona imágenes no disponibles, botones de versiones anteriores y el límite de consultas. */

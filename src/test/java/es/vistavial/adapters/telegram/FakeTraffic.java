@@ -49,7 +49,7 @@ final class FakeTraffic implements TrafficSource, ImageProvider {
 
     @Override
     public List<Incident> incidentsNear(GeoPoint point, double radiusKm) {
-        return new GeoGrid<>(incidents).near(point, radiusKm);
+        return new es.vistavial.application.IncidentIndex(incidents).near(point, radiusKm);
     }
 
     @Override
@@ -82,12 +82,15 @@ final class FakeTraffic implements TrafficSource, ImageProvider {
         return image(camera);
     }
 
+    /** Cámaras cuya imagen se devuelve como respaldo (el servidor falló al comprobarla). */
+    final List<String> fallback = new java.util.concurrent.CopyOnWriteArrayList<>();
+
     @Override
     public Snapshot image(Camera camera) throws IOException {
         if (broken.contains(camera.id())) {
             throw new IOException("HTTP 404");
         }
-        return new Snapshot(camera.id().getBytes(), updated);
+        return new Snapshot(camera.id().getBytes(), updated, fallback.contains(camera.id()));
     }
 
     @Override

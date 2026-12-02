@@ -185,6 +185,17 @@ public final class Views {
      */
     public String caption(Camera c, Instant capturedAt, List<Incident> nearby, Instant incidentsUpdated,
             boolean passenger) {
+        return caption(c, capturedAt, false, nearby, incidentsUpdated, passenger);
+    }
+
+    /**
+     * Pie de foto de una cámara, indicando si la imagen es de respaldo.
+     *
+     * @param fallback no se pudo comprobar si había una imagen más reciente: se muestra la última disponible y se
+     *                 indica así, en lugar de la hora de consulta, para no presentarla como actual
+     */
+    public String caption(Camera c, Instant capturedAt, boolean fallback, List<Incident> nearby,
+            Instant incidentsUpdated, boolean passenger) {
         var lines = new ArrayList<String>();
         String place = c.hasPk() ? Roads.titleCase(c.province()) : Roads.titleCase(c.destination());
         lines.add("📷 <b>" + cameraTitle(c) + "</b>" + (place.isBlank() ? "" : " · 📌 " + html(place)));
@@ -192,7 +203,10 @@ public final class Views {
         if (!direction.isEmpty()) {
             lines.add(direction);
         }
-        if (capturedAt != null && capturedAt.isBefore(now.minus(STALE_IMAGE))) {
+        if (fallback) {
+            lines.add(capturedAt == null ? t.get("caption.fallback")
+                    : t.get("caption.fallbackAt", t.clock(capturedAt), t.age(capturedAt, now)));
+        } else if (capturedAt != null && capturedAt.isBefore(now.minus(STALE_IMAGE))) {
             lines.add(t.get("caption.stale", t.age(capturedAt, now)));
         } else if (capturedAt != null) {
             lines.add(t.get("caption.time", t.clock(capturedAt), t.age(capturedAt, now)));
@@ -295,7 +309,8 @@ public final class Views {
             where.add(html(province.isBlank() ? place : province));
         }
         if (from != null && i.point() != null) {
-            where.add(t.get("distance.km", t.number(from.distanceKm(i.point()))));
+            double km = i.distanceKm(from);
+            where.add(km < 0.05 ? t.get("distance.onSection") : t.get("distance.km", t.number(km)));
         }
         if (!where.isEmpty()) {
             lines.add(String.join(" · ", where));

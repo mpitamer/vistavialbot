@@ -10,6 +10,7 @@ import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import es.vistavial.adapters.dgt.HttpFetcher;
 import es.vistavial.domain.Camera;
@@ -115,7 +116,10 @@ class ImageCacheTest {
         var first = cache.image(camera);
         server.down = true;
         now.addAndGet(60_000);
-        assertSame(first, cache.image(camera), "Fallo puntual: última imagen, con su hora real en el pie");
+        var fallback = cache.image(camera);
+        assertSame(first.jpeg(), fallback.jpeg(), "Fallo puntual: la última imagen (el mismo array)");
+        assertTrue(fallback.fallback(), "Marcada como respaldo, para indicarlo en el pie de foto");
+        assertEquals(first.capturedAt(), fallback.capturedAt(), "Con su hora real");
         now.addAndGet(ImageCache.STALE_ON_ERROR_MILLIS);
         assertThrows(IOException.class, () -> cache.image(camera), "Pasados 10 min, la cámara no está disponible");
     }

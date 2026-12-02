@@ -114,6 +114,21 @@ class ApplicationTest {
         assertTrue(guard.needsConsent(9, t + 41), "Una nueva ubicación en directo vuelve a preguntar");
     }
 
+    /** El índice encuentra un tramo largo desde un punto intermedio y descarta lo que está lejos. */
+    @Test
+    void indexFindsLongSectionsFromAnyPointAlongThem() {
+        var start = new GeoPoint(40.50, -3.80);
+        var end = new GeoPoint(40.62, -3.80);
+        var section = new es.vistavial.domain.Incident("s", "A-6", 20, 33, Direction.UP, start, "", "",
+                IncidentType.CLOSURE, List.of(), es.vistavial.domain.Severity.HIGHEST, null, null, "", "DGT", end);
+        var point = incident("p", "A-6", 20, 20, IncidentType.ROADWORKS, start);
+        var index = new IncidentIndex(List.of(section, point));
+        assertEquals(List.of("s"), index.near(new GeoPoint(40.58, -3.80), 5).stream()
+                .map(es.vistavial.domain.Incident::id).toList(), "Solo el tramo, no la obra puntual de su inicio");
+        assertEquals(List.of("s", "p"), index.near(start, 1).stream().map(es.vistavial.domain.Incident::id).toList());
+        assertTrue(index.near(new GeoPoint(41.5, -3.8), 5).isEmpty());
+    }
+
     /** El semáforo resume las incidencias y la antigüedad del parte. */
     @Test
     void summarisesTrafficLevel() {

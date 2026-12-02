@@ -21,7 +21,7 @@ import java.time.Duration;
 public class HttpFetcher {
 
     /** Identificación del bot en las peticiones, para que los servidores públicos puedan reconocer su tráfico. */
-    public static final String USER_AGENT = "vistavialbot/1.3";
+    public static final String USER_AGENT = "vistavialbot/1.4";
     /** Intentos por petición ante errores de red o del servidor. */
     private static final int ATTEMPTS = 3;
 

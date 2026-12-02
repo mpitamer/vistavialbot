@@ -57,6 +57,16 @@ class ViewsTest {
         assertTrue(es.caption(c, NOW.minus(Duration.ofHours(3)), List.of(), NOW).contains("Imagen de hace 3 h"));
     }
 
+    /** Un pie de foto de respaldo dice que es la última imagen disponible y nunca la presenta como recién consultada. */
+    @Test
+    void captionsSayWhenTheImageIsAFallback() {
+        var c = camera("x", 25.3, Direction.DOWN);
+        String withTime = es.caption(c, NOW.minusSeconds(300), true, List.of(), NOW, false);
+        assertTrue(withTime.contains("última imagen disponible, de las 19:55 (hace 5 min)"), withTime);
+        String noTime = es.caption(c, null, true, List.of(), NOW, false);
+        assertTrue(noTime.contains("No se pudo actualizar") && !noTime.contains("consultada"), noTime);
+    }
+
     /** Las fichas de incidencia traducen los códigos DATEX II. */
     @Test
     void incidentCardsTranslateDatexCodes() {

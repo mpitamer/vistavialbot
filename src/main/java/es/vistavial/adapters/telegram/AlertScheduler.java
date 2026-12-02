@@ -14,6 +14,7 @@ import java.time.LocalDateTime;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -177,9 +178,10 @@ public final class AlertScheduler implements AutoCloseable {
     /**
      * Envía avisos de nuevas incidencias graves (cortes, accidentes) en los favoritos de los usuarios suscritos.
      *
-     * <p>Solo se calcula cuando llega un parte nuevo y si no tiene más de {@link #MAX_INCIDENT_AGE}; cada incidencia se
-     * notifica una sola vez por usuario. Un aviso que no se pudo enviar se reintenta con el parte siguiente, si la
-     * incidencia sigue activa.
+     * <p>Solo se calcula cuando llega un parte nuevo y si no tiene más de {@link #MAX_INCIDENT_AGE}. Cada incidencia se
+     * avisa una vez por nivel ({@link Incident#warningLevel()}): si empeora, se vuelve a avisar. Cada mensaje muestra
+     * hasta {@link #MAX_WARNINGS_PER_MESSAGE} fichas y resume el resto («… y N más»), que se dan igualmente por
+     * avisadas. Un aviso que no se pudo enviar se reintenta con el parte siguiente, si la incidencia sigue activa.
      */
     private void warnings(Instant now) {
         Instant updated = feeds.updated(TrafficSource.INCIDENTS);
@@ -189,19 +191,52 @@ public final class AlertScheduler implements AutoCloseable {
         var severe = feeds.incidents().stream().filter(Incident::severe).toList();
         for (long user : users.warningSubscribers()) {
             var favorites = users.favorites(user);
-            var fresh = severe.stream()
-                    .filter(i -> favorites.stream().anyMatch(f -> BotController.affects(f, i)))
-                    .filter(i -> !users.wasSent(user, "event:" + i.id()))
-                    .filter(i -> attempts.getOrDefault(user + "|event:" + i.id(), 0) < MAX_ATTEMPTS)
-                    .limit(MAX_WARNINGS_PER_MESSAGE)
-                    .toList();
+            var fresh = new ArrayList<Incident>();
+            var escalated = new HashSet<String>();
+            for (Incident i : severe) {
+                if (favorites.stream().noneMatch(f -> BotController.affects(f, i))) {
+                    continue;
+                }
+                int notified = notifiedLevel(user, i);
+                if (i.warningLevel() > notified
+                        && attempts.getOrDefault(user + "|" + warningKey(i), 0) < MAX_ATTEMPTS) {
+                    fresh.add(i);
+                    if (notified > 0) {
+                        escalated.add(i.id()); // Ya se había avisado, pero ha empeorado.
+                    }
+                }
+            }
             if (!fresh.isEmpty()) {
-                deliver(user, fresh.stream().map(i -> "event:" + i.id()).toList(),
-                        () -> bot.deliverWarning(user, fresh), retry -> { });
+                // Todas se registran como avisadas, también las que solo se resumen como «… y N más».
+                var shown = List.copyOf(fresh.subList(0, Math.min(fresh.size(), MAX_WARNINGS_PER_MESSAGE)));
+                int more = fresh.size() - shown.size();
+                deliver(user, fresh.stream().map(AlertScheduler::warningKey).toList(),
+                        () -> bot.deliverWarning(user, shown, escalated, more), retry -> { });
             }
         }
         // Solo se da el parte por revisado cuando se recorrieron todos los suscriptores sin error.
         lastWarnings = updated;
+    }
+
+    /** Clave de envío del aviso de una incidencia en su nivel actual: {@code event:<id>:<nivel>}. */
+    static String warningKey(Incident i) {
+        return "event:" + i.id() + ":" + i.warningLevel();
+    }
+
+    /**
+     * Nivel más alto de la incidencia del que ya se avisó al usuario (0 si nunca). Los avisos registrados antes de
+     * distinguir niveles ({@code event:<id>}) cuentan como el nivel máximo, para no repetirlos.
+     */
+    private int notifiedLevel(long user, Incident i) {
+        if (users.wasSent(user, "event:" + i.id())) {
+            return 3;
+        }
+        for (int level = 3; level >= 1; level--) {
+            if (users.wasSent(user, "event:" + i.id() + ":" + level)) {
+                return level;
+            }
+        }
+        return 0;
     }
 
     /** Envío que puede fallar. */

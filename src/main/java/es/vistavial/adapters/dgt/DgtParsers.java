@@ -203,6 +203,7 @@ public final class DgtParsers {
         if (point == null) {
             point = point(first, "");
         }
+        GeoPoint endPoint = point(first, "to."); // Final del tramo; null en las incidencias puntuales.
         Severity severity = Severity.UNKNOWN;
         for (Row record : records) {
             for (String s : record.all("severity")) {
@@ -224,7 +225,7 @@ public final class DgtParsers {
                 Direction.parse(first.first("tpegDirectionRoad", "tpegDirection")), point,
                 first.first("from.municipality", "municipality"), first.first("from.province", "province"),
                 DatexVocabulary.classify(details), List.copyOf(details), severity, start, end,
-                String.join(" ", comments), SOURCE);
+                String.join(" ", comments), SOURCE, endPoint);
     }
 
     /** La fecha más temprana de la lista, o {@code null} si no hay ninguna válida. */

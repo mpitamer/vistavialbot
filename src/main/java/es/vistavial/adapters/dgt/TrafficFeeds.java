@@ -7,6 +7,7 @@ package es.vistavial.adapters.dgt;
 import es.vistavial.adapters.dgt.DatexReader.Batch;
 import es.vistavial.application.CameraCatalog;
 import es.vistavial.application.GeoGrid;
+import es.vistavial.application.IncidentIndex;
 import es.vistavial.domain.Camera;
 import es.vistavial.domain.Direction;
 import es.vistavial.domain.GeoPoint;
@@ -65,8 +66,8 @@ public final class TrafficFeeds implements TrafficSource, AutoCloseable {
     private volatile CameraCatalog catalog = CameraCatalog.empty();
     /** Incidencias vigentes (inmutable). */
     private volatile List<Incident> incidents = List.of();
-    /** Índice espacial de las incidencias. */
-    private volatile GeoGrid<Incident> incidentGrid = GeoGrid.empty();
+    /** Índice espacial de las incidencias, por posición y por tramo. */
+    private volatile IncidentIndex incidentIndex = IncidentIndex.empty();
     /** Índice espacial de los paneles. */
     private volatile GeoGrid<Panel> panelGrid = GeoGrid.empty();
     /** Mensaje activo de cada panel, por identificador. */
@@ -91,7 +92,7 @@ public final class TrafficFeeds implements TrafficSource, AutoCloseable {
         schedule(INCIDENTS, NAP + "SituationPublication/datex2_v37.xml", 180,
                 in -> DgtParsers.incidents(in, Instant.now()), rows -> {
                     incidents = rows;
-                    incidentGrid = new GeoGrid<>(rows);
+                    incidentIndex = new IncidentIndex(rows);
                 });
         schedule("panel.locations", NAP + "DevicePublication/vms_datex2_v37.xml", 10_800, DgtParsers::panels,
                 rows -> panelGrid = new GeoGrid<>(rows));
@@ -195,7 +196,7 @@ public final class TrafficFeeds implements TrafficSource, AutoCloseable {
 
     @Override
     public List<Incident> incidentsNear(GeoPoint point, double radiusKm) {
-        return incidentGrid.near(point, radiusKm);
+        return incidentIndex.near(point, radiusKm);
     }
 
     @Override

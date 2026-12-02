@@ -138,7 +138,9 @@ public final class ImageCache implements ImageProvider {
                 return snapshot;
             } catch (IOException e) {
                 if (cached != null && age < STALE_ON_ERROR_MILLIS) {
-                    return cached.snapshot;
+                    // Misma imagen (mismo array, para reenviarla sin subirla), marcada como respaldo para que el pie
+                    // de foto indique que no se ha podido actualizar.
+                    return new Snapshot(cached.snapshot.jpeg(), cached.snapshot.capturedAt(), true);
                 }
                 throw e;
             }

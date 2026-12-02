@@ -104,6 +104,16 @@ class DgtParsersTest {
         assertEquals("N-3", byId.get("S3:N3").road());
     }
 
+    /** Se lee también el final del tramo (en el extracto real, unas obras en la N-400 entre los PK 37,1 y 37,3). */
+    @Test
+    void readsTheEndOfTheSection() throws Exception {
+        var n400 = DgtParsers.incidents(resource("incidents.xml"), NOW).rows().stream()
+                .filter(i -> i.road().equals("N-400")).findFirst().orElseThrow();
+        assertNotNull(n400.endPoint(), "Posición del final del tramo");
+        assertTrue(n400.isSegment());
+        assertEquals(39.994446, n400.endPoint().lat(), 1e-6);
+    }
+
     /** Un parte en el que ninguna situación está vigente es válido: devuelve cero incidencias, no un error. */
     @Test
     void acceptsAReportWithoutCurrentIncidents() throws Exception {

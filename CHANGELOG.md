@@ -3,6 +3,29 @@
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versiones según
 [SemVer](https://semver.org/lang/es/).
 
+## [1.4.0] - 2026-12-02
+
+Segunda tanda de mejoras de la revisión técnica.
+
+### Añadido
+- **Incidencias como tramo.** Se lee también el final de cada tramo afectado y las distancias se miden hasta el tramo,
+  no hasta su inicio. Una cámara o una ubicación a mitad de un corte de 15 km lo muestran aunque el inicio quede a
+  más de 5 km, y las fichas indican «en el tramo». Una cámara también muestra las incidencias de su carretera cuyo
+  tramo de PK la incluye, aunque la fuente no publique la posición del final.
+- **Avisos de agravación.** Si una incidencia ya avisada empeora (por ejemplo, un accidente que acaba en corte total),
+  se vuelve a avisar señalando «Ha empeorado».
+- Los avisos muestran hasta cuatro incidencias y resumen el resto («… y 2 más en tus favoritos») con un botón
+  «Ver todas», que abre la lista nueva de **incidencias en tus favoritos**. Ninguna queda a la espera de otro parte.
+- **Álbumes por bloques**: las listas de más de 10 cámaras ofrecen «Siguientes» tras cada álbum.
+- Al crear una alerta, los favoritos se muestran en **páginas de 10**: ya se pueden elegir más de 20.
+- **«Última imagen disponible»**: si el servidor de una cámara falla y se muestra la última imagen obtenida, el pie de
+  foto lo indica con su hora real, en lugar de presentarla como recién consultada.
+
+### Cambiado
+- Los registros nunca guardan el mensaje de un error (que podría contener texto escrito por un usuario): solo su tipo
+  y el punto del código donde ocurrió.
+- 92 pruebas automáticas.
+
 ## [1.3.1] - 2026-12-01
 
 Correcciones de una revisión técnica externa del proyecto.

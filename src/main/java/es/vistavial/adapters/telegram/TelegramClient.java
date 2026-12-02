@@ -150,7 +150,7 @@ public final class TelegramClient implements MessageGateway {
     private HttpRequest.Builder builder(String method, Duration timeout) {
         return HttpRequest.newBuilder(endpoint.resolve(method))
                 .timeout(timeout)
-                .header("User-Agent", "vistavialbot/1.3");
+                .header("User-Agent", "vistavialbot/1.4");
     }
 
     /** Petición con los parámetros en JSON (todas salvo las que suben ficheros). */

@@ -101,6 +101,21 @@ class DomainTest {
         assertThrows(IllegalArgumentException.class, () -> new GeoPoint(Double.NaN, 0));
     }
 
+    /** Un punto a mitad de un tramo está a 0 km de la incidencia, aunque esté lejos de su inicio. */
+    @Test
+    void measuresDistanceToTheWholeSection() {
+        var start = new GeoPoint(40.50, -3.80);
+        var end = new GeoPoint(40.62, -3.80); // Unos 13 km hacia el norte.
+        var middle = new GeoPoint(40.56, -3.80);
+        var cut = new Incident("1", "A-6", 20, 33, Direction.UP, start, "", "", IncidentType.CLOSURE, List.of(),
+                es.vistavial.domain.Severity.HIGHEST, null, null, "", "DGT", end);
+        assertTrue(cut.isSegment());
+        assertEquals(0, cut.distanceKm(middle), 0.01, "A mitad del tramo");
+        assertEquals(6.7, middle.distanceKm(start), 0.1, "Mientras que el inicio está a casi 7 km");
+        assertEquals(1, cut.distanceKm(new GeoPoint(40.56, -3.8118)), 0.05, "1 km al oeste del tramo");
+        assertEquals(3, cut.warningLevel(), "Un corte tiene el nivel de aviso máximo");
+    }
+
     /** Una incidencia conoce el tramo al que afecta y si es grave. */
     @Test
     void incidentsKnowTheSectionTheyAffect() {

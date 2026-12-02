@@ -78,16 +78,17 @@ import org.slf4j.LoggerFactory;
  *       tramo, cámaras de un tramo, cámaras de un PK</td></tr>
  *   <tr><td>{@code cam|nx|pv|op|map|fav+|inc5:ID}</td><td>cámara: ver o actualizar, siguiente, anterior, otro
  *       sentido, mapa, guardar, incidencias cercanas</td></tr>
- *   <tr><td>{@code album}, {@code segfav:VÍA:pk}</td><td>álbum de la última lista, guardar un tramo</td></tr>
+ *   <tr><td>{@code album[:desde]}, {@code segfav:VÍA:pk}</td><td>álbum de la última lista (por bloques de 10),
+ *       guardar un tramo</td></tr>
  *   <tr><td>{@code loc[:VOLVER]}, {@code near}, {@code panels}</td><td>pedir ubicación (y adónde vuelve «Atrás»),
  *       cerca de ti, paneles</td></tr>
  *   <tr><td>{@code inc}, {@code iprov:pág}, {@code iroads:pág}, {@code isearch}</td><td>menú de incidencias,
  *       provincias, carreteras, búsqueda</td></tr>
- *   <tr><td>{@code ip:PROVINCIA:pág}, {@code ir:VÍA:pág}, {@code iw:pág}, {@code in:pág}</td><td>incidencias de una
- *       provincia, de una carretera, invernales, cercanas</td></tr>
+ *   <tr><td>{@code ip:PROVINCIA:pág}, {@code ir:VÍA:pág}, {@code iw:pág}, {@code in:pág}, {@code if:pág}</td>
+ *       <td>incidencias de una provincia, de una carretera, invernales, cercanas, en los favoritos</td></tr>
  *   <tr><td>{@code favs:pág}, {@code fo:ID[:pág]}, {@code fr:ID}, {@code fd:ID}, {@code fdy:ID}, {@code fall}</td>
  *       <td>favoritos: lista, abrir, renombrar, confirmar y eliminar, álbum de todos</td></tr>
- *   <tr><td>{@code alerts}, {@code an}, {@code at:ID}, {@code ad}, {@code ady:DÍAS}, {@code adt:DÍA},
+ *   <tr><td>{@code alerts}, {@code an}, {@code afp:pág}, {@code at:ID:pág}, {@code ad}, {@code ady:DÍAS}, {@code adt:DÍA},
  *       {@code atime}, {@code atm:HH:MM}, {@code adel:ID}, {@code alalb:ID}</td><td>alertas: lista, nueva (favoritos,
  *       días, hora), eliminar, álbum de una alerta</td></tr>
  *   <tr><td>{@code route}, {@code rres}</td><td>nueva ruta, volver al resultado de la última</td></tr>
@@ -356,8 +357,9 @@ public final class BotController implements AutoCloseable {
                 message(update.path("edited_message"), true);
             }
         } catch (Exception e) {
-            log.warn("Error al procesar la actualización {}: {}", update.path("update_id").asLong(), e.toString());
-            log.debug("Detalle", e);
+            // Solo el tipo de error y dónde ocurrió: el mensaje de una excepción puede contener texto del usuario
+            // (por ejemplo, «For input string: …»), y los registros no deben guardar nada de lo que escriben.
+            log.warn("Error al procesar la actualización {}: {}", update.path("update_id").asLong(), describe(e));
             long chat = chatOf(update);
             if (chat != 0) {
                 try {
@@ -368,6 +370,32 @@ public final class BotController implements AutoCloseable {
                 }
             }
         }
+    }
+
+    /**
+     * Describe un error para el registro sin su mensaje: tipo de excepción y primera línea del código del bot donde se
+     * produjo (por ejemplo, {@code NumberFormatException en BotController.action:640}), también de su causa.
+     */
+    static String describe(Throwable e) {
+        var out = new StringBuilder();
+        for (Throwable t = e; t != null && out.length() < 300; t = t.getCause()) {
+            if (!out.isEmpty()) {
+                out.append(" ← causa: ");
+            }
+            out.append(t.getClass().getSimpleName());
+            for (StackTraceElement frame : t.getStackTrace()) {
+                if (frame.getClassName().startsWith("es.vistavial.")) {
+                    String type = frame.getClassName().substring(frame.getClassName().lastIndexOf('.') + 1);
+                    out.append(" en ").append(type).append('.').append(frame.getMethodName()).append(':')
+                            .append(frame.getLineNumber());
+                    break;
+                }
+            }
+            if (t.getCause() == t) {
+                break;
+            }
+        }
+        return out.toString();
     }
 
     /** Chat privado de una actualización, al que avisar si falla; 0 si no es un chat privado. */
@@ -667,7 +695,7 @@ public final class BotController implements AutoCloseable {
             case "pk" -> pkList(ctx, a[1], Double.parseDouble(a[2]), Direction.valueOf(a[3]), Integer.parseInt(a[4]));
             case "segfav" -> saveSegment(ctx, a[1], Integer.parseInt(a[2]));
             case "cam", "nx", "pv", "op", "map", "fav+", "inc5" -> cameraAction(ctx, a[0], a[1]);
-            case "album" -> album(ctx, ctx.s.album, "album");
+            case "album" -> album(ctx, ctx.s.album, "album", a.length > 1 ? Integer.parseInt(a[1]) : 0);
             // Cerca de mí
             case "loc" -> {
                 ctx.s.locationBack = a.length > 1 ? action.substring("loc:".length()) : "menu";
@@ -689,6 +717,7 @@ public final class BotController implements AutoCloseable {
             case "ir" -> incidents(ctx, "r", a[1], Integer.parseInt(a[2]));
             case "iw" -> incidents(ctx, "w", "", Integer.parseInt(a[1]));
             case "in" -> incidents(ctx, "n", "", Integer.parseInt(a[1]));
+            case "if" -> incidents(ctx, "f", "", Integer.parseInt(a[1]));
             case "isearch" -> {
                 ctx.s.prompt = "incident-search";
                 out.text(ctx.target, ctx.t.get("incidents.searchPrompt"), back(ctx, "inc"));
@@ -714,7 +743,8 @@ public final class BotController implements AutoCloseable {
                 ctx.s.alarmDays = "";
                 alarmFavorites(ctx);
             }
-            case "at" -> toggleAlarmFavorite(ctx, Long.parseLong(a[1]));
+            case "at" -> toggleAlarmFavorite(ctx, Long.parseLong(a[1]), a.length > 2 ? Integer.parseInt(a[2]) : 0);
+            case "afp" -> alarmFavorites(ctx, Integer.parseInt(a[1]));
             case "ad" -> alarmDays(ctx);
             case "ady" -> {
                 ctx.s.alarmDays = a[1];
@@ -1131,10 +1161,14 @@ public final class BotController implements AutoCloseable {
                 .row(t.get("btn.back"), back, t.get("btn.home"), "menu");
     }
 
-    /** Pie de foto de una cámara con las incidencias a menos de 5 km y la nota pendiente del contexto. */
-    private String caption(Ctx ctx, Camera c, Instant capturedAt) {
-        var near = c.point() == null ? List.<Incident>of() : feeds.incidentsNear(c.point(), CAMERA_INCIDENT_RADIUS_KM);
-        String caption = ctx.v.caption(c, capturedAt, near, feeds.updated(TrafficSource.INCIDENTS), ctx.passenger());
+    /**
+     * Pie de foto de una cámara con las incidencias que la afectan (a menos de 5 km de su tramo o en su mismo tramo de
+     * PK) y la nota pendiente del contexto.
+     */
+    private String caption(Ctx ctx, Camera c, Snapshot snapshot) {
+        var near = feeds.incidentsAround(c, CAMERA_INCIDENT_RADIUS_KM);
+        String caption = ctx.v.caption(c, snapshot.capturedAt(), snapshot.fallback(), near,
+                feeds.updated(TrafficSource.INCIDENTS), ctx.passenger());
         return ctx.note.isEmpty() ? caption : ctx.note + "\n" + caption;
     }
 
@@ -1172,7 +1206,7 @@ public final class BotController implements AutoCloseable {
             askPassenger(ctx, "cam:" + c.id());
             return;
         }
-        out.photo(ctx.target, snapshot.jpeg(), caption(ctx, c, snapshot.capturedAt()), cameraKeyboard(ctx, c));
+        out.photo(ctx.target, snapshot.jpeg(), caption(ctx, c, snapshot), cameraKeyboard(ctx, c));
     }
 
     /**
@@ -1257,29 +1291,43 @@ public final class BotController implements AutoCloseable {
      * mensaje breve con «Atrás» y «Menú» para no obligar a volver a mensajes anteriores.
      */
     private void album(Ctx ctx, List<Camera> cameras, String pendingAction) throws Exception {
-        var navigation = back(ctx, ctx.s.albumBack);
+        album(ctx, cameras, pendingAction, 0);
+    }
+
+    /**
+     * Envía las cámaras {@code offset … offset + 9} de la lista como álbum (Telegram admite 10 fotos por álbum). Si
+     * quedan más, el mensaje de navegación ofrece «Siguientes», que envía el bloque siguiente.
+     *
+     * @param pendingAction acción que se repite si hay que confirmar antes el modo acompañante
+     * @param offset        posición de la primera cámara de este bloque
+     */
+    private void album(Ctx ctx, List<Camera> cameras, String pendingAction, int offset) throws Exception {
+        ctx.s.album = cameras; // Para «Siguientes», sea cual sea el origen de la lista.
+        var navigation = new Keyboard();
+        String retry = offset == 0 ? pendingAction : "album:" + offset;
         if (ctx.needsConsent()) {
-            askPassenger(ctx, pendingAction);
+            askPassenger(ctx, retry);
             return;
         }
-        if (cameras.isEmpty()) {
-            out.text(ctx.target.asNew(), ctx.t.get("album.empty"), navigation);
+        if (offset >= cameras.size()) {
+            out.text(ctx.target.asNew(), ctx.t.get("album.empty"), back(ctx, ctx.s.albumBack));
             return;
         }
+        int end = Math.min(cameras.size(), offset + 10);
         out.typing(ctx.target.chatId(), "upload_photo");
         var items = new ArrayList<AlbumItem>();
         int failed = 0;
-        for (Camera c : cameras.stream().limit(10).toList()) {
+        for (Camera c : cameras.subList(offset, end)) {
             try {
                 Snapshot snapshot = images.image(c);
-                items.add(new AlbumItem(snapshot.jpeg(), caption(ctx, c, snapshot.capturedAt())));
+                items.add(new AlbumItem(snapshot.jpeg(), caption(ctx, c, snapshot)));
             } catch (Exception e) {
                 failed++;
             }
         }
         if (ctx.needsConsent()) {
             // Empezó a desplazarse mientras se descargaban las imágenes.
-            askPassenger(ctx, pendingAction);
+            askPassenger(ctx, retry);
             return;
         }
         if (!items.isEmpty()) {
@@ -1291,8 +1339,12 @@ public final class BotController implements AutoCloseable {
             note.add(ctx.t.get("album.failed", failed));
         }
         if (cameras.size() > 10) {
-            note.add(ctx.t.get("album.limited", cameras.size()));
+            note.add(ctx.t.get("album.range", offset + 1, end, cameras.size()));
         }
+        if (end < cameras.size()) {
+            navigation.row(ctx.t.get("btn.albumNext", Math.min(10, cameras.size() - end)), "album:" + end);
+        }
+        navigation.add(back(ctx, ctx.s.albumBack).rows().getFirst());
         out.text(ctx.target.asNew(), String.join("\n", note), navigation);
     }
 
@@ -1512,6 +1564,11 @@ public final class BotController implements AutoCloseable {
             case "n" -> feeds.incidentsNear(origin, ctx.prefs.radiusKm());
             case "p" -> feeds.incidents().stream().filter(i -> Roads.fold(Roads.titleCase(i.province()))
                     .equals(Roads.fold(filter))).sorted(byImpact()).toList();
+            case "f" -> {
+                var favorites = users.favorites(ctx.user);
+                yield feeds.incidents().stream().filter(i -> favorites.stream().anyMatch(f -> affects(f, i)))
+                        .sorted(byImpact()).toList();
+            }
             case "r" -> feeds.incidents().stream().filter(i -> Roads.key(i.road()).equals(filter))
                     .sorted(Comparator.comparingDouble(Incident::lowPk)).toList();
             default -> feeds.incidents().stream().filter(BotController::isWinter).sorted(byImpact()).toList();
@@ -1520,6 +1577,7 @@ public final class BotController implements AutoCloseable {
             case "n" -> t.get("incidents.titleNear", ctx.prefs.radiusKm());
             case "p" -> t.get("incidents.titleProvince", Views.html(filter));
             case "r" -> t.get("incidents.titleRoad", Views.html(list.isEmpty() ? filter : list.getFirst().road()));
+            case "f" -> t.get("incidents.titleFavorites");
             default -> t.get("incidents.titleWinter");
         };
         var lines = new ArrayList<String>();
@@ -1545,6 +1603,7 @@ public final class BotController implements AutoCloseable {
             case "n" -> "in:";
             case "p" -> "ip:" + filter + ":";
             case "r" -> "ir:" + filter + ":";
+            case "f" -> "if:";
             default -> "iw:";
         };
         pager(ctx, keyboard, prefix, page, list.size(), 5);
@@ -1555,6 +1614,7 @@ public final class BotController implements AutoCloseable {
             case "n" -> ctx.s.nearBack;
             case "p" -> "iprov:0";
             case "r" -> "iroads:0";
+            case "f" -> "favs:0";
             default -> "inc";
         };
         keyboard.add(back(ctx, backAction).rows().getFirst());
@@ -1695,6 +1755,11 @@ public final class BotController implements AutoCloseable {
 
     /** Paso 1 de una alerta nueva: elegir los favoritos (como mucho los 20 primeros). */
     private void alarmFavorites(Ctx ctx) throws Exception {
+        alarmFavorites(ctx, 0);
+    }
+
+    /** Paso 1 de una alerta nueva, en páginas de 10 favoritos (las marcas se conservan al cambiar de página). */
+    private void alarmFavorites(Ctx ctx, int page) throws Exception {
         var t = ctx.t;
         var list = users.favorites(ctx.user);
         if (list.isEmpty()) {
@@ -1703,10 +1768,11 @@ public final class BotController implements AutoCloseable {
             return;
         }
         var keyboard = new Keyboard();
-        for (Favorite f : list.stream().limit(20).toList()) {
+        for (Favorite f : page(list, page, 10)) {
             boolean on = ctx.s.alarmFavorites.contains(f.id());
-            keyboard.row((on ? ctx.mark(true) : "⬜ ") + Views.shorten(f.label(), 50), "at:" + f.id());
+            keyboard.row((on ? ctx.mark(true) : "⬜ ") + Views.shorten(f.label(), 50), "at:" + f.id() + ":" + page);
         }
+        pager(ctx, keyboard, "afp:", page, list.size(), 10);
         if (!ctx.s.alarmFavorites.isEmpty()) {
             keyboard.row(t.get("btn.continue"), "ad");
         }
@@ -1715,13 +1781,13 @@ public final class BotController implements AutoCloseable {
     }
 
     /** Marca o desmarca un favorito para la alerta en preparación. */
-    private void toggleAlarmFavorite(Ctx ctx, long id) throws Exception {
+    private void toggleAlarmFavorite(Ctx ctx, long id, int page) throws Exception {
         var selected = new ArrayList<>(ctx.s.alarmFavorites);
         if (!selected.remove(id)) {
             selected.add(id);
         }
         ctx.s.alarmFavorites = List.copyOf(selected);
-        alarmFavorites(ctx);
+        alarmFavorites(ctx, page);
     }
 
     /** Paso 2: elegir los días, con opciones rápidas o días sueltos. */
@@ -1842,6 +1908,17 @@ public final class BotController implements AutoCloseable {
 
     /** Envía un aviso de incidencias graves en los favoritos del usuario. */
     public void deliverWarning(long user, List<Incident> incidents) throws Exception {
+        deliverWarning(user, incidents, Set.of(), 0);
+    }
+
+    /**
+     * Envía un aviso de incidencias graves en los favoritos del usuario.
+     *
+     * @param incidents incidencias que se muestran con su ficha
+     * @param escalated identificadores de las que ya se habían avisado y han empeorado (se señalan)
+     * @param more      incidencias nuevas que no caben en el mensaje y se resumen como «… y N más»
+     */
+    public void deliverWarning(long user, List<Incident> incidents, Set<String> escalated, int more) throws Exception {
         Preferences prefs = users.preferences(user);
         var ctx = new Ctx(user, Target.fresh(user, prefs.plainText()), prefs, null);
         var lines = new ArrayList<String>();
@@ -1849,9 +1926,18 @@ public final class BotController implements AutoCloseable {
                 + ctx.t.get("data.updated", ctx.v.age(feeds.updated(TrafficSource.INCIDENTS))));
         incidents.forEach(i -> {
             lines.add("");
+            if (escalated.contains(i.id())) {
+                lines.add(ctx.t.get("warning.escalated"));
+            }
             lines.add(ctx.v.incidentCard(i, null));
         });
-        out.text(ctx.target, String.join("\n", lines), new Keyboard()
+        var keyboard = new Keyboard();
+        if (more > 0) {
+            lines.add("");
+            lines.add(ctx.t.get("warning.more", more));
+            keyboard.row(ctx.t.get("btn.favoriteIncidents"), "if:0");
+        }
+        out.text(ctx.target, String.join("\n", lines), keyboard
                 .row(ctx.t.get("btn.favorites"), "favs:0", ctx.t.get("btn.disableWarnings"), "warn")
                 .row(ctx.t.get("btn.home"), "menu"));
     }
@@ -1975,7 +2061,7 @@ public final class BotController implements AutoCloseable {
             // Las incidencias ya activas no se notifican: solo las que aparezcan a partir de ahora.
             var favorites = users.favorites(ctx.user);
             feeds.incidents().stream().filter(i -> favorites.stream().anyMatch(f -> affects(f, i)))
-                    .forEach(i -> users.markSent(ctx.user, "event:" + i.id()));
+                    .forEach(i -> users.markSent(ctx.user, AlertScheduler.warningKey(i)));
         }
         users.update(ctx.user, Setting.WARNINGS, enable);
         ctx.toast = ctx.t.get(enable ? "toast.warningsOn" : "toast.warningsOff");
@@ -2009,7 +2095,7 @@ public final class BotController implements AutoCloseable {
                 found = feeds.cameras().closestByPk(rq.road(), rq.pk(), Direction.BOTH);
             }
             for (Camera c : found.stream().limit(10).toList()) {
-                var near = feeds.incidentsNear(c.point(), CAMERA_INCIDENT_RADIUS_KM);
+                var near = feeds.incidentsAround(c, CAMERA_INCIDENT_RADIUS_KM);
                 results.add(Map.of("type", "photo", "id", c.id(), "photo_url", c.imageUrl(),
                         "thumbnail_url", c.imageUrl(), "title", views.cameraButton(c),
                         "caption", views.caption(c, null, near, feeds.updated(TrafficSource.INCIDENTS),

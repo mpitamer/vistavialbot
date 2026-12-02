@@ -5,9 +5,13 @@
 package es.vistavial.ports;
 
 import es.vistavial.application.CameraCatalog;
+import es.vistavial.domain.Camera;
 import es.vistavial.domain.GeoPoint;
 import es.vistavial.domain.Incident;
+import es.vistavial.domain.Roads;
 import java.time.Instant;
+import java.util.Comparator;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 
@@ -37,6 +41,25 @@ public interface TrafficSource {
 
     /** Incidencias a {@code radiusKm} o menos de {@code point}, ordenadas por distancia. */
     List<Incident> incidentsNear(GeoPoint point, double radiusKm);
+
+    /**
+     * Incidencias que afectan a una cámara: las que están a {@code radiusKm} o menos (medidos hasta su tramo) y las de
+     * su misma carretera cuyo tramo de PK incluye el de la cámara, aunque la fuente no publique la posición del final.
+     * Ordenadas de más a menos cercana.
+     */
+    default List<Incident> incidentsAround(Camera camera, double radiusKm) {
+        var found = new LinkedHashSet<Incident>();
+        if (camera.point() != null) {
+            found.addAll(incidentsNear(camera.point(), radiusKm));
+        }
+        if (camera.hasPk()) {
+            String road = Roads.key(camera.road());
+            incidents().stream().filter(i -> i.affects(road, camera.pk(), camera.pk(), 0)).forEach(found::add);
+        }
+        return found.stream()
+                .sorted(Comparator.comparingDouble(i -> camera.point() == null ? 0 : i.distanceKm(camera.point())))
+                .toList();
+    }
 
     /** Paneles con mensaje activo cerca de {@code point}, ordenados por distancia. */
     List<PanelMessage> panelsNear(GeoPoint point, double radiusKm, int limit);

@@ -21,6 +21,22 @@ public record GeoPoint(double lat, double lon) {
         }
     }
 
+    /**
+     * Distancia en kilómetros desde este punto hasta el segmento recto {@code a}–{@code b}: la distancia al punto del
+     * segmento más próximo. Usa una proyección equirrectangular local, precisa para tramos de decenas de kilómetros.
+     */
+    public double distanceToSegmentKm(GeoPoint a, GeoPoint b) {
+        double kmPerDegree = 111.195;
+        double cos = Math.cos(Math.toRadians((a.lat + b.lat) / 2));
+        double bx = (b.lon - a.lon) * kmPerDegree * cos;
+        double by = (b.lat - a.lat) * kmPerDegree;
+        double px = (lon - a.lon) * kmPerDegree * cos;
+        double py = (lat - a.lat) * kmPerDegree;
+        double squared = bx * bx + by * by;
+        double t = squared == 0 ? 0 : Math.clamp((px * bx + py * by) / squared, 0, 1);
+        return Math.hypot(px - t * bx, py - t * by);
+    }
+
     /** Distancia ortodrómica (fórmula del haversine) en kilómetros. */
     public double distanceKm(GeoPoint other) {
         double dLat = Math.toRadians(other.lat - lat);

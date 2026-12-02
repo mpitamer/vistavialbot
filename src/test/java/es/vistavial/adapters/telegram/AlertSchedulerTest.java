@@ -13,6 +13,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import es.vistavial.adapters.persistence.SqliteUserRepository;
 import es.vistavial.adapters.telegram.TelegramClient.TelegramException;
 import es.vistavial.domain.Direction;
+import es.vistavial.domain.IncidentType;
 import es.vistavial.ports.MessageGateway;
 import es.vistavial.ports.UserRepository.Setting;
 import java.nio.file.Path;
@@ -65,6 +66,7 @@ class AlertSchedulerTest {
         return users;
     }
 
+    /** Fuentes simuladas con una cámara en la A-6 y sin incidencias. */
     private FakeTraffic traffic() {
         return new FakeTraffic(List.of(camera("a", 10, Direction.UP)), List.of(), now.get());
     }
@@ -114,6 +116,56 @@ class AlertSchedulerTest {
             alerts.tick(MONDAY.plusMinutes(4));
             assertEquals(1, delivered(), "Una vez entregada no se repite");
         }
+    }
+
+    /**
+     * Un aviso por incidencia y nivel: si un accidente ya avisado se convierte en corte, se vuelve a avisar señalando
+     * que ha empeorado; más de cuatro a la vez se resumen y se dan todas por avisadas.
+     */
+    @Test
+    void warnsAgainWhenAnIncidentGetsWorseAndGroupsTheRest() throws Exception {
+        var traffic = traffic();
+        var p = camera("a", 10, Direction.UP).point();
+        try (var users = repository();
+                var bot = new BotController(new Messenger(api), traffic, users, traffic, Set.of(), now::get);
+                var alerts = new AlertScheduler(users, traffic, bot, now::get, (user, task) -> task.run())) {
+            users.addFavorite(USER, "A-6 · PK 0–50", "", "A6", 0, 50);
+            users.update(USER, Setting.WARNINGS, true);
+            traffic.incidents = List.of(es.vistavial.TestData.incident("acc", "A-6", 10, 10, IncidentType.ACCIDENT, p));
+            traffic.updated = now.get();
+            alerts.tick(MONDAY);
+            assertEquals(1, warnings(), "Accidente avisado");
+
+            traffic.incidents = List.of(es.vistavial.TestData.incident("acc", "A-6", 10, 10, IncidentType.CLOSURE, p));
+            traffic.updated = now.get().plusSeconds(180); // Parte nuevo: el mismo incidente es ahora un corte.
+            alerts.tick(MONDAY.plusMinutes(3));
+            assertEquals(2, warnings(), "Vuelve a avisar porque ha empeorado");
+            assertTrue(lastWarning().contains("Ha empeorado"));
+
+            var many = new java.util.ArrayList<es.vistavial.domain.Incident>();
+            for (int i = 0; i < 6; i++) {
+                many.add(es.vistavial.TestData.incident("c" + i, "A-6", 20 + i, 21 + i, IncidentType.CLOSURE, p));
+            }
+            traffic.incidents = many;
+            traffic.updated = now.get().plusSeconds(360);
+            alerts.tick(MONDAY.plusMinutes(6));
+            assertEquals(3, warnings());
+            assertTrue(lastWarning().contains("… y 2 más"), "Las que no caben se resumen");
+            traffic.updated = now.get().plusSeconds(540);
+            alerts.tick(MONDAY.plusMinutes(9));
+            assertEquals(3, warnings(), "Las resumidas también constan como avisadas");
+        }
+    }
+
+    /** Número de avisos de incidencias enviados. */
+    private long warnings() {
+        return api.recorded.calls.stream().filter(c -> c.text().contains("Aviso en tus favoritos")).count();
+    }
+
+    /** Texto del último aviso de incidencias. */
+    private String lastWarning() {
+        return api.recorded.calls.stream().filter(c -> c.text().contains("Aviso en tus favoritos"))
+                .reduce((a, b) -> b).orElseThrow().text();
     }
 
     /** Las alertas de los minutos en que el bot estuvo parado se recuperan al volver a arrancarlo. */
