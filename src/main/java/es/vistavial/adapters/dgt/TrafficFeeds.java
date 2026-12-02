@@ -64,9 +64,9 @@ public final class TrafficFeeds implements TrafficSource, AutoCloseable {
 
     /** Catálogo vigente (inmutable). */
     private volatile CameraCatalog catalog = CameraCatalog.empty();
-    /** Incidencias vigentes (inmutable). */
-    private volatile List<Incident> incidents = List.of();
-    /** Índice espacial de las incidencias, por posición y por tramo. */
+    /**
+     * Parte de incidencias vigente: lista, fecha e índices en un solo objeto inmutable, que se sustituye de una vez.
+     */
     private volatile IncidentIndex incidentIndex = IncidentIndex.empty();
     /** Índice espacial de los paneles. */
     private volatile GeoGrid<Panel> panelGrid = GeoGrid.empty();
@@ -88,25 +88,23 @@ public final class TrafficFeeds implements TrafficSource, AutoCloseable {
     /** Programa todas las fuentes; la primera descarga empieza inmediatamente. */
     public void start() {
         schedule(CAMERAS, NAP + "DevicePublication/camaras_datex2_v37.xml", 10_800, DgtParsers::cameras,
-                rows -> replaceCameras(CAMERAS, rows));
+                batch -> replaceCameras(CAMERAS, batch.rows()));
         schedule(INCIDENTS, NAP + "SituationPublication/datex2_v37.xml", 180,
-                in -> DgtParsers.incidents(in, Instant.now()), rows -> {
-                    incidents = rows;
-                    incidentIndex = new IncidentIndex(rows);
-                });
+                in -> DgtParsers.incidents(in, Instant.now()),
+                batch -> incidentIndex = new IncidentIndex(batch.rows(), published(batch)));
         schedule("panel.locations", NAP + "DevicePublication/vms_datex2_v37.xml", 10_800, DgtParsers::panels,
-                rows -> panelGrid = new GeoGrid<>(rows));
-        schedule(PANELS, NAP + "VmsPublication/datex2_v37.xml", 180, DgtParsers::panelMessages, rows -> {
+                batch -> panelGrid = new GeoGrid<>(batch.rows()));
+        schedule(PANELS, NAP + "VmsPublication/datex2_v37.xml", 180, DgtParsers::panelMessages, batch -> {
             var texts = new HashMap<String, String>();
-            rows.stream().filter(r -> !r.text().isEmpty()).forEach(r -> texts.put(r.id(), r.text()));
+            batch.rows().stream().filter(r -> !r.text().isEmpty()).forEach(r -> texts.put(r.id(), r.text()));
             panelTexts = Map.copyOf(texts);
         });
         if (Boolean.parseBoolean(config.getProperty("sct.enabled", "false"))) {
-            schedule("sct", RegionalParsers.SCT_URL, 10_800, RegionalParsers::sct, rows -> replaceCameras("sct", rows));
+            schedule("sct", RegionalParsers.SCT_URL, 10_800, RegionalParsers::sct, batch -> replaceCameras("sct", batch.rows()));
         }
         if (Boolean.parseBoolean(config.getProperty("vitoria.enabled", config.getProperty("euskadi.enabled", "false")))) {
             schedule("vitoria", RegionalParsers.VITORIA_URL, 10_800, RegionalParsers::vitoria,
-                    rows -> replaceCameras("vitoria", rows));
+                    batch -> replaceCameras("vitoria", batch.rows()));
         }
     }
 
@@ -143,10 +141,10 @@ public final class TrafficFeeds implements TrafficSource, AutoCloseable {
      * @param defaultUrl     URL si no se configura otra
      * @param defaultSeconds intervalo entre descargas si no se configura otro (mínimo 60 s)
      * @param parser         interpreta el documento descargado
-     * @param publish        publica las filas interpretadas (solo se llama si la lectura fue correcta)
+     * @param publish        publica el lote interpretado (solo se llama si la lectura fue correcta)
      */
     private <T> void schedule(String name, String defaultUrl, int defaultSeconds, Parser<T> parser,
-            Consumer<List<T>> publish) {
+            Consumer<Batch<T>> publish) {
         String url = config.getProperty(name + ".url", defaultUrl);
         int seconds = Math.max(60, Integer.parseInt(config.getProperty(name + ".refresh.seconds", "" + defaultSeconds)));
         var running = new AtomicBoolean();
@@ -158,8 +156,8 @@ public final class TrafficFeeds implements TrafficSource, AutoCloseable {
             long begin = System.nanoTime();
             try (InputStream body = http.get(url).body()) {
                 var batch = parser.parse(body);
-                publish.accept(batch.rows());
-                Instant published = batch.published() == null ? Instant.now() : batch.published();
+                publish.accept(batch);
+                Instant published = published(batch);
                 statuses.put(name, new FeedStatus(name, true, batch.rows().size(), published, ""));
                 log.info("Fuente {}: {} registros ({} ms)", name, batch.rows().size(),
                         (System.nanoTime() - begin) / 1_000_000);
@@ -179,6 +177,11 @@ public final class TrafficFeeds implements TrafficSource, AutoCloseable {
         scheduler.scheduleWithFixedDelay(job, 0, seconds, TimeUnit.SECONDS);
     }
 
+    /** Fecha de publicación de un lote, o el momento actual si la fuente no la publica. */
+    private static Instant published(Batch<?> batch) {
+        return batch.published() == null ? Instant.now() : batch.published();
+    }
+
     @Override
     public void refresh() {
         jobs.values().forEach(scheduler::execute);
@@ -191,7 +194,12 @@ public final class TrafficFeeds implements TrafficSource, AutoCloseable {
 
     @Override
     public List<Incident> incidents() {
-        return incidents;
+        return incidentIndex.all();
+    }
+
+    @Override
+    public List<Incident> incidentsOnRoad(String roadKey) {
+        return incidentIndex.onRoad(roadKey);
     }
 
     @Override
@@ -212,6 +220,9 @@ public final class TrafficFeeds implements TrafficSource, AutoCloseable {
 
     @Override
     public Instant updated(String source) {
+        if (INCIDENTS.equals(source) && incidentIndex.published() != null) {
+            return incidentIndex.published(); // La misma fecha que la lista y los índices que se consultan.
+        }
         FeedStatus status = statuses.get(source);
         return status == null ? null : status.updated();
     }

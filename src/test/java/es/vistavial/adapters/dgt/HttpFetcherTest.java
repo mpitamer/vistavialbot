@@ -56,6 +56,16 @@ class HttpFetcherTest {
         server.stop(0);
     }
 
+    /** «Retry-After» se entiende en segundos y como fecha HTTP; si falta o no se entiende, 2 s. */
+    @Test
+    void understandsRetryAfterInBothFormats() {
+        var now = java.time.Instant.parse("2026-12-02T10:00:00Z");
+        assertEquals(120, HttpFetcher.retryAfterSeconds("120", now));
+        assertEquals(90, HttpFetcher.retryAfterSeconds("Wed, 02 Dec 2026 10:01:30 GMT", now));
+        assertEquals(2, HttpFetcher.retryAfterSeconds(null, now));
+        assertEquals(2, HttpFetcher.retryAfterSeconds("pronto", now));
+    }
+
     /** Un 304 conserva los validadores anteriores; un 200 sin cabeceras no los hereda. */
     @Test
     void keepsValidatorsOnlyWhenTheContentDidNotChange() throws Exception {

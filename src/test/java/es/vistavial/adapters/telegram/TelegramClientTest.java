@@ -44,6 +44,8 @@ class TelegramClientTest {
                 case "limited" -> attempts.incrementAndGet() == 1
                         ? "{\"ok\":false,\"error_code\":429,\"description\":\"Too Many Requests\",\"parameters\":{\"retry_after\":1}}"
                         : "{\"ok\":true,\"result\":true}";
+                case "slow" -> "{\"ok\":false,\"error_code\":429,\"description\":\"Too Many Requests\","
+                        + "\"parameters\":{\"retry_after\":120}}";
                 case "editMessageText" -> "{\"ok\":false,\"error_code\":400,\"description\":\"Bad Request: message is not modified\"}";
                 default -> "{\"ok\":true,\"result\":true}";
             };
@@ -81,6 +83,9 @@ class TelegramClientTest {
     void retriesAfterRateLimitAndReportsErrors() throws Exception {
         assertTrue(client.call("limited", Map.of()).asBoolean());
         assertEquals(2, attempts.get());
+        long begin = System.nanoTime();
+        assertEquals(429, assertThrows(TelegramException.class, () -> client.call("slow", Map.of())).code());
+        assertTrue(System.nanoTime() - begin < 5_000_000_000L, "Una espera de 120 s no se hace reteniendo el hilo");
         var error = assertThrows(TelegramException.class, () -> client.call("editMessageText", Map.of()));
         assertEquals(400, error.code());
         assertTrue(error.notModified());

@@ -53,8 +53,10 @@ class DgtParsersTest {
     @Test
     void groupsSituationRecordsIntoOneIncident() throws Exception {
         var batch = DgtParsers.incidents(resource("incidents.xml"), NOW);
-        Map<String, Incident> byId = batch.rows().stream().collect(Collectors.toMap(Incident::id, Function.identity()));
-        assertEquals(4, byId.size(), "4 situaciones, una de ellas con dos registros");
+        // Identificadores «situación/registro»: se buscan por situación.
+        Map<String, Incident> byId = batch.rows().stream()
+                .collect(Collectors.toMap(i -> i.id().split("/")[0], Function.identity()));
+        assertEquals(4, batch.rows().size(), "4 situaciones, una de ellas con dos registros del mismo tramo");
 
         Incident works = byId.get("2816645");
         assertEquals("N-400", works.road());
@@ -92,16 +94,16 @@ class DgtParsersTest {
         var now = Instant.parse("2026-12-01T12:00:00Z");
         Map<String, Incident> byId = DgtParsers.incidents(resource("validity.xml"), now).rows().stream()
                 .collect(Collectors.toMap(Incident::id, Function.identity()));
-        assertEquals(java.util.Set.of("S1", "S3:A3", "S3:N3"), byId.keySet(),
+        assertEquals(java.util.Set.of("S1/S1-b", "S3/S3-a", "S3/S3-b"), byId.keySet(),
                 "S2 está suspendida, S4 aún no ha empezado y S3 afecta a dos carreteras");
 
-        Incident open = byId.get("S1");
+        Incident open = byId.get("S1/S1-b");
         assertEquals(IncidentType.ACCIDENT, open.type(), "Solo cuenta el registro vigente (accidente), no las obras");
         assertEquals(List.of("collision"), open.details());
         assertEquals(42, open.fromPk(), 1e-9, "Tramo del registro vigente");
         assertEquals(es.vistavial.domain.Severity.MEDIUM, open.severity(), "Sin la gravedad del registro terminado");
         assertEquals(null, open.end(), "Un registro vigente sin fin deja la incidencia abierta");
-        assertEquals("N-3", byId.get("S3:N3").road());
+        assertEquals("N-3", byId.get("S3/S3-b").road());
     }
 
     /** Se lee también el final del tramo (en el extracto real, unas obras en la N-400 entre los PK 37,1 y 37,3). */
@@ -112,6 +114,60 @@ class DgtParsersTest {
         assertNotNull(n400.endPoint(), "Posición del final del tramo");
         assertTrue(n400.isSegment());
         assertEquals(39.994446, n400.endPoint().lat(), 1e-6);
+    }
+
+    /** Situación sintética con los registros indicados (carretera, sentido, PK inicial y final) en la A-6. */
+    private static String situation(String... records) {
+        var xml = new StringBuilder("""
+                <d2:payload xmlns:d2="d2" xmlns:sit="sit" xmlns:com="com" xmlns:loc="loc" xmlns:lse="lse"
+                            xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:type="sit:SituationPublication">
+                  <sit:situation id="S">""");
+        for (String record : records) {
+            String[] f = record.split(",");
+            xml.append("""
+                    <sit:situationRecord id="%s"><sit:validity><com:validityStatus>active</com:validityStatus></sit:validity>
+                      <loc:roadName>A-6</loc:roadName><loc:tpegDirection>%s</loc:tpegDirection>
+                      <loc:from><loc:latitude>%s</loc:latitude><loc:longitude>-3.8</loc:longitude>
+                        <lse:kilometerPoint>%s</lse:kilometerPoint></loc:from>
+                      <loc:to><loc:latitude>%s</loc:latitude><loc:longitude>-3.8</loc:longitude>
+                        <lse:kilometerPoint>%s</lse:kilometerPoint></loc:to>
+                      <sit:roadMaintenanceType>roadworks</sit:roadMaintenanceType>
+                    </sit:situationRecord>""".formatted(f[0], f[1], 40 + Double.parseDouble(f[2]) / 100, f[2],
+                    40 + Double.parseDouble(f[3]) / 100, f[3]));
+        }
+        return xml.append("</sit:situation></d2:payload>").toString();
+    }
+
+    /** Interpreta un parte sintético en el instante de referencia de las pruebas. */
+    private static List<Incident> parse(String xml) throws Exception {
+        return DgtParsers.incidents(new ByteArrayInputStream(xml.getBytes(StandardCharsets.UTF_8)),
+                Instant.parse("2026-12-01T12:00:00Z")).rows();
+    }
+
+    /**
+     * Dos tramos de la misma carretera muy separados son dos incidencias, cada una con su ubicación; los que se tocan
+     * forman una sola; los sentidos opuestos van aparte; y el identificador no depende del orden del XML ni de que
+     * aparezcan tramos hermanos.
+     */
+    @Test
+    void keepsEachSectionOfASituationWithItsOwnLocation() throws Exception {
+        var apart = parse(situation("1,positive,10,11", "2,positive,80,81"));
+        assertEquals(List.of("S/1", "S/2"), apart.stream().map(Incident::id).sorted().toList());
+        assertEquals(10, apart.stream().filter(i -> i.id().equals("S/1")).findFirst().orElseThrow().lowPk(), 1e-9);
+        assertEquals(80, apart.stream().filter(i -> i.id().equals("S/2")).findFirst().orElseThrow().lowPk(), 1e-9);
+        assertTrue(apart.stream().noneMatch(i -> i.affects("A6", 45, 45, 0)), "El hueco 11–80 no se da por afectado");
+
+        var touching = parse(situation("7,positive,10,12", "5,positive,12.5,14"));
+        assertEquals(1, touching.size(), "Tramos casi contiguos: una incidencia");
+        assertEquals("S/5", touching.getFirst().id(), "Identificada por el registro de menor identificador");
+        assertEquals(10, touching.getFirst().lowPk(), 1e-9);
+        assertEquals(14, touching.getFirst().highPk(), 1e-9);
+
+        assertEquals(2, parse(situation("1,positive,10,11", "2,negative,10,11")).size(), "Sentidos opuestos aparte");
+        assertEquals(List.of("S/1", "S/2"), parse(situation("2,positive,80,81", "1,positive,10,11")).stream()
+                .map(Incident::id).sorted().toList(), "Mismo resultado con el XML en orden inverso");
+        assertEquals(List.of("S/1"), parse(situation("1,positive,10,11")).stream().map(Incident::id).toList(),
+                "El tramo conserva su identificador cuando desaparece su hermano");
     }
 
     /** Un parte en el que ninguna situación está vigente es válido: devuelve cero incidencias, no un error. */

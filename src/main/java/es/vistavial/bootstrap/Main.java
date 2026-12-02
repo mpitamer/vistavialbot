@@ -114,7 +114,13 @@ public final class Main {
         String username = me.path("username").asText();
         log.info("Conectado a Telegram como @{}", username);
         if (!api.call("getWebhookInfo", Map.of()).path("url").asText("").isBlank()) {
-            log.warn("Había un webhook configurado; se elimina para usar long polling.");
+            // Un webhook activo indica que otro despliegue usa este bot: no se le quita sin permiso explícito.
+            if (!Boolean.parseBoolean(config.string("telegram.replace.webhook", "false"))) {
+                throw new IllegalArgumentException("el bot tiene un webhook configurado, probablemente de otro "
+                        + "despliegue. Para usar este equipo en su lugar, añade telegram.replace.webhook=true a "
+                        + "config/application.properties");
+            }
+            log.warn("Había un webhook configurado; se elimina para usar long polling (telegram.replace.webhook).");
             api.call("deleteWebhook", Map.of("drop_pending_updates", false));
         }
 

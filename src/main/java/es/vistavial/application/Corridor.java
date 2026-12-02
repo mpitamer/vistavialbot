@@ -5,6 +5,7 @@
 package es.vistavial.application;
 
 import es.vistavial.domain.GeoPoint;
+import es.vistavial.domain.Incident;
 import es.vistavial.domain.Located;
 import java.util.Collection;
 import java.util.Comparator;
@@ -66,6 +67,60 @@ public record Corridor(GeoPoint origin, GeoPoint destination, double widthKm) {
     public boolean contains(GeoPoint p) {
         double t = progress(p);
         return Math.hypot(x(p) - t * x(destination), y(p) - t * y(destination)) <= widthKm;
+    }
+
+    /**
+     * {@code true} si el tramo {@code a}–{@code b} pasa a {@link #widthKm()} o menos del recorrido: lo cruza o se
+     * acerca lo suficiente, aunque sus dos extremos queden fuera de la franja.
+     */
+    public boolean reaches(GeoPoint a, GeoPoint b) {
+        double ax = x(a);
+        double ay = y(a);
+        double bx = x(b);
+        double by = y(b);
+        double dx = x(destination);
+        double dy = y(destination);
+        if (crosses(0, 0, dx, dy, ax, ay, bx, by)) {
+            return true;
+        }
+        double distance = Math.min(Math.min(segmentDistance(ax, ay, 0, 0, dx, dy), segmentDistance(bx, by, 0, 0, dx, dy)),
+                Math.min(segmentDistance(0, 0, ax, ay, bx, by), segmentDistance(dx, dy, ax, ay, bx, by)));
+        return distance <= widthKm;
+    }
+
+    /**
+     * Incidencias que afectan al recorrido, ordenadas del origen al destino: las puntuales dentro de la franja y las
+     * que ocupan un tramo que la cruza o se le acerca.
+     */
+    public List<Incident> incidents(Collection<Incident> incidents) {
+        return incidents.stream()
+                .filter(i -> i.point() != null && (i.isSegment() ? reaches(i.point(), i.endPoint()) : contains(i.point())))
+                .sorted(Comparator.comparingDouble(i -> progress(i.point())))
+                .toList();
+    }
+
+    /** Distancia del punto (px, py) al segmento (ax, ay)–(bx, by), en el plano proyectado. */
+    private static double segmentDistance(double px, double py, double ax, double ay, double bx, double by) {
+        double vx = bx - ax;
+        double vy = by - ay;
+        double squared = vx * vx + vy * vy;
+        double t = squared == 0 ? 0 : Math.clamp(((px - ax) * vx + (py - ay) * vy) / squared, 0, 1);
+        return Math.hypot(px - (ax + t * vx), py - (ay + t * vy));
+    }
+
+    /** {@code true} si los segmentos p1–p2 y q1–q2 se cortan. */
+    private static boolean crosses(double p1x, double p1y, double p2x, double p2y, double q1x, double q1y, double q2x,
+            double q2y) {
+        double d1 = cross(q2x - q1x, q2y - q1y, p1x - q1x, p1y - q1y);
+        double d2 = cross(q2x - q1x, q2y - q1y, p2x - q1x, p2y - q1y);
+        double d3 = cross(p2x - p1x, p2y - p1y, q1x - p1x, q1y - p1y);
+        double d4 = cross(p2x - p1x, p2y - p1y, q2x - p1x, q2y - p1y);
+        return d1 * d2 < 0 && d3 * d4 < 0;
+    }
+
+    /** Producto vectorial en el plano. */
+    private static double cross(double ax, double ay, double bx, double by) {
+        return ax * by - ay * bx;
     }
 
     /** Elementos dentro de la franja, ordenados del origen al destino; los que no tienen posición se descartan. */

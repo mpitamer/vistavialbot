@@ -78,12 +78,43 @@ public interface UserRepository {
     }
 
     /**
+     * Cámara que se quiere guardar como favorito.
+     *
+     * @param label  nombre del favorito
+     * @param camera identificador de la cámara
+     * @param road   clave de la carretera
+     * @param pk     punto kilométrico (0 si no se publica)
+     */
+    record NewFavorite(String label, String camera, String road, double pk) {
+    }
+
+    /**
+     * Resultado de guardar varias cámaras en un grupo.
+     *
+     * @param added cámaras que no eran favoritas y se han guardado
+     * @param moved cámaras que ya eran favoritas de otro grupo y se han movido a este
+     */
+    record GroupSave(int added, int moved) {
+    }
+
+    /**
      * Alerta programada «Mi trayecto».
      *
      * @param clock hora local de Madrid en formato {@code HH:mm}
      * @param days  días ISO (1 = lunes … 7 = domingo) concatenados, p. ej. {@code "12345"}
      */
     record Alarm(long id, long user, String clock, String days, List<Long> favorites) {
+    }
+
+    /**
+     * Entrega de una alerta que está pendiente (aún no confirmada por Telegram).
+     *
+     * @param user    destinatario
+     * @param key     clave de envío ({@code alarm:<id>:<fecha>})
+     * @param alarm   identificador de la alerta
+     * @param created momento en que se programó la entrega (segundos Unix)
+     */
+    record PendingAlarm(long user, String key, long alarm, long created) {
     }
 
     /** Preferencias del usuario; si es nuevo, se crea con los valores por defecto. */
@@ -114,7 +145,10 @@ public interface UserRepository {
     /** Un grupo del usuario, si existe y es suyo. */
     Optional<Group> group(long user, long id);
 
-    /** Crea un grupo (o devuelve el existente con ese nombre, sin distinguir mayúsculas) y devuelve su identificador. */
+    /**
+     * Crea un grupo, o devuelve el existente con un nombre equivalente (sin distinguir mayúsculas ni tildes: «Área» y
+     * «AREA» son el mismo grupo), y devuelve su identificador.
+     */
     long addGroup(long user, String name);
 
     /**
@@ -127,8 +161,19 @@ public interface UserRepository {
     /** Deshace un grupo: sus favoritos se conservan, sin grupo. */
     void removeGroup(long user, long id);
 
-    /** Mueve un favorito a un grupo, o lo deja sin grupo con {@code group = 0}. Los grupos vacíos se eliminan. */
-    void setFavoriteGroup(long user, long favorite, long group);
+    /**
+     * Mueve un favorito del usuario a uno de sus grupos, o lo deja sin grupo con {@code group = 0}. Los grupos vacíos se
+     * eliminan.
+     *
+     * @return {@code false} si el favorito o el grupo no son del usuario (no se cambia nada)
+     */
+    boolean setFavoriteGroup(long user, long favorite, long group);
+
+    /**
+     * Guarda varias cámaras en un grupo del usuario en una sola operación: las que no eran favoritas se añaden y las
+     * que lo eran se mueven al grupo. Si el grupo no es del usuario, no se cambia nada.
+     */
+    GroupSave saveToGroup(long user, List<NewFavorite> cameras, long group);
 
     void addAlarm(long user, String clock, String days, List<Long> favorites);
 
@@ -140,6 +185,19 @@ public interface UserRepository {
 
     /** Elimina una alerta del usuario. */
     void removeAlarm(long user, long id);
+
+    /**
+     * Registra entregas de alertas pendientes y guarda a la vez el dato interno {@code stateKey} (el último minuto
+     * revisado), en una sola transacción: si el bot se detiene justo después, al volver a arrancar las entregas siguen
+     * pendientes y se envían.
+     */
+    void addPendingAlarms(List<PendingAlarm> due, String stateKey, String stateValue);
+
+    /** Entregas de alertas pendientes, de la más antigua a la más reciente. */
+    List<PendingAlarm> pendingAlarms();
+
+    /** Da por terminada una entrega pendiente (enviada, cancelada o abandonada tras varios intentos). */
+    void removePendingAlarm(long user, String key);
 
     /** Indica si ya se envió el aviso identificado por {@code key}. */
     boolean wasSent(long user, String key);

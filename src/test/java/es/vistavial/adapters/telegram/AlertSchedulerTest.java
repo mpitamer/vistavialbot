@@ -41,10 +41,14 @@ class AlertSchedulerTest {
         final RecordingGateway recorded = new RecordingGateway();
         int failures;
         int code = 500;
+        /** Método que falla ({@code null}: cualquier envío). */
+        String failMethod;
 
         @Override
         public JsonNode call(String method, Map<String, Object> fields, Map<String, byte[]> uploads) throws Exception {
-            if (method.startsWith("send") && !method.equals("sendChatAction") && failures > 0) {
+            boolean target = failMethod == null ? method.startsWith("send") && !method.equals("sendChatAction")
+                    : method.equals(failMethod);
+            if (target && failures > 0) {
                 failures--;
                 throw new TelegramException(code, "fallo simulado");
             }
@@ -155,6 +159,120 @@ class AlertSchedulerTest {
             alerts.tick(MONDAY.plusMinutes(9));
             assertEquals(3, warnings(), "Las resumidas también constan como avisadas");
         }
+    }
+
+    /** Si el bot se detiene tras programar una alerta y antes de enviarla, al volver a arrancar se envía. */
+    @Test
+    void deliversAlarmsThatWerePendingWhenTheBotStopped() throws Exception {
+        var traffic = traffic();
+        try (var users = repository();
+                var bot = new BotController(new Messenger(api), traffic, users, traffic, Set.of(), now::get);
+                // El carril nunca ejecuta la entrega: simula una caída justo después de programarla.
+                var alerts = new AlertScheduler(users, traffic, bot, now::get, (user, task) -> { })) {
+            alerts.tick(MONDAY);
+            alerts.tick(MONDAY.plusMinutes(2));
+            assertEquals(0, delivered());
+            assertEquals(1, users.pendingAlarms().size(), "Queda registrada como pendiente");
+        }
+        try (var users = repository();
+                var bot = new BotController(new Messenger(api), traffic, users, traffic, Set.of(), now::get);
+                var alerts = new AlertScheduler(users, traffic, bot, now::get, (user, task) -> task.run())) {
+            alerts.tick(MONDAY.plusMinutes(2).plusSeconds(30));
+            assertEquals(1, delivered(), "Se entrega tras el reinicio");
+            assertTrue(users.pendingAlarms().isEmpty());
+        }
+    }
+
+    /** Una alerta borrada mientras esperaba un reintento ya no se envía. */
+    @Test
+    void doesNotDeliverAlarmsDeletedWhileWaiting() throws Exception {
+        api.failures = 1;
+        var traffic = traffic();
+        try (var users = repository();
+                var bot = new BotController(new Messenger(api), traffic, users, traffic, Set.of(), now::get);
+                var alerts = new AlertScheduler(users, traffic, bot, now::get, (user, task) -> task.run())) {
+            alerts.tick(MONDAY);
+            alerts.tick(MONDAY.plusMinutes(2)); // Falla.
+            users.removeAlarm(USER, users.alarms(USER).getFirst().id());
+            alerts.tick(MONDAY.plusMinutes(2).plusSeconds(15));
+            assertEquals(0, delivered());
+            assertTrue(users.pendingAlarms().isEmpty());
+        }
+    }
+
+    /** Si el resumen llega y falla el álbum, el reintento envía solo el álbum (sin repetir el resumen). */
+    @Test
+    void retriesOnlyThePartThatFailed() throws Exception {
+        var traffic = new FakeTraffic(List.of(camera("a", 10, Direction.UP), camera("b", 20, Direction.UP)), List.of(),
+                now.get());
+        try (var users = repository();
+                var bot = new BotController(new Messenger(api), traffic, users, traffic, Set.of(), now::get);
+                var alerts = new AlertScheduler(users, traffic, bot, now::get, (user, task) -> task.run())) {
+            users.addAlarm(USER, "07:40", "12345", List.of(users.addFavorite(USER, "B", "b", "A6", 20, 20)));
+            api.failMethod = "sendPhoto"; // Falla la primera vez que se envía la foto (álbum de una cámara).
+            api.failures = 1;
+            alerts.tick(MONDAY);
+            alerts.tick(MONDAY.plusMinutes(2));
+            alerts.tick(MONDAY.plusMinutes(2).plusSeconds(15));
+            alerts.tick(MONDAY.plusMinutes(3));
+            assertEquals(2, delivered(), "Un resumen por alerta (hay dos), sin repetirlo tras el fallo del álbum");
+            assertEquals(2, api.recorded.count("sendPhoto"), "Las fotos de las dos alertas acaban llegando");
+        }
+    }
+
+    /** Un aviso que falla se reintenta en la comprobación siguiente aunque no llegue un parte nuevo. */
+    @Test
+    void retriesFailedWarningsWithinTheSameReport() throws Exception {
+        api.failures = 1;
+        var traffic = traffic();
+        var p = camera("a", 10, Direction.UP).point();
+        try (var users = repository();
+                var bot = new BotController(new Messenger(api), traffic, users, traffic, Set.of(), now::get);
+                var alerts = new AlertScheduler(users, traffic, bot, now::get, (user, task) -> task.run())) {
+            users.removeAlarm(USER, users.alarms(USER).getFirst().id());
+            users.update(USER, Setting.WARNINGS, true);
+            traffic.incidents = List.of(es.vistavial.TestData.incident("x", "A-6", 10, 10, IncidentType.CLOSURE, p));
+            alerts.tick(MONDAY);
+            assertEquals(0, warnings(), "Primer intento fallido");
+            alerts.tick(MONDAY.plusSeconds(15)); // Mismo parte.
+            assertEquals(1, warnings(), "Reintentado sin esperar a otro parte");
+            alerts.tick(MONDAY.plusSeconds(30));
+            assertEquals(1, warnings(), "Y una sola vez");
+        }
+    }
+
+    /**
+     * Cambios de hora: en marzo, una alerta de la hora que no existe (02:30) se envía al pasar a las 03:00; en octubre,
+     * la de la hora que se repite se envía solo la primera vez.
+     */
+    @Test
+    void handlesDaylightSavingTimeChanges() throws Exception {
+        var traffic = traffic();
+        try (var users = repository();
+                var bot = new BotController(new Messenger(api), traffic, users, traffic, Set.of(), now::get);
+                var alerts = new AlertScheduler(users, traffic, bot, now::get, (user, task) -> task.run())) {
+            users.removeAlarm(USER, users.alarms(USER).getFirst().id());
+            users.addAlarm(USER, "02:30", "1234567", List.of(users.favorites(USER).getFirst().id()));
+            var madrid = java.time.ZoneId.of("Europe/Madrid");
+
+            var spring = java.time.LocalDateTime.of(2026, 3, 29, 1, 58).atZone(madrid); // A las 02:00 pasan a ser 03:00.
+            now.set(spring.toInstant());
+            alerts.tick(spring);
+            alerts.tick(spring.plusMinutes(3)); // 03:01 (horario de verano).
+            assertEquals(1, sentAt("02:30"), "La alerta de una hora inexistente se envía al saltar la hora");
+
+            var autumn = java.time.LocalDateTime.of(2026, 10, 25, 2, 25).atZone(madrid).withEarlierOffsetAtOverlap();
+            now.set(autumn.toInstant());
+            for (int minutes = 0; minutes <= 70; minutes += 5) { // De 02:25 (CEST) a 02:35 (CET), pasando por 02:30 dos veces.
+                alerts.tick(autumn.plusMinutes(minutes));
+            }
+            assertEquals(2, sentAt("02:30"), "Una vez en marzo y una sola vez en octubre");
+        }
+    }
+
+    /** Número de alertas «Mi trayecto» de la hora indicada entregadas. */
+    private long sentAt(String clock) {
+        return api.recorded.calls.stream().filter(c -> c.text().contains("Mi trayecto · " + clock)).count();
     }
 
     /** Número de avisos de incidencias enviados. */

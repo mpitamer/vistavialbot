@@ -33,6 +33,8 @@ public final class TelegramClient implements MessageGateway {
     public static final ObjectMapper JSON = new ObjectMapper();
     /** Reintentos tras un error 429 (demasiadas peticiones). */
     private static final int MAX_RATE_LIMIT_RETRIES = 3;
+    /** Espera máxima tras un 429 que se hace dentro de una petición; si Telegram pide más, se informa del error. */
+    static final int MAX_RETRY_WAIT_SECONDS = 60;
     /** Métodos que cuentan para el límite global de Telegram (unos 30 mensajes por segundo para todo el bot). */
     private static final Set<String> LIMITED = Set.of("sendMessage", "sendPhoto", "sendMediaGroup", "sendVenue",
             "editMessageText", "editMessageMedia", "editMessageReplyMarkup", "deleteMessage");
@@ -139,8 +141,12 @@ public final class TelegramClient implements MessageGateway {
             String description = body == null ? "" : body.path("description").asText("");
             if (code == 429 && attempt < MAX_RATE_LIMIT_RETRIES) {
                 int wait = body == null ? 2 : body.at("/parameters/retry_after").asInt(2);
-                Thread.sleep(1000L * Math.clamp(wait, 1, 60));
-                continue;
+                if (wait <= MAX_RETRY_WAIT_SECONDS) {
+                    Thread.sleep(1000L * Math.max(1, wait));
+                    continue;
+                }
+                // Una espera larga no se hace aquí (retendría el carril de un usuario): se informa del error y quien
+                // llamó decide (las alertas, por ejemplo, se reintentan en la siguiente comprobación).
             }
             throw new TelegramException(code, description);
         }

@@ -180,7 +180,7 @@ src/main/java/es/vistavial/
 ## Pruebas
 
 ```sh
-mvn verify                                                            # 94 pruebas unitarias y de flujo
+mvn verify                                                            # 108 pruebas unitarias y de flujo
 mvn test -Dtest=LiveDgtIT -Dsurefire.failIfNoSpecifiedTests=false     # integración con los datos reales de la DGT
 ```
 
@@ -194,6 +194,7 @@ provincias y una muestra de cámaras en ambos idiomas.
 | --- | --- |
 | `Telegram ha rechazado el token` | Token incorrecto o revocado. Cópialo de nuevo desde @BotFather. |
 | `Ya hay otra instancia del bot` | El bot ya está abierto en otra ventana u otro equipo. Ciérralo antes de arrancarlo de nuevo. |
+| `el bot tiene un webhook configurado` | Otro despliegue recibe los mensajes del bot por webhook. Si quieres usar este equipo en su lugar, añade `telegram.replace.webhook=true` a la configuración. |
 | `Unable to establish loopback connection` | Lo resuelve el propio bot usando `data/tmp`. Si persiste, arranca con `java -Djdk.net.unixdomain.tmpdir=C:\ruta\corta -jar vistavialbot.jar`. |
 | Una cámara «no está disponible» | La DGT no ofrece imagen en ese momento (mantenimiento o fuera de servicio). Prueba la cámara cercana que propone el bot. |
 | Las alertas no llegan | El bot debe estar en marcha a la hora programada (el equipo encendido y sin suspender). |

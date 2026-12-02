@@ -16,6 +16,7 @@ import es.vistavial.domain.Severity;
 import java.io.InputStream;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -131,10 +132,34 @@ public final class DgtParsers {
         return new Batch<>(current, batch.published());
     }
 
+    /** Separación máxima, en km, entre los tramos de dos registros para considerarlos el mismo tramo afectado. */
+    static final double SAME_SECTION_GAP_KM = 1;
+
     /**
-     * Convierte una {@code situation} en incidencias a partir de sus registros vigentes. Los registros vigentes de una
-     * misma carretera se reúnen en una sola incidencia (detalles de todos, gravedad máxima, horario más amplio); si la
-     * situación afecta a varias carreteras, se crea una incidencia por carretera.
+     * Un registro vigente con su ubicación ya interpretada.
+     *
+     * @param row       el registro
+     * @param id        identificador del registro publicado por la fuente
+     * @param road      clave de la carretera
+     * @param direction sentido afectado
+     * @param lo        PK menor del tramo, o {@code NaN}
+     * @param hi        PK mayor del tramo, o {@code NaN}
+     */
+    private record Part(Row row, String id, String road, Direction direction, double lo, double hi) {
+    }
+
+    /**
+     * Convierte una {@code situation} en incidencias a partir de sus registros vigentes.
+     *
+     * <p>Los registros que describen <b>el mismo tramo</b> (misma carretera y sentido, y PK solapados o a menos de
+     * {@link #SAME_SECTION_GAP_KM}) se reúnen en una incidencia: detalles de todos, gravedad máxima, horario más
+     * amplio. Los que describen tramos distintos, aunque sean de la misma carretera, dan incidencias separadas, cada una
+     * con su propia ubicación: reunir un tramo en el PK 10 y otro en el 80 dejaría sin aviso a quien está en el 80, y
+     * rellenar el hueco declararía afectados kilómetros sin evidencia.
+     *
+     * <p>El identificador de cada incidencia es {@code situación/registro}, con el registro de menor identificador del
+     * tramo: no depende del orden del XML ni de que la situación tenga otros tramos, de modo que los avisos ya enviados
+     * se siguen reconociendo aunque aparezcan o desaparezcan tramos hermanos.
      */
     static Situation situation(Row r, Instant now) {
         String id = r.first("situation@id", "situationRecord@id");
@@ -142,19 +167,62 @@ public final class DgtParsers {
             return new Situation(List.of(), false);
         }
         List<Row> records = r.parts().isEmpty() ? List.of(r) : r.parts();
-        var byRoad = new LinkedHashMap<String, List<Row>>();
+        var parts = new ArrayList<Part>();
         for (Row record : records) {
             if (active(record, now)) {
-                byRoad.computeIfAbsent(Roads.key(road(record, r)), k -> new ArrayList<>())
-                        .add(record);
+                double from = record.number("from.kilometerPoint", "kilometerPoint");
+                double to = record.number("to.kilometerPoint");
+                double lo = Double.isFinite(to) ? Math.min(from, to) : from;
+                double hi = Double.isFinite(to) ? Math.max(from, to) : from;
+                String recordId = record.first("situationRecord@id");
+                parts.add(new Part(record, recordId.isBlank() ? id : recordId, Roads.key(road(record, r)),
+                        Direction.parse(record.first("tpegDirectionRoad", "tpegDirection")), lo, hi));
             }
         }
         var incidents = new ArrayList<Incident>();
-        for (var group : byRoad.entrySet()) {
-            String incidentId = byRoad.size() == 1 ? id : id + ":" + group.getKey();
-            incidents.add(incident(incidentId, group.getValue(), r));
+        for (List<Part> section : sections(parts)) {
+            String first = section.stream().map(Part::id).min(DgtParsers::compareIds).orElse(id);
+            incidents.add(incident(id + "/" + first, section, r));
         }
         return new Situation(List.copyOf(incidents), true);
+    }
+
+    /**
+     * Agrupa los registros por tramo: misma carretera y sentido, y PK solapados o casi contiguos. Los registros sin PK
+     * forman cada uno su propio tramo.
+     */
+    private static List<List<Part>> sections(List<Part> parts) {
+        var byRoad = new LinkedHashMap<String, List<Part>>();
+        for (Part part : parts) {
+            byRoad.computeIfAbsent(part.road() + "|" + part.direction(), k -> new ArrayList<>()).add(part);
+        }
+        var sections = new ArrayList<List<Part>>();
+        for (List<Part> group : byRoad.values()) {
+            var located = group.stream().filter(pt -> Double.isFinite(pt.lo()))
+                    .sorted(Comparator.comparingDouble(Part::lo).thenComparing(Part::id)).toList();
+            List<Part> current = null;
+            double reach = Double.NEGATIVE_INFINITY;
+            for (Part part : located) {
+                if (current == null || part.lo() > reach + SAME_SECTION_GAP_KM) {
+                    current = new ArrayList<>();
+                    sections.add(current);
+                    reach = part.hi();
+                }
+                current.add(part);
+                reach = Math.max(reach, part.hi());
+            }
+            group.stream().filter(pt -> !Double.isFinite(pt.lo())).forEach(pt -> sections.add(List.of(pt)));
+        }
+        return sections;
+    }
+
+    /** Compara identificadores de registro numéricamente si lo son (la DGT usa números) y si no, como texto. */
+    private static int compareIds(String a, String b) {
+        try {
+            return Long.compare(Long.parseLong(a), Long.parseLong(b));
+        } catch (NumberFormatException e) {
+            return a.compareTo(b);
+        }
     }
 
     /**
@@ -178,14 +246,15 @@ public final class DgtParsers {
     }
 
     /**
-     * Reúne en una incidencia los registros vigentes de una misma carretera. La ubicación (PK, coordenadas, municipio,
-     * sentido) es la del primer registro; los detalles, la gravedad y el comentario, los de todos.
+     * Reúne en una incidencia los registros vigentes de un mismo tramo. El tramo va del PK menor al mayor de todos sus
+     * registros, con la posición publicada en cada extremo; los detalles, la gravedad y el comentario son los de todos.
      *
      * @param id        identificador de la incidencia
-     * @param records   registros vigentes, al menos uno
+     * @param section   registros del tramo, al menos uno, ordenados por PK
      * @param situation la situación completa, para los datos comunes que no estén en los registros
      */
-    private static Incident incident(String id, List<Row> records, Row situation) {
+    private static Incident incident(String id, List<Part> section, Row situation) {
+        var records = section.stream().map(Part::row).toList();
         Row first = records.getFirst();
         var details = new LinkedHashSet<String>();
         for (Row record : records) {
@@ -197,13 +266,35 @@ public final class DgtParsers {
             records.forEach(rec -> rec.all("causeType").stream().filter(v -> !IGNORED.contains(v))
                     .forEach(details::add));
         }
-        double from = first.number("from.kilometerPoint", "kilometerPoint");
-        double to = first.number("to.kilometerPoint");
-        GeoPoint point = point(first, "from.");
-        if (point == null) {
-            point = point(first, "");
+        // Extremos del tramo: la posición del PK menor y la del mayor entre todos los puntos publicados.
+        double lo = Double.NaN;
+        double hi = Double.NaN;
+        GeoPoint point = null;
+        GeoPoint endPoint = null;
+        for (Row record : records) {
+            for (String scope : List.of("from.", "to.", "")) {
+                double pk = record.number(scope + "kilometerPoint");
+                GeoPoint at = point(record, scope);
+                if (!Double.isFinite(pk) || at == null) {
+                    continue;
+                }
+                if (!Double.isFinite(lo) || pk < lo) {
+                    lo = pk;
+                    point = at;
+                }
+                if (!Double.isFinite(hi) || pk > hi) {
+                    hi = pk;
+                    endPoint = at;
+                }
+            }
         }
-        GeoPoint endPoint = point(first, "to."); // Final del tramo; null en las incidencias puntuales.
+        if (point == null) {
+            // Sin PK con posición: la posición publicada del primer registro.
+            point = point(first, "from.") != null ? point(first, "from.") : point(first, "");
+            endPoint = point(first, "to.");
+            lo = section.getFirst().lo();
+            hi = section.stream().mapToDouble(Part::hi).max().orElse(lo);
+        }
         Severity severity = Severity.UNKNOWN;
         for (Row record : records) {
             for (String s : record.all("severity")) {
@@ -221,9 +312,8 @@ public final class DgtParsers {
                 .max(Instant::compareTo).orElse(null);
         var comments = new LinkedHashSet<String>();
         records.forEach(rec -> comments.addAll(concat(rec.all("generalPublicComment.value"), rec.all("comment.value"))));
-        return new Incident(id, road(first, situation), from, Double.isFinite(to) ? to : from,
-                Direction.parse(first.first("tpegDirectionRoad", "tpegDirection")), point,
-                first.first("from.municipality", "municipality"), first.first("from.province", "province"),
+        return new Incident(id, road(first, situation), lo, Double.isFinite(hi) ? hi : lo, section.getFirst().direction(),
+                point, first.first("from.municipality", "municipality"), first.first("from.province", "province"),
                 DatexVocabulary.classify(details), List.copyOf(details), severity, start, end,
                 String.join(" ", comments), SOURCE, endPoint);
     }

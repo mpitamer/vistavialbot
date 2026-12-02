@@ -5,6 +5,7 @@
 package es.vistavial.adapters.persistence;
 
 import es.vistavial.domain.Direction;
+import es.vistavial.domain.Roads;
 import es.vistavial.ports.UserRepository;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -15,9 +16,12 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
 
@@ -31,7 +35,7 @@ import java.util.stream.Collectors;
 public final class SqliteUserRepository implements UserRepository, AutoCloseable {
 
     /** Versión actual del esquema ({@code pragma user_version}). */
-    private static final int SCHEMA_VERSION = 4;
+    private static final int SCHEMA_VERSION = 5;
     /** Antigüedad a partir de la cual se purgan los registros de avisos enviados. */
     private static final long SENT_RETENTION_SECONDS = 90L * 24 * 3600;
 
@@ -45,7 +49,7 @@ public final class SqliteUserRepository implements UserRepository, AutoCloseable
     /** Preferencias en memoria como máximo; al superarlo se vacía la caché (SQLite sigue siendo la fuente). */
     private static final int MAX_CACHED_PREFERENCES = 10_000;
     /** Usuarios que bloquearon el bot (copia en memoria de la columna {@code blocked}). */
-    private final java.util.Set<Long> blocked = ConcurrentHashMap.newKeySet();
+    private final Set<Long> blocked = ConcurrentHashMap.newKeySet();
     /** Consultas acumuladas por usuario pendientes de escribir. */
     private final Map<Long, Integer> pendingVisits = new ConcurrentHashMap<>();
     /** Momento de la última escritura de las consultas. */
@@ -89,6 +93,7 @@ public final class SqliteUserRepository implements UserRepository, AutoCloseable
      *   <li>Versión 3: identificadores de alerta que nunca se reutilizan ({@code AUTOINCREMENT}), usuarios que
      *       bloquearon el bot ({@code blocked}) y estado del programador de alertas ({@code state}).</li>
      *   <li>Versión 4: grupos de favoritos ({@code fav_groups} y la columna {@code favorites.grp}).</li>
+     *   <li>Versión 5: entregas de alertas pendientes ({@code pending_alarms}).</li>
      * </ul>
      *
      * @throws IllegalStateException si la base de datos es de una versión más nueva del bot: abrirla con esta podría
@@ -144,6 +149,7 @@ public final class SqliteUserRepository implements UserRepository, AutoCloseable
             }
         }
         purgeSent();
+        transaction(this::repairGroups);
     }
 
     /** Crea las tablas con el esquema actual si todavía no existen (base de datos nueva). */
@@ -183,6 +189,13 @@ public final class SqliteUserRepository implements UserRepository, AutoCloseable
                   primary key(user, k))""");
         s.execute("create table if not exists state(k text primary key, v text not null)");
         s.execute("""
+                create table if not exists pending_alarms(
+                  user integer not null,
+                  k text not null,
+                  alarm integer not null,
+                  created integer not null default (unixepoch()),
+                  primary key(user, k))""");
+        s.execute("""
                 create table if not exists fav_groups(
                   id integer primary key autoincrement,
                   user integer not null,
@@ -204,7 +217,7 @@ public final class SqliteUserRepository implements UserRepository, AutoCloseable
         try (ResultSet r = s.executeQuery("select sql from sqlite_master where type = 'table' and name = 'alarms'")) {
             sql = r.next() ? r.getString(1) : "";
         }
-        if (!sql.toLowerCase(java.util.Locale.ROOT).contains("autoincrement")) {
+        if (!sql.toLowerCase(Locale.ROOT).contains("autoincrement")) {
             s.execute("""
                     create table alarms_v3(
                       id integer primary key autoincrement,
@@ -348,7 +361,7 @@ public final class SqliteUserRepository implements UserRepository, AutoCloseable
             return;
         }
         // Se retira el lote de la memoria; si la escritura falla, se devuelve para el siguiente intento.
-        var batch = new java.util.HashMap<Long, Integer>();
+        var batch = new HashMap<Long, Integer>();
         for (Long user : List.copyOf(pendingVisits.keySet())) {
             Integer n = pendingVisits.remove(user);
             if (n != null) {
@@ -392,7 +405,7 @@ public final class SqliteUserRepository implements UserRepository, AutoCloseable
     @Override
     public List<Group> groups(long user) {
         return query("""
-                select g.id, g.name, count(f.id) from fav_groups g join favorites f on f.grp = g.id
+                select g.id, g.name, count(f.id) from fav_groups g join favorites f on f.grp = g.id and f.user = g.user
                 where g.user = ? group by g.id order by g.name""",
                 r -> new Group(r.getLong(1), r.getString(2), r.getInt(3)), user);
     }
@@ -404,16 +417,30 @@ public final class SqliteUserRepository implements UserRepository, AutoCloseable
 
     @Override
     public synchronized long addGroup(long user, String name) {
+        var same = equivalentGroup(user, name, 0);
+        if (same.isPresent()) {
+            return same.get();
+        }
         execute("insert or ignore into fav_groups(user, name) values(?, ?)", user, name);
         return query("select id from fav_groups where user = ? and name = ?", r -> r.getLong(1), user, name).getFirst();
+    }
+
+    /**
+     * Grupo del usuario (distinto de {@code except}) cuyo nombre es equivalente a {@code name}: sin distinguir
+     * mayúsculas ni tildes. SQLite solo compara sin mayúsculas en ASCII, así que la comparación se hace aquí.
+     */
+    private Optional<Long> equivalentGroup(long user, String name, long except) {
+        String key = Roads.fold(name);
+        return query("select id, name from fav_groups where user = ? and id <> ?",
+                r -> Map.entry(r.getLong(1), r.getString(2)), user, except).stream()
+                .filter(g -> Roads.fold(g.getValue()).equals(key)).map(Map.Entry::getKey).findFirst();
     }
 
     @Override
     public synchronized long renameGroup(long user, long id, String name) {
         long[] result = {id};
         transaction(() -> {
-            var existing = query("select id from fav_groups where user = ? and name = ? and id <> ?",
-                    r -> r.getLong(1), user, name, id);
+            var existing = equivalentGroup(user, name, id).map(List::of).orElse(List.of());
             if (existing.isEmpty()) {
                 execute("update fav_groups set name = ? where id = ? and user = ?", name, id, user);
             } else {
@@ -435,12 +462,71 @@ public final class SqliteUserRepository implements UserRepository, AutoCloseable
     }
 
     @Override
-    public synchronized void setFavoriteGroup(long user, long favorite, long group) {
+    public synchronized boolean setFavoriteGroup(long user, long favorite, long group) {
+        boolean[] changed = {false};
         transaction(() -> {
-            execute("update favorites set grp = ? where id = ? and user = ?", group == 0 ? null : group, favorite,
-                    user);
+            if (group != 0 && !ownsGroup(user, group)) {
+                return; // Grupo de otro usuario o inexistente: no se cambia nada.
+            }
+            changed[0] = execute("update favorites set grp = ? where id = ? and user = ?", group == 0 ? null : group,
+                    favorite, user) > 0;
             deleteEmptyGroups(user);
         });
+        return changed[0];
+    }
+
+    /** {@code true} si el grupo existe y es del usuario. */
+    private boolean ownsGroup(long user, long group) {
+        return !query("select 1 from fav_groups where id = ? and user = ?", r -> 1, group, user).isEmpty();
+    }
+
+    @Override
+    public synchronized GroupSave saveToGroup(long user, List<NewFavorite> cameras, long group) {
+        int[] counts = {0, 0};
+        transaction(() -> {
+            if (!ownsGroup(user, group)) {
+                return;
+            }
+            for (NewFavorite c : cameras) {
+                var existing = query("select id, grp from favorites where user = ? and camera = ? and road = ? "
+                        + "and lo = ? and hi = ?", r -> new long[] {r.getLong(1), r.getLong(2)}, user, c.camera(),
+                        c.road(), c.pk(), c.pk());
+                if (existing.isEmpty()) {
+                    execute("insert into favorites(user, label, camera, road, lo, hi, grp) values(?, ?, ?, ?, ?, ?, ?)",
+                            user, c.label(), c.camera(), c.road(), c.pk(), c.pk(), group);
+                    counts[0]++;
+                } else if (existing.getFirst()[1] != group) {
+                    if (existing.getFirst()[1] != 0) {
+                        counts[1]++;
+                    } else {
+                        counts[0]++;
+                    }
+                    execute("update favorites set grp = ? where id = ?", group, existing.getFirst()[0]);
+                }
+            }
+            deleteEmptyGroups(user);
+        });
+        return new GroupSave(counts[0], counts[1]);
+    }
+
+    /**
+     * Repara los grupos al abrir la base de datos: quita de su grupo los favoritos asignados a un grupo de otro usuario
+     * o inexistente, y une los grupos de un mismo usuario con nombres equivalentes (creados por versiones anteriores).
+     */
+    private void repairGroups() {
+        execute("update favorites set grp = null where grp is not null and not exists "
+                + "(select 1 from fav_groups g where g.id = favorites.grp and g.user = favorites.user)");
+        var all = query("select id, user, name from fav_groups order by id",
+                r -> new Object[] {r.getLong(1), r.getLong(2), r.getString(3)});
+        var seen = new HashMap<String, Long>();
+        for (Object[] g : all) {
+            String key = g[1] + "|" + Roads.fold((String) g[2]);
+            Long keep = seen.putIfAbsent(key, (Long) g[0]);
+            if (keep != null) {
+                execute("update favorites set grp = ? where grp = ?", keep, g[0]);
+                execute("delete from fav_groups where id = ?", g[0]);
+            }
+        }
     }
 
     /** Elimina los grupos del usuario que se han quedado sin favoritos. */
@@ -547,6 +633,28 @@ public final class SqliteUserRepository implements UserRepository, AutoCloseable
     @Override
     public void removeAlarm(long user, long id) {
         execute("delete from alarms where id = ? and user = ?", id, user);
+    }
+
+    @Override
+    public void addPendingAlarms(List<PendingAlarm> due, String stateKey, String stateValue) {
+        transaction(() -> {
+            for (PendingAlarm p : due) {
+                execute("insert or ignore into pending_alarms(user, k, alarm, created) values(?, ?, ?, ?)", p.user(),
+                        p.key(), p.alarm(), p.created());
+            }
+            saveState(stateKey, stateValue);
+        });
+    }
+
+    @Override
+    public List<PendingAlarm> pendingAlarms() {
+        return query("select user, k, alarm, created from pending_alarms order by created",
+                r -> new PendingAlarm(r.getLong(1), r.getString(2), r.getLong(3), r.getLong(4)));
+    }
+
+    @Override
+    public void removePendingAlarm(long user, String key) {
+        execute("delete from pending_alarms where user = ? and k = ?", user, key);
     }
 
     @Override

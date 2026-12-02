@@ -84,15 +84,23 @@ public final class CameraCatalog {
 
     /** Cámaras con el PK más próximo a {@code pk}; varias si empatan en distancia. */
     public List<Camera> closestByPk(String road, double pk, Direction direction) {
-        var candidates = road(road).stream()
-                .filter(c -> c.hasPk() && c.direction().matches(direction))
-                .sorted(Comparator.comparingDouble(c -> Math.abs(c.pk() - pk)))
-                .toList();
-        if (candidates.isEmpty()) {
-            return candidates;
+        // Una sola pasada: se guarda la menor distancia y las cámaras que empatan con ella (en orden de PK).
+        double best = Double.POSITIVE_INFINITY;
+        var closest = new ArrayList<Camera>();
+        for (Camera c : road(road)) {
+            if (!c.hasPk() || !c.direction().matches(direction)) {
+                continue;
+            }
+            double distance = Math.abs(c.pk() - pk);
+            if (distance < best - 1e-6) {
+                best = distance;
+                closest.clear();
+                closest.add(c);
+            } else if (Math.abs(distance - best) < 1e-6) {
+                closest.add(c);
+            }
         }
-        double best = Math.abs(candidates.getFirst().pk() - pk);
-        return candidates.stream().takeWhile(c -> Math.abs(Math.abs(c.pk() - pk) - best) < 1e-6).toList();
+        return List.copyOf(closest);
     }
 
     /** Cámaras de una carretera con {@code lo <= PK < hi} en el sentido pedido. */

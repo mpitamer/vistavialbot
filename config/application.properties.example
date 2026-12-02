@@ -41,3 +41,7 @@ vitoria.enabled=false
 
 # Cualquier URL puede sustituirse, por ejemplo:
 # incidents.url=https://nap.dgt.es/datex2/v3/dgt/SituationPublication/datex2_v37.xml
+
+# Si el bot tiene un webhook configurado (otro despliegue), el arranque se detiene para no quitárselo.
+# Pon true para sustituirlo por long polling en este equipo.
+#telegram.replace.webhook=false

@@ -54,11 +54,17 @@ public interface TrafficSource {
         }
         if (camera.hasPk()) {
             String road = Roads.key(camera.road());
-            incidents().stream().filter(i -> i.affects(road, camera.pk(), camera.pk(), 0)).forEach(found::add);
+            incidentsOnRoad(road).stream().filter(i -> i.affects(road, camera.pk(), camera.pk(), 0))
+                    .forEach(found::add);
         }
         return found.stream()
                 .sorted(Comparator.comparingDouble(i -> camera.point() == null ? 0 : i.distanceKm(camera.point())))
                 .toList();
+    }
+
+    /** Incidencias de una carretera (clave de {@link Roads#key(String)}). */
+    default List<Incident> incidentsOnRoad(String roadKey) {
+        return incidents().stream().filter(i -> Roads.key(i.road()).equals(roadKey)).toList();
     }
 
     /** Paneles con mensaje activo cerca de {@code point}, ordenados por distancia. */

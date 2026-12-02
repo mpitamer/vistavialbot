@@ -127,6 +127,30 @@ class ApplicationTest {
                 .map(es.vistavial.domain.Incident::id).toList(), "Solo el tramo, no la obra puntual de su inicio");
         assertEquals(List.of("s", "p"), index.near(start, 1).stream().map(es.vistavial.domain.Incident::id).toList());
         assertTrue(index.near(new GeoPoint(41.5, -3.8), 5).isEmpty());
+        assertEquals(2, index.onRoad("A6").size(), "Índice por carretera");
+        assertTrue(index.onRoad("A1").isEmpty());
+    }
+
+    /**
+     * La ruta incluye un corte que la cruza aunque sus dos extremos queden fuera de la franja, y uno paralelo dentro del
+     * margen; descarta uno paralelo lejano.
+     */
+    @Test
+    void routesIncludeSectionsThatCrossThem() {
+        // Ruta de oeste a este a lo largo del paralelo 40,5 (unos 85 km), con 5 km de margen.
+        var route = new Corridor(new GeoPoint(40.5, -4.0), new GeoPoint(40.5, -3.0), 5);
+        var crossing = section("cross", new GeoPoint(40.3, -3.5), new GeoPoint(40.7, -3.5)); // Norte-sur, 22 km a cada lado.
+        var near = section("near", new GeoPoint(40.53, -3.8), new GeoPoint(40.53, -3.6)); // Paralelo a unos 3 km.
+        var far = section("far", new GeoPoint(40.7, -3.8), new GeoPoint(40.7, -3.6)); // Paralelo a unos 22 km.
+        assertEquals(List.of("near", "cross"), route.incidents(List.of(crossing, near, far)).stream()
+                .map(es.vistavial.domain.Incident::id).toList(), "Ordenadas del origen al destino");
+        assertFalse(route.contains(crossing.point()), "El inicio del corte está fuera de la franja");
+    }
+
+    /** Incidencia de prueba que ocupa el tramo {@code a}–{@code b}. */
+    private static es.vistavial.domain.Incident section(String id, GeoPoint a, GeoPoint b) {
+        return new es.vistavial.domain.Incident(id, "M-1", 0, 10, Direction.UP, a, "", "", IncidentType.CLOSURE,
+                List.of(), es.vistavial.domain.Severity.HIGHEST, null, null, "", "DGT", b);
     }
 
     /** El semáforo resume las incidencias y la antigüedad del parte. */

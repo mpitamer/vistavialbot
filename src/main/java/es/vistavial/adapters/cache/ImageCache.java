@@ -11,6 +11,8 @@ import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
@@ -49,6 +51,8 @@ public final class ImageCache implements ImageProvider {
     static final long STALE_ON_ERROR_MILLIS = 10 * 60_000;
     /** Tamaño máximo admitido de una imagen. */
     private static final int MAX_IMAGE_BYTES = 5_000_000;
+    /** Píxeles máximos de una imagen (unos 80 MB al decodificarla); las cámaras de tráfico rondan los 0,3 Mpx. */
+    static final long MAX_PIXELS = 20_000_000;
     /** Memoria máxima de la caché (suficiente para todas las cámaras de la DGT). */
     private static final long MAX_CACHE_BYTES = 48_000_000;
 
@@ -156,10 +160,7 @@ public final class ImageCache implements ImageProvider {
      */
     private static Snapshot decode(byte[] raw, String lastModified) throws IOException {
         Instant captured = lastModified == null ? null : httpDate(lastModified);
-        BufferedImage picture = ImageIO.read(new ByteArrayInputStream(raw));
-        if (picture == null) {
-            throw new IOException("Formato de imagen no reconocido");
-        }
+        BufferedImage picture = readLimited(raw);
         if (isBlank(picture)) {
             throw new IOException("Imagen vacía (negra)");
         }
@@ -167,11 +168,36 @@ public final class ImageCache implements ImageProvider {
         return new Snapshot(jpeg ? raw : toJpeg(picture), captured);
     }
 
+    /**
+     * Decodifica una imagen comprobando antes sus dimensiones: un archivo pequeño puede declarar una imagen enorme que,
+     * al decodificarla, ocuparía cientos de megas de memoria.
+     *
+     * @throws IOException si el formato no se reconoce o la imagen supera {@link #MAX_PIXELS}
+     */
+    private static BufferedImage readLimited(byte[] raw) throws IOException {
+        try (var in = ImageIO.createImageInputStream(new ByteArrayInputStream(raw))) {
+            var readers = in == null ? null : ImageIO.getImageReaders(in);
+            if (readers == null || !readers.hasNext()) {
+                throw new IOException("Formato de imagen no reconocido");
+            }
+            var reader = readers.next();
+            try {
+                reader.setInput(in, true, true);
+                if ((long) reader.getWidth(0) * reader.getHeight(0) > MAX_PIXELS) {
+                    throw new IOException("Imagen demasiado grande");
+                }
+                return reader.read(0);
+            } finally {
+                reader.dispose();
+            }
+        }
+    }
+
     /** Huella SHA-256 de unos bytes. */
     private static byte[] sha256(byte[] data) {
         try {
-            return java.security.MessageDigest.getInstance("SHA-256").digest(data);
-        } catch (java.security.NoSuchAlgorithmException e) {
+            return MessageDigest.getInstance("SHA-256").digest(data);
+        } catch (NoSuchAlgorithmException e) {
             throw new IllegalStateException("SHA-256 no disponible", e); // Obligatorio en toda JVM.
         }
     }

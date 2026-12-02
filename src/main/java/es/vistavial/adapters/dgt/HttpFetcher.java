@@ -11,12 +11,16 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
+import java.time.Instant;
+import java.time.ZonedDateTime;
+import java.time.format.DateTimeFormatter;
 
 /**
  * Cliente HTTP para descargar datos públicos, con tiempos de espera y reintentos con espera exponencial.
  *
- * <p>Reintenta los errores de red, los 5xx y los 429 (respetando {@code Retry-After}); los 4xx restantes se consideran
- * definitivos.
+ * <p>Reintenta los errores de red, los 5xx y los 429 (respetando {@code Retry-After}, en segundos o como fecha HTTP);
+ * los 4xx restantes se consideran definitivos. Si el servidor pide esperar más de {@link #MAX_RETRY_WAIT_SECONDS}, no
+ * se espera reteniendo el hilo: se informa del error y la descarga se repite en su próxima programación.
  */
 public class HttpFetcher {
 
@@ -111,8 +115,12 @@ public class HttpFetcher {
                 }
                 response.body().close();
                 if (status == 429) {
-                    long wait = response.headers().firstValueAsLong("Retry-After").orElse(2);
-                    Thread.sleep(1000L * Math.clamp(wait, 1, 30));
+                    long wait = retryAfterSeconds(response.headers().firstValue("Retry-After").orElse(null),
+                            Instant.now());
+                    if (wait > MAX_RETRY_WAIT_SECONDS) {
+                        throw new HttpStatusException(status); // Se reintentará más tarde, sin bloquear.
+                    }
+                    Thread.sleep(1000L * Math.max(1, wait));
                 } else if (status < 500) {
                     throw new HttpStatusException(status);
                 }
@@ -124,6 +132,30 @@ public class HttpFetcher {
             }
         }
         throw last;
+    }
+
+    /** Espera máxima que se acepta hacer dentro de una petición cuando el servidor responde 429. */
+    static final long MAX_RETRY_WAIT_SECONDS = 30;
+
+    /**
+     * Segundos que pide esperar una cabecera {@code Retry-After}: un número de segundos o una fecha HTTP. Si falta o no
+     * se entiende, 2 s.
+     */
+    static long retryAfterSeconds(String value, Instant now) {
+        if (value == null || value.isBlank()) {
+            return 2;
+        }
+        try {
+            return Math.max(0, Long.parseLong(value.strip()));
+        } catch (NumberFormatException e) {
+            try {
+                var date = ZonedDateTime.parse(value.strip(),
+                        DateTimeFormatter.RFC_1123_DATE_TIME).toInstant();
+                return Math.max(0, Duration.between(now, date).toSeconds());
+            } catch (RuntimeException ignored) {
+                return 2;
+            }
+        }
     }
 
     /** Respuesta HTTP distinta de 200. */

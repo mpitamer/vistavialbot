@@ -5,6 +5,7 @@
 package es.vistavial.adapters.telegram;
 
 import java.text.NumberFormat;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -113,7 +114,7 @@ public final class Texts {
 
     /** Antigüedad legible: «ahora», «4 min», «3 h», «2 días». */
     public String age(Instant time, Instant now) {
-        long minutes = Math.max(0, java.time.Duration.between(time, now).toMinutes());
+        long minutes = Math.max(0, Duration.between(time, now).toMinutes());
         if (minutes < 1) {
             return get("age.now");
         }

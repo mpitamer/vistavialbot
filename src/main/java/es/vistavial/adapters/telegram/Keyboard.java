@@ -6,9 +6,12 @@ package es.vistavial.adapters.telegram;
 
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.function.UnaryOperator;
 
 /**
  * Constructor de teclados en línea ({@code inline_keyboard}).
@@ -114,7 +117,7 @@ public final class Keyboard {
     /** Filas en el orden en que se añadieron. */
     private final List<List<Button>> rows = new ArrayList<>();
     /** Índices de las filas que no se reparten aunque no quepan. */
-    private final java.util.Set<Integer> together = new java.util.HashSet<>();
+    private final Set<Integer> together = new HashSet<>();
 
     /** Añade una fila; los argumentos alternan texto y acción. */
     public Keyboard row(String... textActionPairs) {
@@ -193,7 +196,7 @@ public final class Keyboard {
     }
 
     /** Representación JSON para {@code reply_markup}, con el texto de cada botón transformado por {@code label}. */
-    public Map<String, Object> markup(java.util.function.UnaryOperator<String> label) {
+    public Map<String, Object> markup(UnaryOperator<String> label) {
         var json = new ArrayList<List<Map<String, String>>>();
         for (int r = 0; r < rows.size(); r++) {
             List<Button> row = rows.get(r);

@@ -148,6 +148,24 @@ class ImageCacheTest {
         assertNull(fourth.capturedAt(), "Sin «Last-Modified» la hora de la imagen es desconocida");
     }
 
+    /** Una imagen que declara dimensiones enormes se rechaza antes de decodificarla (no se reserva su memoria). */
+    @Test
+    void rejectsHugeImagesBeforeDecodingThem() throws Exception {
+        // Cabecera PNG válida de 50.000 × 50.000 píxeles (2.500 Mpx), sin datos de imagen.
+        var png = new java.io.ByteArrayOutputStream();
+        png.write(new byte[] {(byte) 0x89, 'P', 'N', 'G', '\r', '\n', 0x1A, '\n'});
+        var ihdr = java.nio.ByteBuffer.allocate(17).put("IHDR".getBytes()).putInt(50_000).putInt(50_000)
+                .put((byte) 8).put((byte) 2).put((byte) 0).put((byte) 0).put((byte) 0).array();
+        var crc = new java.util.zip.CRC32();
+        crc.update(ihdr);
+        png.write(java.nio.ByteBuffer.allocate(4).putInt(13).array());
+        png.write(ihdr);
+        png.write(java.nio.ByteBuffer.allocate(4).putInt((int) crc.getValue()).array());
+        server.image = png.toByteArray();
+        var error = assertThrows(IOException.class, () -> cache.image(camera));
+        assertEquals("Imagen demasiado grande", error.getMessage());
+    }
+
     /** Una imagen completamente negra (cámara sin señal) no se muestra. */
     @Test
     void rejectsBlankImages() {

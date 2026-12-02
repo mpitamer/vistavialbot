@@ -3,6 +3,48 @@
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versiones según
 [SemVer](https://semver.org/lang/es/).
 
+## [1.5.1] - 2026-12-02
+
+Correcciones de una segunda revisión técnica.
+
+### Corregido
+- **Tramos de una misma situación.** Los registros de una situación que describen tramos distintos de la misma
+  carretera (por ejemplo, en los PK 10 y 80) se reunían en una sola incidencia situada en el primero. Ahora cada tramo
+  es una incidencia con su propia ubicación; solo se reúnen los registros del mismo tramo (mismo sentido y PK solapados
+  o casi contiguos), y el hueco entre tramos no se da por afectado.
+- **Identidad estable de las incidencias** (`situación/registro`): ya no cambia cuando aparecen o desaparecen tramos
+  hermanos ni depende del orden del XML, así que no provoca avisos duplicados. Los avisos enviados con versiones
+  anteriores se siguen reconociendo.
+- **Rutas**: incluyen los cortes que cruzan el recorrido aunque sus dos extremos queden fuera de la franja.
+- **Alertas que podían perderse al reiniciar**: las entregas se guardan como pendientes en la misma transacción que el
+  último minuto revisado. Antes de cada intento se comprueba que la alerta siga existiendo, y el resumen y el álbum se
+  registran por separado (si falla el álbum, no se repite el resumen). Esquema de base de datos 5.
+- **Avisos fallidos**: se reintentan en la comprobación siguiente aunque no llegue un parte nuevo; se reservan todas
+  las incidencias de un aviso mientras se envía (sin duplicados entre partes) y se limpian los contadores agotados.
+- **«Desactivar avisos» ya no puede reactivarlos**: activar y desactivar son acciones distintas e idempotentes.
+- **Botones de listas antiguas**: «Ver en álbum», «Siguientes» y «Guardar en un grupo» de un mensaje anterior ya no
+  actúan sobre la lista más reciente; avisan de que esa lista ya no está disponible.
+- **Grupos**: la base de datos impide asignar un favorito al grupo de otro usuario y repara al arrancar las
+  asociaciones incoherentes; «ÁREA» y «área» son el mismo grupo (y los duplicados existentes se unen); guardar varias
+  cámaras en un grupo es una sola operación que informa de cuántas se guardaron, se movieron de otro grupo o ya no
+  están disponibles, y avisa antes si alguna se va a mover; Favoritos y el selector de grupo se paginan.
+- **Botones que tardan**: las acciones que descargan varias imágenes confirman la pulsación a Telegram al empezar,
+  para que el botón no se quede «cargando» ni se pierda la notificación.
+- **Cambio de hora de marzo**: las alertas programadas en la hora que no existe (02:00–02:59) se envían al pasar a las
+  03:00; antes se perdían.
+
+### Cambiado
+- El parte de incidencias se publica como una instantánea única (lista, fecha e índices), con índice por carretera y
+  rectángulos envolventes de los tramos; las búsquedas por distancia calculan cada distancia una sola vez.
+- Esperas largas pedidas por los servidores (`Retry-After` en segundos o como fecha, `retry_after` de Telegram): si
+  superan 30 s (descargas) o 60 s (Telegram) no se hacen reteniendo el hilo; se reintenta más tarde.
+- Si el bot tiene un webhook configurado (otro despliegue), el arranque se detiene en lugar de quitárselo; se puede
+  autorizar con `telegram.replace.webhook=true`.
+- Las imágenes se rechazan antes de decodificarlas si declaran más de 20 Mpx.
+- Cada usuario puede tener como mucho 10 acciones en cola; se registran las esperas largas en los carriles, y al
+  detener el bot se terminan las acciones en curso (hasta 5 s) antes de cerrar la base de datos.
+- 108 pruebas automáticas.
+
 ## [1.5.0] - 2026-12-02
 
 ### Añadido

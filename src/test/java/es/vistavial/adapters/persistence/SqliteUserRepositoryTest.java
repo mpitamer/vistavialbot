@@ -125,6 +125,58 @@ class SqliteUserRepositoryTest {
         }
     }
 
+    /**
+     * Un favorito no se puede asignar al grupo de otro usuario; los nombres equivalentes (mayúsculas y tildes) son el
+     * mismo grupo; y al abrir la base de datos se reparan las asociaciones incoherentes y los grupos duplicados.
+     */
+    @Test
+    void keepsGroupsConsistentAcrossUsersAndNames() throws Exception {
+        long other;
+        try (var repo = open()) {
+            long mine = repo.addFavorite(1, "A", "a", "A6", 10, 10);
+            other = repo.addGroup(2, "Trabajo");
+            repo.setFavoriteGroup(2, repo.addFavorite(2, "B", "b", "A6", 20, 20), other);
+            assertFalse(repo.setFavoriteGroup(1, mine, other), "Grupo de otro usuario: se rechaza");
+            assertEquals(0, repo.favorite(1, mine).orElseThrow().group());
+            assertEquals(1, repo.groups(2).getFirst().favorites(), "El recuento del otro usuario no cambia");
+            assertEquals(new es.vistavial.ports.UserRepository.GroupSave(0, 0), repo.saveToGroup(1,
+                    List.of(new es.vistavial.ports.UserRepository.NewFavorite("C", "c", "A6", 30)), other));
+
+            long area = repo.addGroup(1, "ÁREA");
+            assertEquals(area, repo.addGroup(1, "área"), "Mismo grupo sin distinguir mayúsculas ni tildes");
+            var saved = repo.saveToGroup(1, List.of(new es.vistavial.ports.UserRepository.NewFavorite("A", "a", "A6", 10),
+                    new es.vistavial.ports.UserRepository.NewFavorite("D", "d", "A6", 40)), area);
+            assertEquals(new es.vistavial.ports.UserRepository.GroupSave(2, 0), saved, "Una ya era favorita sin grupo");
+        }
+        // Datos incoherentes de versiones anteriores, escritos directamente.
+        try (var db = java.sql.DriverManager.getConnection("jdbc:sqlite:" + dir.resolve("data/test.db"));
+                var s = db.createStatement()) {
+            s.execute("insert into fav_groups(user, name) values(1, 'Area')"); // Duplicado de «ÁREA».
+            s.execute("update favorites set grp = " + other + " where user = 1 and camera = 'd'"); // Grupo ajeno.
+        }
+        try (var repo = open()) {
+            assertEquals(1, repo.groups(1).size(), "Los duplicados se unen al abrir");
+            assertEquals(0, repo.favorites(1).stream().filter(f -> f.camera().equals("d")).findFirst().orElseThrow()
+                    .group(), "La asociación con un grupo ajeno se deshace");
+            assertEquals(1, repo.groups(2).getFirst().favorites());
+        }
+    }
+
+    /** Las entregas pendientes se guardan junto con el último minuto revisado y se pueden retirar. */
+    @Test
+    void storesPendingAlarmsTogetherWithTheCursor() throws Exception {
+        try (var repo = open()) {
+            repo.addPendingAlarms(List.of(new es.vistavial.ports.UserRepository.PendingAlarm(1, "alarm:1:d", 1, 100)),
+                    "cursor", "07:40");
+        }
+        try (var repo = open()) {
+            assertEquals("07:40", repo.state("cursor").orElseThrow());
+            assertEquals(1, repo.pendingAlarms().size(), "Sobrevive a un reinicio");
+            repo.removePendingAlarm(1, "alarm:1:d");
+            assertTrue(repo.pendingAlarms().isEmpty());
+        }
+    }
+
     /** Los datos internos del bot se guardan y sobreviven a un reinicio. */
     @Test
     void storesInternalState() throws Exception {

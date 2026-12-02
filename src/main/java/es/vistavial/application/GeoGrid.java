@@ -58,18 +58,22 @@ public final class GeoGrid<T extends Located> {
         double dLat = radiusKm / KM_PER_DEGREE;
         double cos = Math.cos(Math.toRadians(Math.min(89.9, Math.abs(center.lat()) + dLat)));
         double dLon = Math.min(180, dLat / Math.max(0.01, cos));
-        var found = new ArrayList<T>();
+        // La distancia de cada candidato se calcula una sola vez y se reutiliza para ordenar.
+        var found = new ArrayList<Map.Entry<T, Double>>();
         for (int y = cell(center.lat() - dLat); y <= cell(center.lat() + dLat); y++) {
             for (int x = cell(center.lon() - dLon); x <= cell(center.lon() + dLon); x++) {
                 for (T item : cells.getOrDefault(key(y, x), List.of())) {
-                    if (filter.test(item) && center.distanceKm(item.point()) <= radiusKm) {
-                        found.add(item);
+                    if (filter.test(item)) {
+                        double distance = center.distanceKm(item.point());
+                        if (distance <= radiusKm) {
+                            found.add(Map.entry(item, distance));
+                        }
                     }
                 }
             }
         }
-        found.sort(Comparator.comparingDouble(item -> center.distanceKm(item.point())));
-        return found;
+        found.sort(Map.Entry.comparingByValue());
+        return found.stream().map(Map.Entry::getKey).toList();
     }
 
     /** Todos los elementos a {@code radiusKm} o menos de {@code center}, ordenados por distancia. */

@@ -285,7 +285,7 @@ class BotControllerTest {
         pressLabel("Continuar");
         assertTrue(screen().contains("paso 2 de 2") && screen().contains("2 cámaras"));
         pressLabel("Trabajo");
-        assertTrue(api.toasts().getLast().contains("Guardado en «Trabajo»"));
+        assertTrue(api.toasts().getLast().contains("2 guardadas en «Trabajo»"));
         assertTrue(screen().contains("<b>Trabajo</b> · 2 cámaras"), "Pantalla del grupo");
 
         pressLabel("Ver todas en álbum");
@@ -639,6 +639,69 @@ class BotControllerTest {
         String described = BotController.describe(error);
         assertTrue(described.contains("IllegalStateException") && described.contains("NumberFormatException"));
         assertFalse(described.contains("secreto") || described.contains("envuelta"));
+    }
+
+    /** «Desactivar avisos» siempre los desactiva: pulsarlo otra vez (o en un mensaje antiguo) no los reactiva. */
+    @Test
+    void disablingWarningsIsIdempotent() {
+        accept();
+        users.update(USER, es.vistavial.ports.UserRepository.Setting.WARNINGS, true);
+        press("warnoff");
+        assertFalse(users.preferences(USER).warnings());
+        press("warnoff");
+        assertFalse(users.preferences(USER).warnings(), "Sigue desactivado");
+        press("warn"); // Botón de una versión anterior: muestra el ajuste sin cambiarlo.
+        assertFalse(users.preferences(USER).warnings());
+        assertTrue(screen().contains("Ajustes"));
+    }
+
+    /**
+     * Los botones de una lista anterior (álbum, guardar en un grupo) se reconocen como caducados en lugar de actuar
+     * sobre otra lista; y las acciones lentas confirman la pulsación antes de descargar las imágenes.
+     */
+    @Test
+    void rejectsButtonsFromOlderListsAndAnswersSlowActionsFirst() {
+        accept();
+        send("/cerca");
+        location(40.42, -3.70);
+        String oldAlbum = api.lastScreen().action("Ver en álbum");
+        String oldGroup = api.lastScreen().action("Guardar en un grupo");
+        press("cam:a");
+        pressLabel("Atrás");
+        pressLabel("Creciente");
+        api.clear();
+        press(oldAlbum);
+        assertEquals(0, api.count("sendMediaGroup"), "El álbum anterior no envía la lista actual");
+        assertTrue(api.toasts().getLast().contains("ya no está disponible"));
+        location(41.0, -3.70); // Nueva búsqueda: la anterior caduca.
+        press(oldGroup);
+        assertTrue(api.toasts().getLast().contains("ya no está disponible"));
+
+        api.clear();
+        press("fall");
+        int ack = api.calls.indexOf(api.calls.stream().filter(c -> c.method().equals("answerCallbackQuery"))
+                .findFirst().orElseThrow());
+        int photos = api.calls.indexOf(api.calls.stream().filter(c -> c.method().startsWith("sendMedia")
+                || c.method().equals("sendPhoto") || c.method().equals("sendMessage")).findFirst().orElseThrow());
+        assertTrue(ack < photos, "La pulsación se confirma antes de enviar el álbum");
+    }
+
+    /** Con muchos grupos, Favoritos y el selector de grupo se paginan en lugar de crecer sin límite. */
+    @Test
+    void pagesManyGroups() {
+        accept();
+        for (int i = 0; i < 12; i++) {
+            long g = users.addGroup(USER, "Grupo " + i);
+            users.setFavoriteGroup(USER, users.addFavorite(USER, "F" + i, "c" + i, "A6", i, i), g);
+        }
+        send("/favoritos");
+        assertEquals(8, api.lastScreen().buttons().stream().filter(b -> b.contains(" => 2:fg:")).count());
+        assertTrue(api.lastScreen().buttons().stream().anyMatch(b -> b.contains("Siguiente")));
+        press("fgm:" + users.favorites(USER).getFirst().id());
+        assertEquals(8, api.lastScreen().buttons().stream().filter(b -> b.contains(" => 2:gpk:")).count());
+        pressLabel("Siguiente ›");
+        assertEquals(3, api.lastScreen().buttons().stream().filter(b -> b.contains(" => 2:gpk:")).count(),
+                "Los 11 grupos restantes (sin el actual) en dos páginas");
     }
 
     /** Gestiona imágenes no disponibles, botones de versiones anteriores y el límite de consultas. */
