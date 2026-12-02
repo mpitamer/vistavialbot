@@ -9,7 +9,8 @@ flowchart LR
         LP[LongPollingSource<br/>getUpdates]
     end
     subgraph Telegram
-        BC[BotController<br/>pantallas y flujos]
+        BC[BotController<br/>recepción y reparto]
+        SC[Screens<br/>pantallas por menú]
         V[Views + Texts<br/>formato e idiomas]
         M[Messenger<br/>envío y edición]
         AS[AlertScheduler<br/>alertas y avisos]
@@ -24,14 +25,14 @@ flowchart LR
         DB[SqliteUserRepository]
         TC[TelegramClient]
     end
-    LP --> BC
-    BC --> V
-    BC --> M --> TC
+    LP --> BC --> SC
+    SC --> V
+    SC --> M --> TC
     AS --> BC
-    BC --> A --> D
-    BC -. TrafficSource .-> TF
-    BC -. ImageProvider .-> IC
-    BC -. UserRepository .-> DB
+    SC --> A --> D
+    SC -. TrafficSource .-> TF
+    SC -. ImageProvider .-> IC
+    SC -. UserRepository .-> DB
 ```
 
 ## Paquetes
@@ -44,7 +45,7 @@ flowchart LR
 | `adapters.dgt` | Descarga periódica y lectura en streaming (StAX) de las publicaciones DATEX II 3.7; fuentes autonómicas opcionales. |
 | `adapters.cache` | Caché LRU de imágenes con caducidad, validación y conversión a JPEG. |
 | `adapters.persistence` | SQLite con migraciones automáticas del esquema. |
-| `adapters.telegram` | Cliente de la Bot API, long polling, teclados, textos, formato y lógica de conversación. |
+| `adapters.telegram` | Cliente de la Bot API, long polling, teclados, textos y formato. `BotController` recibe las actualizaciones (carriles por usuario, límites de uso) y las dirige a las pantallas, repartidas en un grupo por parte del menú: `MenuScreens`, `CameraScreens`, `NearbyScreens` (cerca de mí y rutas), `IncidentScreens`, `FavoriteScreens` (favoritos y grupos), `AlertScreens`, `SettingsScreens` e `InlineSearch`. |
 | `bootstrap` | Configuración y arranque. |
 
 ## Decisiones
@@ -55,7 +56,8 @@ flowchart LR
   del JDK da control total sobre los tiempos de espera, el error 429 (`retry_after`) y la subida de imágenes, y evita
   dependencias que cambian de versión con frecuencia.
 - **Lectura en streaming.** Las publicaciones de la DGT ocupan varios megas; StAX las procesa en una pasada con
-  memoria constante. Cada `situation` se convierte en una única incidencia que reúne todos sus registros.
+  memoria constante. Cada tramo de una `situation` (mismo sentido y PK solapados o casi contiguos) es una incidencia
+  con su propia ubicación e identidad estable.
 - **Tolerancia a fallos.** Si una descarga falla se conservan los últimos datos válidos, el bot informa de su
   antigüedad y `/stats` muestra el error.
 - **Imágenes subidas por el bot.** Se descargan, validan y suben a Telegram, en lugar de pasar la URL: así se detectan
@@ -68,7 +70,7 @@ flowchart LR
 1. Implementar `UpdateSource` con un endpoint HTTP que valide la cabecera `X-Telegram-Bot-Api-Secret-Token` y entregue
    cada actualización a `BotController.enqueue` (o `handle`, en un entorno sin estado).
 2. Sustituir SQLite por una base de datos gestionada implementando `UserRepository`.
-3. Llevar el estado efímero de conversación (`BotController.Session`) y de movimiento (`MotionGuard`) a un almacén
+3. Llevar el estado efímero de conversación (`Session`) y de movimiento (`MotionGuard`) a un almacén
    compartido (Redis, DynamoDB…).
 4. Ejecutar `TrafficFeeds` como tarea programada que publique los catálogos en un almacenamiento común, y
    `AlertScheduler.tick` desde un programador externo cada minuto.

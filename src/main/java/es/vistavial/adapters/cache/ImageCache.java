@@ -36,6 +36,8 @@ import javax.imageio.ImageIO;
  *       imagen nueva se descarga.</li>
  *   <li>El botón «Actualizar» siempre pregunta al servidor (como mucho una vez cada 3 s por cámara).</li>
  *   <li>Si el servidor falla, se sigue mostrando la última imagen durante 10 min; el pie de foto indica su hora real.</li>
+ *   <li>Nunca se retrocede: si el servidor entrega una imagen anterior a la guardada (ocurre con su red de
+ *       distribución), se sigue mostrando la más reciente.</li>
  * </ul>
  *
  * <p>Las imágenes se validan (formato legible y no completamente negras) y se convierten a JPEG si llegan en otro
@@ -49,6 +51,8 @@ public final class ImageCache implements ImageProvider {
     static final long MIN_REFRESH_MILLIS = 3_000;
     /** Tiempo durante el que se sigue mostrando la última imagen si el servidor falla. */
     static final long STALE_ON_ERROR_MILLIS = 10 * 60_000;
+    /** Antigüedad máxima de una imagen que se conserva frente a copias anteriores servidas por la DGT. */
+    static final long MAX_HOLD_MILLIS = 15 * 60_000;
     /** Tamaño máximo admitido de una imagen. */
     private static final int MAX_IMAGE_BYTES = 5_000_000;
     /** Píxeles máximos de una imagen (unos 80 MB al decodificarla); las cámaras de tráfico rondan los 0,3 Mpx. */
@@ -132,6 +136,13 @@ public final class ImageCache implements ImageProvider {
                             response.etag(), now));
                     return cached.snapshot;
                 }
+                if (cached != null && isOlder(response.lastModified(), cached.snapshot.capturedAt(), now)) {
+                    // La red de distribución de la DGT a veces sirve, desde otro nodo, una copia anterior a la que ya
+                    // se tiene. Se conserva la más reciente (con sus validadores) en lugar de retroceder.
+                    store(camera.id(), new Entry(cached.snapshot, cached.digest, cached.lastModified, cached.etag,
+                            now));
+                    return cached.snapshot;
+                }
                 // 200: se decide por el contenido, nunca por la fecha. Dos imágenes distintas pueden compartir
                 // «Last-Modified» (precisión de segundos) y una respuesta puede llegar sin cabeceras.
                 byte[] digest = sha256(response.body());
@@ -200,6 +211,24 @@ public final class ImageCache implements ImageProvider {
         } catch (NoSuchAlgorithmException e) {
             throw new IllegalStateException("SHA-256 no disponible", e); // Obligatorio en toda JVM.
         }
+    }
+
+    /**
+     * Indica si una respuesta trae una imagen anterior a la que ya se muestra y debe descartarse.
+     *
+     * <p>Solo se descarta mientras la imagen guardada tenga menos de {@link #MAX_HOLD_MILLIS}: si la cámara cambiara
+     * de reloj o se reiniciara con fechas anteriores, a partir de ahí se vuelve a aceptar lo que publique el servidor y
+     * la cámara no se queda congelada.
+     *
+     * @param lastModified cabecera {@code Last-Modified} de la respuesta, o {@code null}
+     * @param shown        hora de la imagen guardada, o {@code null}
+     * @param now          instante actual (milisegundos)
+     * @return {@code true} si la respuesta es anterior a la imagen guardada y esta aún es reciente
+     */
+    static boolean isOlder(String lastModified, Instant shown, long now) {
+        Instant received = lastModified == null ? null : httpDate(lastModified);
+        return received != null && shown != null && received.isBefore(shown)
+                && shown.toEpochMilli() > now - MAX_HOLD_MILLIS;
     }
 
     /** Interpreta una fecha HTTP (RFC 1123); devuelve {@code null} si no es válida. */

@@ -124,15 +124,16 @@ class DgtParsersTest {
                   <sit:situation id="S">""");
         for (String record : records) {
             String[] f = record.split(",");
+            String attribute = f[0].isEmpty() ? "" : " id=\"" + f[0] + "\"";
             xml.append("""
-                    <sit:situationRecord id="%s"><sit:validity><com:validityStatus>active</com:validityStatus></sit:validity>
+                    <sit:situationRecord%s><sit:validity><com:validityStatus>active</com:validityStatus></sit:validity>
                       <loc:roadName>A-6</loc:roadName><loc:tpegDirection>%s</loc:tpegDirection>
                       <loc:from><loc:latitude>%s</loc:latitude><loc:longitude>-3.8</loc:longitude>
                         <lse:kilometerPoint>%s</lse:kilometerPoint></loc:from>
                       <loc:to><loc:latitude>%s</loc:latitude><loc:longitude>-3.8</loc:longitude>
                         <lse:kilometerPoint>%s</lse:kilometerPoint></loc:to>
                       <sit:roadMaintenanceType>roadworks</sit:roadMaintenanceType>
-                    </sit:situationRecord>""".formatted(f[0], f[1], 40 + Double.parseDouble(f[2]) / 100, f[2],
+                    </sit:situationRecord>""".formatted(attribute, f[1], 40 + Double.parseDouble(f[2]) / 100, f[2],
                     40 + Double.parseDouble(f[3]) / 100, f[3]));
         }
         return xml.append("</sit:situation></d2:payload>").toString();
@@ -168,6 +169,23 @@ class DgtParsersTest {
                 .map(Incident::id).sorted().toList(), "Mismo resultado con el XML en orden inverso");
         assertEquals(List.of("S/1"), parse(situation("1,positive,10,11")).stream().map(Incident::id).toList(),
                 "El tramo conserva su identificador cuando desaparece su hermano");
+    }
+
+    /**
+     * Los tramos que no publican identificador de registro tienen una identidad propia (carretera, sentido y PK) que no
+     * comparten entre sí ni cambia al reordenar el documento o al aparecer y desaparecer tramos hermanos.
+     */
+    @Test
+    void identifiesSectionsWithoutRecordIds() throws Exception {
+        var two = parse(situation(",positive,10,11", ",positive,80,81")).stream().map(Incident::id).sorted().toList();
+        assertEquals(List.of("S/A6:UP:10.0", "S/A6:UP:80.0"), two, "Dos tramos sin identificador: dos claves");
+        assertEquals(two, parse(situation(",positive,80,81", ",positive,10,11")).stream().map(Incident::id)
+                .sorted().toList(), "El orden del XML no cambia las claves");
+        assertEquals(List.of("S/A6:UP:80.0"), parse(situation(",positive,80,81")).stream().map(Incident::id).toList(),
+                "Sin su hermano, el tramo conserva su clave");
+        assertEquals(List.of("S/A6:DOWN:10.0", "S/A6:UP:10.0"),
+                parse(situation(",positive,10,11", ",negative,10,11")).stream().map(Incident::id).sorted().toList(),
+                "Sentidos opuestos en el mismo PK: claves distintas");
     }
 
     /** Un parte en el que ninguna situación está vigente es válido: devuelve cero incidencias, no un error. */

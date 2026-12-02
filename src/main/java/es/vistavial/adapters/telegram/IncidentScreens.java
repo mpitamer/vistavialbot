@@ -1,0 +1,177 @@
+/*
+ * SPDX-License-Identifier: MIT
+ * Copyright (c) 2026 Moisés Pita Merino
+ */
+package es.vistavial.adapters.telegram;
+
+import es.vistavial.adapters.telegram.Keyboard.Button;
+import es.vistavial.domain.GeoPoint;
+import es.vistavial.domain.Incident;
+import es.vistavial.domain.IncidentType;
+import es.vistavial.domain.Roads;
+import es.vistavial.ports.TrafficSource;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.TreeMap;
+import java.util.stream.Collectors;
+
+/** Incidencias: menú, provincias, carreteras, búsqueda y listas paginadas. */
+final class IncidentScreens extends ScreenGroup {
+
+    /** Crea el grupo de pantallas sobre los servicios compartidos del bot. */
+    IncidentScreens(Screens screens) {
+        super(screens);
+    }
+
+    /** Menú de incidencias con el recuento por tipo. */
+    void incidentMenu(Ctx ctx) throws Exception {
+        var t = ctx.t;
+        var all = feeds.incidents();
+        String text = t.get("incidents.menu", t.integer(all.size()), ctx.v.age(feeds.updated(TrafficSource.INCIDENTS)))
+                + (all.isEmpty() ? "" : "\n" + ctx.v.breakdown(all));
+        out.text(ctx.target, text, new Keyboard()
+                .row(t.get("btn.byLocation"), "loc:inc", t.get("btn.winter"), "iw:0")
+                .row(t.get("btn.byProvince"), "iprov:0", t.get("btn.byRoad"), "iroads:0")
+                .row(t.get("btn.search"), "isearch")
+                .add(back(ctx, "menu").rows().getFirst()));
+    }
+
+    /** Provincias con incidencias, en orden alfabético español. */
+    void provinces(Ctx ctx, int page) throws Exception {
+        var counts = new TreeMap<String, Integer>(java.text.Collator.getInstance(Locale.of("es")));
+        feeds.incidents().stream().map(i -> Roads.titleCase(i.province())).filter(p -> !p.isBlank())
+                .forEach(p -> counts.merge(p, 1, Integer::sum));
+        var names = new ArrayList<>(counts.keySet());
+        var buttons = page(names, page, 18).stream()
+                .map(p -> Button.of(p + " (" + counts.get(p) + ")", "ip:" + Views.shorten(p, 40) + ":0"))
+                .toList();
+        var keyboard = new Keyboard().grid(buttons, 2);
+        pager(ctx, keyboard, "iprov:", page, names.size(), 18);
+        keyboard.add(back(ctx, "inc").rows().getFirst());
+        out.text(ctx.target, ctx.t.get("incidents.provinces", names.size()), keyboard);
+    }
+
+    /** Carreteras con incidencias, de más a menos afectada. */
+    void incidentRoads(Ctx ctx, int page) throws Exception {
+        Map<String, Long> counts = feeds.incidents().stream().filter(i -> !i.road().isBlank())
+                .collect(Collectors.groupingBy(Incident::road, Collectors.counting()));
+        var names = counts.keySet().stream()
+                .sorted(Comparator.comparing((String r) -> -counts.get(r)).thenComparing(Roads.NATURAL))
+                .toList();
+        var buttons = page(names, page, 18).stream()
+                .map(r -> Button.of(r + " (" + counts.get(r) + ")", "ir:" + Roads.key(r) + ":0"))
+                .toList();
+        var keyboard = new Keyboard().grid(buttons, 3);
+        pager(ctx, keyboard, "iroads:", page, names.size(), 18);
+        keyboard.add(back(ctx, "inc").rows().getFirst());
+        out.text(ctx.target, ctx.t.get("incidents.roads", names.size()), keyboard);
+    }
+
+    /** Busca incidencias por carretera o provincia (con o sin tildes; basta el principio del nombre). */
+    void incidentSearch(Ctx ctx, String text) throws Exception {
+        String key = Roads.key(text);
+        if (feeds.incidents().stream().anyMatch(i -> Roads.key(i.road()).equals(key))) {
+            incidents(ctx, "r", key, 0);
+            return;
+        }
+        String folded = Roads.fold(text);
+        var province = feeds.incidents().stream().map(i -> Roads.titleCase(i.province()))
+                .filter(p -> Roads.fold(p).equals(folded) || Roads.fold(p).startsWith(folded) && folded.length() >= 3)
+                .findFirst();
+        if (province.isPresent()) {
+            incidents(ctx, "p", province.get(), 0);
+            return;
+        }
+        ctx.s.prompt = "incident-search";
+        out.text(ctx.target, ctx.t.get("incidents.notFound", Views.html(Views.shorten(text, 40))), back(ctx, "inc"));
+    }
+
+    /** Incidencia de vialidad invernal (nieve, hielo, cadenas). */
+    static boolean isWinter(Incident i) {
+        return i.type() == IncidentType.WINTER
+                || i.details().stream().anyMatch(d -> d.toLowerCase(Locale.ROOT).matches(".*(snow|chain|frost|icy|blackice|freezing).*|ice"));
+    }
+
+    /**
+     * Lista paginada de incidencias.
+     *
+     * @param mode {@code n} cerca de la última ubicación, {@code p} provincia, {@code r} carretera, {@code w} invernal
+     */
+    void incidents(Ctx ctx, String mode, String filter, int page) throws Exception {
+        var t = ctx.t;
+        GeoPoint origin = mode.equals("n") ? ctx.s.location : null;
+        if (mode.equals("n") && origin == null) {
+            screens.nearby.askLocation(ctx, "near");
+            return;
+        }
+        List<Incident> list = switch (mode) {
+            case "n" -> feeds.incidentsNear(origin, ctx.prefs.radiusKm());
+            case "p" -> feeds.incidents().stream().filter(i -> Roads.fold(Roads.titleCase(i.province()))
+                    .equals(Roads.fold(filter))).sorted(byImpact()).toList();
+            case "f" -> {
+                var favorites = users.favorites(ctx.user);
+                yield feeds.incidents().stream()
+                        .filter(i -> favorites.stream().anyMatch(f -> BotController.affects(f, i)))
+                        .sorted(byImpact()).toList();
+            }
+            case "r" -> feeds.incidents().stream().filter(i -> Roads.key(i.road()).equals(filter))
+                    .sorted(Comparator.comparingDouble(Incident::lowPk)).toList();
+            default -> feeds.incidents().stream().filter(IncidentScreens::isWinter).sorted(byImpact()).toList();
+        };
+        String title = switch (mode) {
+            case "n" -> t.get("incidents.titleNear", ctx.prefs.radiusKm());
+            case "p" -> t.get("incidents.titleProvince", Views.html(filter));
+            case "r" -> t.get("incidents.titleRoad", Views.html(list.isEmpty() ? filter : list.getFirst().road()));
+            case "f" -> t.get("incidents.titleFavorites");
+            default -> t.get("incidents.titleWinter");
+        };
+        var lines = new ArrayList<String>();
+        lines.add(title + " · " + t.get("data.updated", ctx.v.age(feeds.updated(TrafficSource.INCIDENTS))));
+        lines.add(ctx.v.levelLine(list, feeds.updated(TrafficSource.INCIDENTS), "scope.none"));
+        if (!list.isEmpty()) {
+            lines.add(ctx.v.breakdown(list));
+        }
+        for (Incident i : page(list, page, 5)) {
+            lines.add("");
+            lines.add(ctx.v.incidentCard(i, origin));
+        }
+        if (list.isEmpty()) {
+            lines.add("");
+            lines.add(t.get(mode.equals("w") ? "incidents.noneWinter" : "incidents.none"));
+        }
+        if (mode.equals("w") || mode.equals("p")) {
+            lines.add("");
+            lines.add(t.get("coverage.short"));
+        }
+        var keyboard = new Keyboard();
+        String prefix = switch (mode) {
+            case "n" -> "in:";
+            case "p" -> "ip:" + filter + ":";
+            case "r" -> "ir:" + filter + ":";
+            case "f" -> "if:";
+            default -> "iw:";
+        };
+        pager(ctx, keyboard, prefix, page, list.size(), 5);
+        if (mode.equals("r") && feeds.cameras().hasRoad(filter)) {
+            keyboard.row(t.get("btn.roadCameras"), "road:" + filter);
+        }
+        String backAction = switch (mode) {
+            case "n" -> ctx.s.nearBack;
+            case "p" -> "iprov:0";
+            case "r" -> "iroads:0";
+            case "f" -> "favs:0";
+            default -> "inc";
+        };
+        keyboard.add(back(ctx, backAction).rows().getFirst());
+        out.text(ctx.target, String.join("\n", lines), keyboard);
+    }
+
+    /** Orden de presentación: primero las de mayor impacto y, dentro de cada tipo, por carretera y PK. */
+    static Comparator<Incident> byImpact() {
+        return Comparator.comparing(Incident::type).thenComparing(Incident::road, Roads.NATURAL)
+                .thenComparingDouble(Incident::lowPk);
+    }
+}

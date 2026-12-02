@@ -273,7 +273,7 @@ public final class AlertScheduler implements AutoCloseable {
         var shown = List.copyOf(fresh.subList(0, Math.min(fresh.size(), MAX_WARNINGS_PER_MESSAGE)));
         int more = fresh.size() - shown.size();
         var keys = fresh.stream().map(AlertScheduler::warningKey).toList();
-        deliver(user, keys, () -> bot.deliverWarning(user, shown, escalated, more), outcome -> {
+        boolean queued = deliver(user, keys, () -> bot.deliverWarning(user, shown, escalated, more), outcome -> {
             switch (outcome) {
                 case RETRY -> retryWarnings.add(user);
                 case GIVE_UP -> keys.forEach(k -> {
@@ -286,6 +286,12 @@ public final class AlertScheduler implements AutoCloseable {
                 }
             }
         });
+        if (!queued) {
+            // Alguna de estas incidencias ya se está avisando en otro envío (de un parte anterior). No se descarta el
+            // resto: el usuario se vuelve a revisar en la comprobación siguiente, cuando aquel envío haya terminado, y
+            // entonces el aviso y las claves registradas se calculan de nuevo con las que sigan pendientes.
+            retryWarnings.add(user);
+        }
     }
 
     /** Clave de envío del aviso de una incidencia en su nivel actual: {@code event:<id>:<nivel>}. */
@@ -330,12 +336,13 @@ public final class AlertScheduler implements AutoCloseable {
      * @param keys    claves de envío que se registran al terminar (una por alerta o por incidencia avisada)
      * @param send    el envío
      * @param outcome recibe el resultado del intento
+     * @return {@code false} si no se encoló porque alguna clave ya está en otra entrega en curso
      */
-    private void deliver(long user, List<String> keys, Send send, Consumer<Outcome> outcome) {
+    private boolean deliver(long user, List<String> keys, Send send, Consumer<Outcome> outcome) {
         var ids = keys.stream().map(k -> user + "|" + k).toList();
         synchronized (inFlight) {
             if (ids.stream().anyMatch(inFlight::contains)) {
-                return; // Ya está en cola o enviándose.
+                return false; // Ya está en cola o enviándose.
             }
             inFlight.addAll(ids);
         }
@@ -363,6 +370,7 @@ public final class AlertScheduler implements AutoCloseable {
                 }
             }
         });
+        return true;
     }
 
     /**

@@ -136,8 +136,10 @@ incidencias pueden estar incompletas, y el bot lo indica cuando la ubicación co
 
 ## Imágenes siempre recientes
 
-Las cámaras de la DGT publican una imagen nueva cada 4–5 minutos, a través de una red de distribución (CDN). Vista Vial
-muestra siempre la última sin saturar esa infraestructura:
+Las cámaras de la DGT toman una imagen cada 2 minutos, pero cada imagen tarda unos 5–7 minutos en estar disponible en
+sus servidores, a través de una red de distribución (CDN). Por eso la imagen más reciente que se puede obtener suele
+tener entre 4 y 9 minutos (a veces algo más); ese retraso es de la DGT. Vista Vial muestra siempre la última publicada
+sin saturar esa infraestructura:
 
 - Durante **10 segundos** una imagen se reutiliza sin preguntar al servidor. Así, si muchos usuarios piden la misma
   cámara a la vez, solo se hace una petición (`images.ttl.seconds` en la configuración).
@@ -146,6 +148,7 @@ muestra siempre la última sin saturar esa infraestructura:
 - **🔄 Actualizar** siempre pregunta al servidor (como mucho una vez cada 3 s por cámara).
 - Si el servidor falla un momento, se sigue mostrando la última imagen durante 10 minutos. El pie de foto indica
   siempre la hora real de la imagen y avisa si tiene más de 30 minutos.
+- Nunca se retrocede: si la CDN entrega una copia anterior a la que ya se mostró, se sigue mostrando la más reciente.
 
 ## Muchos usuarios a la vez
 
@@ -180,7 +183,7 @@ src/main/java/es/vistavial/
 ## Pruebas
 
 ```sh
-mvn verify                                                            # 108 pruebas unitarias y de flujo
+mvn verify                                                            # 111 pruebas unitarias y de flujo
 mvn test -Dtest=LiveDgtIT -Dsurefire.failIfNoSpecifiedTests=false     # integración con los datos reales de la DGT
 ```
 

@@ -1,0 +1,353 @@
+/*
+ * SPDX-License-Identifier: MIT
+ * Copyright (c) 2026 Moisés Pita Merino
+ */
+package es.vistavial.adapters.telegram;
+
+import es.vistavial.adapters.telegram.Keyboard.Button;
+import es.vistavial.domain.Camera;
+import es.vistavial.domain.Direction;
+import es.vistavial.domain.Roads;
+import es.vistavial.ports.UserRepository.Favorite;
+import es.vistavial.ports.UserRepository;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Optional;
+
+/**
+ * Favoritos (cámaras y tramos) y grupos de favoritos: lista, ficha, renombrar, eliminar y guardar cámaras cercanas en
+ * un grupo o mover un favorito de grupo.
+ */
+final class FavoriteScreens extends ScreenGroup {
+
+    /** Longitud máxima del nombre de un grupo de favoritos. */
+    static final int MAX_GROUP_NAME = 30;
+    /** Grupos por página al elegir el grupo de destino. */
+    private static final int GROUPS_PER_PAGE = 8;
+
+    /** Crea el grupo de pantallas sobre los servicios compartidos del bot. */
+    FavoriteScreens(Screens screens) {
+        super(screens);
+    }
+
+    /** Lista de favoritos con sus botones para abrir, renombrar y eliminar. */
+    void favorites(Ctx ctx, int page) throws Exception {
+        var t = ctx.t;
+        var list = users.favorites(ctx.user);
+        if (list.isEmpty()) {
+            out.text(ctx.target, t.get("favorites.empty"), new Keyboard()
+                    .row(t.get("btn.cameras"), "types", t.get("btn.near"), "loc:favs:0")
+                    .row(t.get("btn.home"), "menu"));
+            return;
+        }
+        var keyboard = new Keyboard();
+        // Primero los grupos, plegados («📁 Trabajo · 3»); después los favoritos sin grupo. Todos se paginan juntos,
+        // de modo que el teclado no crece aunque haya muchos grupos.
+        var entries = new ArrayList<Object>(users.groups(ctx.user));
+        entries.addAll(list.stream().filter(f -> !f.grouped()).toList());
+        for (Object entry : page(entries, page, 8)) {
+            if (entry instanceof UserRepository.Group g) {
+                keyboard.row(t.get("btn.group", Views.shorten(g.name(), MAX_GROUP_NAME), g.favorites()), "fg:" + g.id());
+            } else if (entry instanceof Favorite f) {
+                keyboard.row((f.isSegment() ? "🛣️ " : "📷 ") + Views.shorten(f.label(), 40), "fo:" + f.id(),
+                        "✏️", "fe:" + f.id(), "🗑", "fd:" + f.id()).together();
+            }
+        }
+        pager(ctx, keyboard, "favs:", page, entries.size(), 8);
+        if (list.size() > 1) {
+            keyboard.row(t.get("btn.viewAll"), "fall");
+        }
+        keyboard.row(t.get("btn.alerts"), "alerts", t.get("btn.home"), "menu");
+        out.text(ctx.target, t.get("favorites.title", list.size()), keyboard);
+    }
+
+    /** Cámaras de los favoritos indicados (los tramos se expanden en sus cámaras), sin repetir. */
+    List<Camera> expand(long user, List<Long> ids) {
+        var cameras = new LinkedHashMap<String, Camera>();
+        var catalog = feeds.cameras();
+        for (Favorite f : users.favorites(user)) {
+            if (!ids.contains(f.id())) {
+                continue;
+            }
+            if (f.isSegment()) {
+                catalog.range(f.road(), f.lo(), f.hi(), Direction.BOTH).forEach(c -> cameras.put(c.id(), c));
+            } else {
+                catalog.get(f.camera()).ifPresent(c -> cameras.put(c.id(), c));
+            }
+        }
+        return List.copyOf(cameras.values());
+    }
+
+    /** Abre un favorito: cámara o tramo. */
+    void openFavorite(Ctx ctx, long id, int page) throws Exception {
+        var favorite = users.favorite(ctx.user, id);
+        if (favorite.isEmpty()) {
+            favorites(ctx, 0);
+            return;
+        }
+        var cameras = expand(ctx.user, List.of(id));
+        if (cameras.isEmpty()) {
+            ctx.toast = ctx.t.get("toast.cameraGone");
+            return;
+        }
+        screens.cameras.chooseCamera(ctx, cameras, "fo:" + id + ":", page, "favs:0",
+                ctx.t.get("favorites.segment", Views.html(favorite.get().label()), cameras.size()));
+    }
+
+    /** Pide el nuevo nombre de un favorito. */
+    void askRename(Ctx ctx, long id) throws Exception {
+        var favorite = users.favorite(ctx.user, id);
+        if (favorite.isEmpty()) {
+            favorites(ctx, 0);
+            return;
+        }
+        ctx.s.prompt = "rename";
+        ctx.s.promptArg = String.valueOf(id);
+        out.text(ctx.target, ctx.t.get("favorites.renamePrompt", Views.html(favorite.get().label())),
+                back(ctx, "fe:" + id));
+    }
+
+    /** Renombra un favorito (sin caracteres de control y con 40 caracteres como máximo). */
+    void renameFavorite(Ctx ctx, long id, String label) throws Exception {
+        String clean = label.replaceAll("[\\p{Cntrl}]", "").strip();
+        if (!clean.isEmpty()) {
+            users.renameFavorite(ctx.user, id, Views.shorten(clean, 40));
+        }
+        editFavorite(ctx, id);
+    }
+
+    /** Ficha de un favorito: su grupo y los botones para renombrarlo, moverlo de grupo o eliminarlo. */
+    void editFavorite(Ctx ctx, long id) throws Exception {
+        var t = ctx.t;
+        var favorite = users.favorite(ctx.user, id);
+        if (favorite.isEmpty()) {
+            favorites(ctx, 0);
+            return;
+        }
+        var f = favorite.get();
+        var g = f.grouped() ? users.group(ctx.user, f.group()) : Optional.<UserRepository.Group>empty();
+        String groupName = g.map(x -> Views.html(x.name())).orElse(t.get("favorites.noGroup"));
+        out.text(ctx.target, t.get("favorites.edit", Views.html(f.label()), groupName), new Keyboard()
+                .row(t.get("btn.renameFavorite"), "fr:" + id, t.get("btn.moveToGroup"), "fgm:" + id)
+                .row(t.get("btn.remove"), "fd:" + id)
+                .add(back(ctx, g.map(x -> "fg:" + x.id()).orElse("favs:0")).rows().getFirst()));
+    }
+
+    // ================================================================ Grupos de favoritos
+
+    /** Paso 1 de «Guardar en un grupo»: marcar las cámaras cercanas que se quieren guardar. */
+    void groupPickCameras(Ctx ctx) throws Exception {
+        var t = ctx.t;
+        if (ctx.s.nearCameras.isEmpty()) {
+            screens.nearby.askLocation(ctx, "near");
+            return;
+        }
+        var keyboard = new Keyboard();
+        for (Camera c : ctx.s.nearCameras) {
+            boolean on = ctx.s.groupCameras.contains(c.id());
+            keyboard.row((on ? ctx.mark(true) : "⬜ ") + ctx.v.cameraButton(c), "ngt:" + c.id() + ":" + ctx.s.nearSeq);
+        }
+        if (!ctx.s.groupCameras.isEmpty()) {
+            keyboard.row(t.get("btn.continue"), "ngc");
+        }
+        keyboard.add(back(ctx, "near").rows().getFirst());
+        out.text(ctx.target, t.get("groups.pick"), keyboard);
+    }
+
+    /**
+     * Comprueba si un botón pertenece a una búsqueda «Cerca de mí» anterior a la última. Si es así, avisa con una
+     * notificación y muestra la lista actual, en lugar de actuar sobre cámaras distintas de las que el usuario veía.
+     *
+     * @param a acción partida por «:», con la versión de la lista en la posición 1 (si la lleva)
+     * @return {@code true} si el botón estaba caducado
+     */
+    boolean staleNearList(Ctx ctx, String[] a) throws Exception {
+        if (a.length > 1 && !a[1].equals(String.valueOf(ctx.s.nearSeq))) {
+            ctx.toast = ctx.t.get("toast.staleList");
+            if (ctx.s.nearCameras.isEmpty()) {
+                screens.nearby.askLocation(ctx, "near");
+            } else {
+                screens.nearby.nearby(ctx, ctx.s.location);
+            }
+            return true;
+        }
+        return false;
+    }
+
+    /** Marca o desmarca una cámara para guardarla en un grupo. */
+    void toggleGroupCamera(Ctx ctx, String id) throws Exception {
+        var selected = new ArrayList<>(ctx.s.groupCameras);
+        if (!selected.remove(id)) {
+            selected.add(id);
+        }
+        ctx.s.groupCameras = List.copyOf(selected);
+        groupPickCameras(ctx);
+    }
+
+    /**
+     * Paso 2: elegir el grupo. Ofrece los grupos del usuario, los nombres habituales que aún no tiene (casa, trabajo,
+     * universidad) y escribir otro nombre. Sirve tanto para las cámaras cercanas marcadas como para mover un favorito.
+     */
+    void groupChoose(Ctx ctx, int page) throws Exception {
+        var t = ctx.t;
+        long favoriteId = ctx.s.groupFavorite;
+        var favorite = favoriteId == 0 ? Optional.<Favorite>empty() : users.favorite(ctx.user, favoriteId);
+        if (favoriteId == 0 && ctx.s.groupCameras.isEmpty()) {
+            groupPickCameras(ctx);
+            return;
+        }
+        // Un favorito pertenece a un solo grupo: si alguna cámara marcada ya está en otro, se avisa de que se moverá.
+        long moving = favoriteId != 0 ? 0 : users.favorites(ctx.user).stream()
+                .filter(f -> f.grouped() && ctx.s.groupCameras.contains(f.camera())).count();
+        if (favoriteId != 0 && favorite.isEmpty()) {
+            favorites(ctx, 0);
+            return;
+        }
+        long current = favorite.map(Favorite::group).orElse(0L);
+        var groups = users.groups(ctx.user);
+        var keyboard = new Keyboard();
+        var others = groups.stream().filter(g -> g.id() != current).toList();
+        keyboard.grid(page(others, page, GROUPS_PER_PAGE).stream()
+                .map(g -> Button.of("📁 " + Views.shorten(g.name(), MAX_GROUP_NAME), "gpk:" + g.id())).toList(), 2);
+        pager(ctx, keyboard, "gch:", page, others.size(), GROUPS_PER_PAGE);
+        var suggestions = new ArrayList<Button>();
+        for (int i = 1; i <= 3; i++) {
+            String name = t.get("group.name." + i);
+            if (groups.stream().noneMatch(g -> Roads.fold(g.name()).equals(Roads.fold(name)))) {
+                suggestions.add(Button.of(t.get("group.suggest." + i), "gps:" + i));
+            }
+        }
+        keyboard.add(suggestions);
+        keyboard.row(t.get("btn.newGroup"), "gpt");
+        if (current != 0) {
+            keyboard.row(t.get("btn.noGroup"), "gp0");
+        }
+        String what = favorite.map(f -> t.get("groups.chooseFavorite", Views.html(f.label())))
+                .orElse(ctx.v.count(ctx.s.groupCameras.size(), "groups.cameras"));
+        if (moving > 0) {
+            what += "\n" + t.get("groups.willMove", moving);
+        }
+        keyboard.add(back(ctx, favoriteId == 0 ? "ngl" : "fe:" + favoriteId).rows().getFirst());
+        out.text(ctx.target, t.get("groups.choose", what), keyboard);
+    }
+
+    /**
+     * Aplica el grupo elegido: guarda las cámaras marcadas como favoritos de ese grupo (las que ya lo eran se mueven a
+     * él) o mueve el favorito que se estaba editando. Con {@code groupId = 0} el favorito queda sin grupo.
+     */
+    void applyGroup(Ctx ctx, long groupId) throws Exception {
+        var t = ctx.t;
+        long favoriteId = ctx.s.groupFavorite;
+        if (favoriteId != 0) {
+            users.setFavoriteGroup(ctx.user, favoriteId, groupId);
+            ctx.s.groupFavorite = 0;
+            if (groupId == 0) {
+                ctx.toast = t.get("toast.leftGroup");
+                editFavorite(ctx, favoriteId);
+                return;
+            }
+        } else {
+            if (groupId == 0 || ctx.s.groupCameras.isEmpty()) {
+                groupPickCameras(ctx);
+                return;
+            }
+            // Se resuelven contra el catálogo actual y se guardan en una sola operación.
+            var catalog = feeds.cameras();
+            var batch = new ArrayList<UserRepository.NewFavorite>();
+            int missing = 0;
+            for (String id : ctx.s.groupCameras) {
+                var camera = catalog.get(id);
+                if (camera.isEmpty()) {
+                    missing++;
+                    continue;
+                }
+                Camera c = camera.get();
+                batch.add(new UserRepository.NewFavorite(Messenger.stripEmoji(ctx.v.cameraButton(c)), c.id(),
+                        Roads.key(c.road()), c.hasPk() ? c.pk() : 0));
+            }
+            var saved = users.saveToGroup(ctx.user, batch, groupId);
+            ctx.s.groupCameras = List.of();
+            String name = users.group(ctx.user, groupId).map(UserRepository.Group::name).orElse("");
+            var toast = new StringBuilder(t.get("toast.savedToGroupCount", saved.added() + saved.moved(), name));
+            if (saved.moved() > 0) {
+                toast.append(" · ").append(t.get("toast.movedFromGroup", saved.moved()));
+            }
+            if (missing > 0) {
+                toast.append(" · ").append(t.get("toast.unavailable", missing));
+            }
+            ctx.toast = toast.toString();
+            group(ctx, groupId, 0);
+            return;
+        }
+        users.group(ctx.user, groupId).ifPresent(g -> ctx.toast = t.get("toast.savedToGroup", g.name()));
+        group(ctx, groupId, 0);
+    }
+
+    /** Favoritos (identificadores) de un grupo del usuario. */
+    List<Long> groupFavorites(long user, long groupId) {
+        return users.favorites(user).stream().filter(f -> f.group() == groupId).map(Favorite::id).toList();
+    }
+
+    /** Pantalla de un grupo: sus favoritos, el álbum con todas sus cámaras y las opciones del grupo. */
+    void group(Ctx ctx, long id, int page) throws Exception {
+        var t = ctx.t;
+        var g = users.group(ctx.user, id);
+        if (g.isEmpty()) {
+            favorites(ctx, 0);
+            return;
+        }
+        var members = users.favorites(ctx.user).stream().filter(f -> f.group() == id).toList();
+        var cameras = expand(ctx.user, members.stream().map(Favorite::id).toList());
+        var keyboard = new Keyboard();
+        if (!cameras.isEmpty()) {
+            keyboard.row(t.get("btn.groupAlbum", cameras.size()), "fga:" + id);
+        }
+        for (Favorite f : page(members, page, 8)) {
+            keyboard.row((f.isSegment() ? "🛣️ " : "📷 ") + Views.shorten(f.label(), 40), "fo:" + f.id(),
+                    "✏️", "fe:" + f.id()).together();
+        }
+        pager(ctx, keyboard, "fg:" + id + ":", page, members.size(), 8);
+        keyboard.row(t.get("btn.renameGroup"), "fgr:" + id, t.get("btn.ungroup"), "fgd:" + id);
+        keyboard.add(back(ctx, "favs:0").rows().getFirst());
+        out.text(ctx.target, t.get("groups.title", Views.html(g.get().name()), ctx.v.count(cameras.size(),
+                "groups.cameras")), keyboard);
+    }
+
+    /**
+     * Pide el nombre de un grupo.
+     *
+     * @param purpose {@code group-new} (grupo nuevo para lo que se está guardando) o {@code group-rename}
+     * @param id      grupo que se renombra (0 si es nuevo)
+     */
+    void askGroupName(Ctx ctx, String purpose, long id) throws Exception {
+        ctx.s.prompt = purpose;
+        ctx.s.promptArg = String.valueOf(id);
+        String text = purpose.equals("group-new") ? ctx.t.get("groups.namePrompt")
+                : ctx.t.get("groups.renamePrompt", users.group(ctx.user, id).map(g -> Views.html(g.name())).orElse(""));
+        String back = purpose.equals("group-new") ? (ctx.s.groupFavorite != 0 || !ctx.s.groupCameras.isEmpty() ? "ngc"
+                : "favs:0") : "fg:" + id;
+        if (purpose.equals("group-new") && ctx.s.groupFavorite != 0) {
+            back = "fgm:" + ctx.s.groupFavorite;
+        }
+        out.text(ctx.target, text, back(ctx, back));
+    }
+
+    /** Nombre escrito por el usuario sin caracteres de control ni espacios sobrantes, y con {@code max} caracteres. */
+    static String cleanName(String text, int max) {
+        String clean = text.replaceAll("[\\p{Cntrl}]", "").replaceAll("\\s+", " ").strip();
+        return clean.isEmpty() ? "" : Views.shorten(clean, max);
+    }
+
+    /** Pide confirmación antes de eliminar. */
+    void confirmRemove(Ctx ctx, long id) throws Exception {
+        var favorite = users.favorite(ctx.user, id);
+        if (favorite.isEmpty()) {
+            favorites(ctx, 0);
+            return;
+        }
+        out.text(ctx.target, ctx.t.get("favorites.removeConfirm", Views.html(favorite.get().label())),
+                new Keyboard().row(ctx.t.get("btn.confirmRemove"), "fdy:" + id, ctx.t.get("btn.cancel"), "favs:0")
+                        .row(ctx.t.get("btn.home"), "menu"));
+    }
+}

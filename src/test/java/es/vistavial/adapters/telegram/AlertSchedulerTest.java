@@ -275,6 +275,46 @@ class AlertSchedulerTest {
         return api.recorded.calls.stream().filter(c -> c.text().contains("Mi trayecto · " + clock)).count();
     }
 
+    /**
+     * Secuencia A → A+B con el primer envío retenido: el corte B, que llega en un parte nuevo mientras el aviso de A
+     * sigue en cola, se avisa en cuanto aquel termina, una sola vez y sin repetir A, aunque no llegue un tercer parte.
+     */
+    @Test
+    void warnsAboutANewIncidentWhileAPreviousWarningIsStillQueued() throws Exception {
+        var traffic = traffic();
+        var p = camera("a", 10, Direction.UP).point();
+        var held = new java.util.ArrayList<Runnable>(); // Cola del carril: los envíos esperan hasta liberarla.
+        try (var users = repository();
+                var bot = new BotController(new Messenger(api), traffic, users, traffic, Set.of(), now::get);
+                var alerts = new AlertScheduler(users, traffic, bot, now::get, (user, task) -> held.add(task))) {
+            users.removeAlarm(USER, users.alarms(USER).getFirst().id());
+            users.update(USER, Setting.WARNINGS, true);
+            var cutA = es.vistavial.TestData.incident("A", "A-6", 10, 10, IncidentType.CLOSURE, p);
+            var cutB = es.vistavial.TestData.incident("B", "A-6", 12, 12, IncidentType.CLOSURE, p); // Dentro del margen del favorito (PK 10).
+
+            traffic.incidents = List.of(cutA);
+            alerts.tick(MONDAY); // Primer parte: el aviso de A queda en cola.
+            assertEquals(1, held.size());
+
+            traffic.incidents = List.of(cutA, cutB);
+            traffic.updated = now.get().plusSeconds(15);
+            alerts.tick(MONDAY.plusSeconds(15)); // Segundo parte, con A aún en cola: B no puede salir todavía.
+            assertEquals(1, held.size(), "No se encola un aviso que repetiría A");
+
+            held.forEach(Runnable::run); // Se libera la cola: sale el aviso de A.
+            held.clear();
+            alerts.tick(MONDAY.plusSeconds(30)); // Mismo parte: el usuario se revisa de nuevo.
+            held.forEach(Runnable::run);
+            held.clear();
+            alerts.tick(MONDAY.plusSeconds(45));
+            held.forEach(Runnable::run);
+
+            assertEquals(2, warnings(), "Un aviso para A y otro para B");
+            assertTrue(lastWarning().contains("A-6 PK 12") && !lastWarning().contains("A-6 PK 10"),
+                    "El segundo aviso es solo de B");
+        }
+    }
+
     /** Número de avisos de incidencias enviados. */
     private long warnings() {
         return api.recorded.calls.stream().filter(c -> c.text().contains("Aviso en tus favoritos")).count();

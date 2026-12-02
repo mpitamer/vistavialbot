@@ -159,7 +159,8 @@ public final class DgtParsers {
      *
      * <p>El identificador de cada incidencia es {@code situación/registro}, con el registro de menor identificador del
      * tramo: no depende del orden del XML ni de que la situación tenga otros tramos, de modo que los avisos ya enviados
-     * se siguen reconociendo aunque aparezcan o desaparezcan tramos hermanos.
+     * se siguen reconociendo aunque aparezcan o desaparezcan tramos hermanos. Los registros sin identificador usan uno
+     * de respaldo ({@link #fallbackId}).
      */
     static Situation situation(Row r, Instant now) {
         String id = r.first("situation@id", "situationRecord@id");
@@ -175,8 +176,12 @@ public final class DgtParsers {
                 double lo = Double.isFinite(to) ? Math.min(from, to) : from;
                 double hi = Double.isFinite(to) ? Math.max(from, to) : from;
                 String recordId = record.first("situationRecord@id");
-                parts.add(new Part(record, recordId.isBlank() ? id : recordId, Roads.key(road(record, r)),
-                        Direction.parse(record.first("tpegDirectionRoad", "tpegDirection")), lo, hi));
+                String road = Roads.key(road(record, r));
+                Direction direction = Direction.parse(record.first("tpegDirectionRoad", "tpegDirection"));
+                if (recordId.isBlank()) {
+                    recordId = fallbackId(road, direction, lo, record);
+                }
+                parts.add(new Part(record, recordId, road, direction, lo, hi));
             }
         }
         var incidents = new ArrayList<Incident>();
@@ -214,6 +219,23 @@ public final class DgtParsers {
             group.stream().filter(pt -> !Double.isFinite(pt.lo())).forEach(pt -> sections.add(List.of(pt)));
         }
         return sections;
+    }
+
+    /**
+     * Identidad de respaldo de un registro que no publica su identificador: carretera, sentido y PK inicial (o, sin
+     * PK, la posición redondeada), por ejemplo {@code A6:UP:10.0}. No depende del orden del documento ni de los demás
+     * tramos, así que dos tramos sin identificador no comparten clave de aviso. Si el PK de ese tramo cambia entre un
+     * parte y otro, se considera una incidencia nueva (la fuente no da otra forma de saber que es la misma).
+     */
+    static String fallbackId(String road, Direction direction, double lo, Row record) {
+        String where;
+        if (Double.isFinite(lo)) {
+            where = String.valueOf(Math.round(lo * 1000) / 1000.0);
+        } else {
+            GeoPoint p = point(record, "from.") != null ? point(record, "from.") : point(record, "");
+            where = p == null ? "?" : Math.round(p.lat() * 1e4) / 1e4 + "," + Math.round(p.lon() * 1e4) / 1e4;
+        }
+        return road + ":" + direction.name() + ":" + where;
     }
 
     /** Compara identificadores de registro numéricamente si lo son (la DGT usa números) y si no, como texto. */

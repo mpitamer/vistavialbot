@@ -1,0 +1,475 @@
+/*
+ * SPDX-License-Identifier: MIT
+ * Copyright (c) 2026 Moisés Pita Merino
+ */
+package es.vistavial.adapters.telegram;
+
+import es.vistavial.adapters.telegram.Keyboard.Button;
+import es.vistavial.adapters.telegram.Messenger.AlbumItem;
+import es.vistavial.domain.Camera;
+import es.vistavial.domain.Direction;
+import es.vistavial.domain.Roads;
+import es.vistavial.ports.ImageProvider.Snapshot;
+import es.vistavial.ports.TrafficSource;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.TreeMap;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+/**
+ * Cámaras: elección por tipo de vía, carretera, tramo de 50 km, sentido o PK; la ficha de cada cámara con su imagen y
+ * sus botones; y los álbumes de hasta 10 cámaras.
+ */
+final class CameraScreens extends ScreenGroup {
+
+    /** Registro de las imágenes que no se pudieron descargar. */
+    private static final Logger log = LoggerFactory.getLogger(CameraScreens.class);
+
+    /** Radio de las incidencias que se muestran con una cámara. */
+    static final double CAMERA_INCIDENT_RADIUS_KM = 5;
+    /** Longitud, en km, de los tramos en que se divide una carretera. */
+    private static final int RANGE_SIZE = 50;
+
+    /** Crea el grupo de pantallas sobre los servicios compartidos del bot. */
+    CameraScreens(Screens screens) {
+        super(screens);
+    }
+
+    // ================================================================ Cámaras por carretera
+
+    /** Primer paso de «Cámaras»: tipos de vía. */
+    void roadGroups(Ctx ctx) throws Exception {
+        if (!catalogReady(ctx)) {
+            return;
+        }
+        var t = ctx.t;
+        var keyboard = new Keyboard();
+        for (Roads.Group group : Roads.Group.values()) {
+            long count = feeds.cameras().roadNames().stream().filter(r -> Roads.group(r) == group).count();
+            keyboard.row(t.get("group." + group.name()) + " (" + count + ")", "grp:" + group.name() + ":0");
+        }
+        out.text(ctx.target, t.get("cameras.groups", t.integer(feeds.cameras().size())), keyboard.add(
+                back(ctx, "menu").rows().getFirst()));
+    }
+
+    /** Carreteras de un tipo de vía, con el número de cámaras de cada una. */
+    void roads(Ctx ctx, Roads.Group group, int page) throws Exception {
+        var catalog = feeds.cameras();
+        var names = catalog.roadNames().stream().filter(r -> Roads.group(r) == group).toList();
+        var buttons = page(names, page, 15).stream()
+                .map(r -> Button.of(r + " (" + catalog.road(r).size() + ")", "road:" + Roads.key(r)))
+                .toList();
+        var keyboard = new Keyboard().grid(buttons, 3);
+        pager(ctx, keyboard, "grp:" + group.name() + ":", page, names.size(), 15);
+        keyboard.add(back(ctx, "types").rows().getFirst());
+        out.text(ctx.target, ctx.t.get("cameras.roads", ctx.t.get("group." + group.name()), names.size()), keyboard);
+    }
+
+    /** Tramos de 50 km de una carretera; véase {@link #roadRanges(Ctx, String, int)}. */
+    void roadRanges(Ctx ctx, String roadKey) throws Exception {
+        roadRanges(ctx, roadKey, 0);
+    }
+
+    /**
+     * Tramos de 50 km de una carretera con su número de cámaras; deja pendiente la pregunta «escribe un PK». Las
+     * carreteras sin PK (cámaras urbanas) muestran la lista de cámaras paginada.
+     */
+    void roadRanges(Ctx ctx, String roadKey, int page) throws Exception {
+        var t = ctx.t;
+        var cameras = feeds.cameras().road(roadKey);
+        if (cameras.isEmpty()) {
+            out.text(ctx.target, t.get("road.unknown", Views.html(roadKey)), back(ctx, "types"));
+            return;
+        }
+        String name = cameras.getFirst().road();
+        if (cameras.stream().noneMatch(Camera::hasPk)) {
+            // Cámaras urbanas sin punto kilométrico: lista directa, paginada.
+            chooseCamera(ctx, cameras, "road:" + roadKey + ":", page, "grp:" + Roads.group(name).name() + ":0",
+                    t.get("cameras.list", Views.html(name), cameras.size()));
+            return;
+        }
+        ctx.s.prompt = "pk";
+        ctx.s.promptArg = roadKey;
+        var counts = new TreeMap<Integer, Integer>();
+        cameras.stream().filter(Camera::hasPk)
+                .forEach(c -> counts.merge((int) Math.floor(c.pk() / RANGE_SIZE) * RANGE_SIZE, 1, Integer::sum));
+        var buttons = counts.entrySet().stream()
+                .map(e -> Button.of(t.get("range.button", e.getKey(), e.getKey() + RANGE_SIZE, e.getValue()),
+                        "rng:" + roadKey + ":" + e.getKey()))
+                .toList();
+        var keyboard = new Keyboard().grid(buttons, 2);
+        keyboard.add(back(ctx, "grp:" + Roads.group(name).name() + ":0").rows().getFirst());
+        out.text(ctx.target, t.get("road.ranges", Views.html(name), cameras.size()), keyboard);
+    }
+
+    /** Elección del sentido dentro de un tramo, o la lista directa si la fuente no publica sentidos. */
+    void rangeDirections(Ctx ctx, String roadKey, int lo) throws Exception {
+        var t = ctx.t;
+        var catalog = feeds.cameras();
+        var all = catalog.range(roadKey, lo, lo + RANGE_SIZE, Direction.BOTH);
+        if (all.isEmpty()) {
+            roadRanges(ctx, roadKey);
+            return;
+        }
+        if (all.stream().noneMatch(c -> c.direction() == Direction.UP || c.direction() == Direction.DOWN)) {
+            // La fuente no publica el sentido (p. ej. cámaras de Cataluña): preguntar por él no aportaría nada.
+            rangeList(ctx, roadKey, lo, Direction.BOTH, 0);
+            return;
+        }
+        String name = all.getFirst().road();
+        var keyboard = new Keyboard();
+        for (Direction d : List.of(Direction.UP, Direction.DOWN)) {
+            int n = catalog.range(roadKey, lo, lo + RANGE_SIZE, d).size();
+            if (n > 0) {
+                keyboard.row(ctx.v.direction(d) + " (" + n + ")", "rl:" + roadKey + ":" + lo + ":" + d.name() + ":0");
+            }
+        }
+        keyboard.row(ctx.v.direction(Direction.BOTH) + " (" + all.size() + ")",
+                "rl:" + roadKey + ":" + lo + ":BOTH:0");
+        keyboard.row(t.get("btn.saveSegment"), "segfav:" + roadKey + ":" + lo);
+        keyboard.add(back(ctx, "road:" + roadKey).rows().getFirst());
+        out.text(ctx.target, t.get("range.directions", Views.html(name), lo, lo + RANGE_SIZE), keyboard);
+    }
+
+    /** Cámaras de un tramo en el sentido elegido. */
+    void rangeList(Ctx ctx, String roadKey, int lo, Direction d, int page) throws Exception {
+        var list = feeds.cameras().range(roadKey, lo, lo + RANGE_SIZE, d);
+        if (list.isEmpty()) {
+            rangeDirections(ctx, roadKey, lo);
+            return;
+        }
+        String title = ctx.t.get("range.list", Views.html(list.getFirst().road()), lo, lo + RANGE_SIZE,
+                ctx.v.direction(d), list.size());
+        // Si no hubo pregunta de sentido (fuente sin sentidos), «Atrás» vuelve a los tramos para no entrar en bucle.
+        boolean directions = list.stream()
+                .anyMatch(c -> c.direction() == Direction.UP || c.direction() == Direction.DOWN);
+        String back = directions ? "rng:" + roadKey + ":" + lo : "road:" + roadKey;
+        chooseCamera(ctx, list, "rl:" + roadKey + ":" + lo + ":" + d.name() + ":", page, back,
+                title);
+    }
+
+    /**
+     * Busca la cámara más próxima a un PK. Si no hay en el sentido preferido, busca en ambos; si hay cámara en ambos
+     * sentidos del mismo punto, deja elegir.
+     *
+     * @param requested sentido indicado por el usuario, o {@code null} para usar su sentido preferido
+     */
+    void searchPk(Ctx ctx, String roadKey, double pk, Direction requested) throws Exception {
+        if (!catalogReady(ctx)) {
+            return;
+        }
+        var t = ctx.t;
+        var catalog = feeds.cameras();
+        if (!catalog.hasRoad(roadKey)) {
+            out.text(ctx.target, t.get("road.unknown", Views.html(roadKey)), back(ctx, "types"));
+            return;
+        }
+        Direction direction = requested != null ? requested : ctx.prefs.direction();
+        var found = catalog.closestByPk(roadKey, pk, direction);
+        if (found.isEmpty() && direction != Direction.BOTH) {
+            direction = Direction.BOTH;
+            found = catalog.closestByPk(roadKey, pk, direction);
+        }
+        if (found.isEmpty()) {
+            roadRanges(ctx, roadKey);
+            return;
+        }
+        double distance = Math.abs(found.getFirst().pk() - pk);
+        if (distance > 0.5) {
+            ctx.toast = t.get("toast.closestPk", t.pk(found.getFirst().pk()));
+        }
+        if (found.size() == 1 && requested == null && direction == Direction.BOTH) {
+            // Si hay cámara del otro sentido en el mismo punto, se ofrece elegir.
+            Camera only = found.getFirst();
+            var pair = catalog.opposite(only).filter(o -> Math.abs(o.pk() - only.pk()) < 0.5);
+            if (pair.isPresent()) {
+                pkList(ctx, roadKey, pk, Direction.BOTH, 0, List.of(only, pair.get()));
+                return;
+            }
+        }
+        if (found.size() == 1) {
+            if (distance > 0.5) {
+                ctx.note = t.get("search.closest", t.pk(pk));
+            }
+            showCamera(ctx, found.getFirst());
+            return;
+        }
+        pkList(ctx, roadKey, pk, direction, 0, found);
+    }
+
+    /** Cámaras empatadas en el PK más próximo (para la paginación). */
+    void pkList(Ctx ctx, String roadKey, double pk, Direction d, int page) throws Exception {
+        pkList(ctx, roadKey, pk, d, page, feeds.cameras().closestByPk(roadKey, pk, d));
+    }
+
+    /** Lista de cámaras de un mismo PK entre las que elegir. */
+    void pkList(Ctx ctx, String roadKey, double pk, Direction d, int page, List<Camera> list) throws Exception {
+        if (list.isEmpty()) {
+            roadRanges(ctx, roadKey);
+            return;
+        }
+        String title = ctx.t.get("search.choose", Views.html(list.getFirst().road()), ctx.t.pk(pk));
+        String key = String.valueOf(pk);
+        chooseCamera(ctx, list, "pk:" + roadKey + ":" + key + ":" + d.name() + ":", page, "road:" + roadKey, title);
+    }
+
+    /**
+     * Lista paginada de cámaras con el botón de álbum; con una sola cámara, la muestra directamente.
+     *
+     * @param pagePrefix acción de las páginas (también es el destino de «Atrás» tras el álbum)
+     * @param backAction destino de «Atrás»
+     * @param title      texto del mensaje
+     */
+    void chooseCamera(Ctx ctx, List<Camera> list, String pagePrefix, int page, String backAction, String title)
+            throws Exception {
+        if (list.size() == 1) {
+            showCamera(ctx, list.getFirst());
+            return;
+        }
+        albumAction(ctx, list, 0); // Lista del botón de álbum (con su versión).
+        ctx.s.albumBack = pagePrefix + page;
+        var keyboard = new Keyboard();
+        for (Camera c : page(list, page, 8)) {
+            keyboard.row(Views.shorten(ctx.v.cameraButton(c), 60), "cam:" + c.id());
+        }
+        pager(ctx, keyboard, pagePrefix, page, list.size(), 8);
+        keyboard.row(ctx.t.get("btn.album", Math.min(list.size(), 10)), albumAction(ctx, list, 0));
+        keyboard.add(back(ctx, backAction).rows().getFirst());
+        out.text(ctx.target, title, keyboard);
+    }
+
+    // ================================================================ Ficha de cámara
+
+    /**
+     * Teclado de una cámara: PK anterior y siguiente, imagen (actualizar, otro sentido), herramientas (mapa,
+     * incidencias) y navegación general. Como mucho dos botones de texto largo por fila, para que ninguno se recorte en
+     * un móvil, y solo los botones que llevan a algún sitio.
+     */
+    Keyboard cameraKeyboard(Ctx ctx, Camera c) {
+        var t = ctx.t;
+        var catalog = feeds.cameras();
+        boolean saved = users.favorites(ctx.user).stream().anyMatch(f -> f.camera().equals(c.id()));
+        var navigation = new ArrayList<Button>();
+        catalog.step(c, -1).ifPresent(p -> navigation.add(Button.of(t.get("btn.prevPk", t.pk(p.pk())), "pv:" + c.id())));
+        catalog.step(c, 1).ifPresent(n -> navigation.add(Button.of(t.get("btn.nextPk", t.pk(n.pk())), "nx:" + c.id())));
+        var view = new ArrayList<Button>();
+        view.add(Button.of(t.get("btn.refresh"), "cam:" + c.id()));
+        if (catalog.opposite(c).isPresent()) {
+            view.add(Button.of(t.get("btn.opposite"), "op:" + c.id()));
+        }
+        var tools = new ArrayList<Button>();
+        tools.add(Button.of(t.get("btn.map"), "map:" + c.id()));
+        tools.add(Button.of(t.get("btn.cameraIncidents"), "inc5:" + c.id()));
+        String back = c.hasPk() && catalog.hasRoad(c.road())
+                ? "rng:" + Roads.key(c.road()) + ":" + (int) Math.floor(c.pk() / RANGE_SIZE) * RANGE_SIZE
+                : "types";
+        return new Keyboard().add(navigation).add(view).add(tools)
+                .row(t.get(saved ? "btn.saved" : "btn.save"), "fav+:" + c.id())
+                .row(t.get("btn.back"), back, t.get("btn.home"), "menu");
+    }
+
+    /**
+     * Pie de foto de una cámara con las incidencias que la afectan (a menos de 5 km de su tramo o en su mismo tramo de
+     * PK) y la nota pendiente del contexto.
+     */
+    String caption(Ctx ctx, Camera c, Snapshot snapshot) {
+        var near = feeds.incidentsAround(c, CAMERA_INCIDENT_RADIUS_KM);
+        String caption = ctx.v.caption(c, snapshot.capturedAt(), snapshot.fallback(), near,
+                feeds.updated(TrafficSource.INCIDENTS), ctx.passenger());
+        return ctx.note.isEmpty() ? caption : ctx.note + "\n" + caption;
+    }
+
+    /** Muestra una cámara usando la imagen en caché. */
+    void showCamera(Ctx ctx, Camera c) throws Exception {
+        showCamera(ctx, c, false);
+    }
+
+    /** @param refresh el usuario pulsó «Actualizar»: se pregunta al servidor si hay una imagen más reciente */
+    void showCamera(Ctx ctx, Camera c, boolean refresh) throws Exception {
+        if (ctx.needsConsent()) {
+            screens.menu.askPassenger(ctx, "cam:" + c.id());
+            return;
+        }
+        out.typing(ctx.target.chatId(), "upload_photo");
+        Snapshot snapshot;
+        try {
+            snapshot = images.image(c, refresh);
+        } catch (Exception e) {
+            log.debug("Imagen no disponible ({}): {}", c.id(), e.toString());
+            var keyboard = new Keyboard().row(ctx.t.get("btn.retry"), "cam:" + c.id());
+            feeds.cameras().near(c.point(), 15, Direction.BOTH).stream()
+                    .filter(o -> !o.id().equals(c.id())).findFirst()
+                    .ifPresent(o -> keyboard.row(ctx.t.get("btn.nearbyCamera", ctx.v.cameraButton(o)), "cam:" + o.id()));
+            String back = c.hasPk() && feeds.cameras().hasRoad(c.road())
+                    ? "rng:" + Roads.key(c.road()) + ":" + (int) Math.floor(c.pk() / RANGE_SIZE) * RANGE_SIZE
+                    : "types";
+            keyboard.add(back(ctx, back).rows().getFirst());
+            out.text(ctx.target.photo() ? ctx.target.asNew() : ctx.target,
+                    ctx.t.get("camera.unavailable", ctx.v.cameraTitle(c)), keyboard);
+            return;
+        }
+        if (ctx.needsConsent()) {
+            // Empezó a desplazarse mientras se descargaba la imagen.
+            screens.menu.askPassenger(ctx, "cam:" + c.id());
+            return;
+        }
+        out.photo(ctx.target, snapshot.jpeg(), caption(ctx, c, snapshot), cameraKeyboard(ctx, c));
+    }
+
+    /**
+     * Acciones sobre una cámara: verla, anterior o siguiente, sentido contrario, mapa, guardar e incidencias cercanas.
+     *
+     * @param kind acción ({@code cam}, {@code nx}, {@code pv}, {@code op}, {@code map}, {@code fav+} o {@code inc5})
+     * @param id   identificador de la cámara
+     */
+    void cameraAction(Ctx ctx, String kind, String id) throws Exception {
+        Optional<Camera> found = feeds.cameras().get(id);
+        if (found.isEmpty()) {
+            ctx.toast = ctx.t.get("toast.cameraGone");
+            roadGroups(ctx);
+            return;
+        }
+        Camera c = found.get();
+        switch (kind) {
+            // Pulsado desde la propia foto de la cámara: es el botón «Actualizar».
+            case "cam" -> showCamera(ctx, c, ctx.target.photo());
+            case "nx", "pv" -> {
+                var next = feeds.cameras().step(c, kind.equals("nx") ? 1 : -1);
+                if (next.isPresent()) {
+                    showCamera(ctx, next.get());
+                } else {
+                    ctx.toast = ctx.t.get(kind.equals("nx") ? "toast.lastCamera" : "toast.firstCamera");
+                }
+            }
+            case "op" -> {
+                var opposite = feeds.cameras().opposite(c);
+                if (opposite.isPresent()) {
+                    showCamera(ctx, opposite.get());
+                } else {
+                    ctx.toast = ctx.t.get("toast.noOpposite");
+                }
+            }
+            case "map" -> out.api().call("sendVenue", Map.of("chat_id", ctx.target.chatId(),
+                    "latitude", c.point().lat(), "longitude", c.point().lon(),
+                    "title", ctx.v.cameraButton(c),
+                    "address", venueAddress(ctx, c),
+                    "reply_markup", new Keyboard().row(ctx.t.get("btn.backToCamera"), "cam:" + c.id(),
+                            ctx.t.get("btn.home"), "menu").markup(plainFilter(ctx))));
+            case "fav+" -> {
+                boolean exists = users.favorites(ctx.user).stream().anyMatch(f -> f.camera().equals(c.id()));
+                if (exists) {
+                    ctx.toast = ctx.t.get("toast.alreadySaved");
+                } else {
+                    users.addFavorite(ctx.user, Messenger.stripEmoji(ctx.v.cameraButton(c)), c.id(),
+                            Roads.key(c.road()), c.hasPk() ? c.pk() : 0, c.hasPk() ? c.pk() : 0);
+                    ctx.toast = ctx.t.get("toast.saved");
+                    try {
+                        out.api().call("editMessageReplyMarkup", Map.of("chat_id", ctx.target.chatId(),
+                                "message_id", ctx.target.messageId(),
+                                "reply_markup", cameraKeyboard(ctx, c).markup(plainFilter(ctx))));
+                    } catch (TelegramClient.TelegramException ignored) {
+                        // El botón se actualizará la próxima vez que se abra la cámara.
+                    }
+                }
+            }
+            case "inc5" -> {
+                ctx.s.location = c.point();
+                ctx.s.nearBack = "cam:" + c.id();
+                screens.incidents.incidents(new Ctx(screens, ctx.user, ctx.target.asNew(), ctx.prefs, null), "n", "", 0);
+            }
+            default -> showCamera(ctx, c);
+        }
+    }
+
+    /** Texto de la «dirección» del mapa de una cámara: sentido y provincia, sin emojis ni HTML. */
+    static String venueAddress(Ctx ctx, Camera c) {
+        String address = Messenger.stripEmoji(ctx.v.cameraDirection(c) + " · " + Roads.titleCase(c.province()))
+                .replaceAll("<[^>]+>", "").replaceAll("^\\s*·\\s*|\\s*·\\s*$", "").strip();
+        return address.isEmpty() ? c.source() : address;
+    }
+
+    /**
+     * Guarda la lista de cámaras de la pantalla actual para el botón de álbum y devuelve la acción de ese botón, con la
+     * versión de la lista. Si la lista no ha cambiado, conserva la versión (los botones ya enviados siguen valiendo).
+     */
+    String albumAction(Ctx ctx, List<Camera> cameras, int offset) {
+        if (!cameras.equals(ctx.s.album)) {
+            ctx.s.album = cameras;
+            ctx.s.albumSeq++;
+        }
+        return "album:" + offset + ":" + ctx.s.albumSeq;
+    }
+
+    /**
+     * Envía hasta 10 cámaras como álbum. Telegram no admite botones en los álbumes, así que después se envía un
+     * mensaje breve con «Atrás» y «Menú» para no obligar a volver a mensajes anteriores.
+     */
+    void album(Ctx ctx, List<Camera> cameras, String pendingAction) throws Exception {
+        album(ctx, cameras, pendingAction, 0);
+    }
+
+    /**
+     * Envía las cámaras {@code offset … offset + 9} de la lista como álbum (Telegram admite 10 fotos por álbum). Si
+     * quedan más, el mensaje de navegación ofrece «Siguientes», que envía el bloque siguiente.
+     *
+     * @param pendingAction acción que se repite si hay que confirmar antes el modo acompañante
+     * @param offset        posición de la primera cámara de este bloque
+     */
+    void album(Ctx ctx, List<Camera> cameras, String pendingAction, int offset) throws Exception {
+        String nextAction = albumAction(ctx, cameras, offset + 10); // Para «Siguientes», venga de donde venga.
+        var navigation = new Keyboard();
+        String retry = offset == 0 ? pendingAction : "album:" + offset;
+        if (ctx.needsConsent()) {
+            screens.menu.askPassenger(ctx, retry);
+            return;
+        }
+        if (offset >= cameras.size()) {
+            out.text(ctx.target.asNew(), ctx.t.get("album.empty"), back(ctx, ctx.s.albumBack));
+            return;
+        }
+        int end = Math.min(cameras.size(), offset + 10);
+        out.typing(ctx.target.chatId(), "upload_photo");
+        var items = new ArrayList<AlbumItem>();
+        int failed = 0;
+        for (Camera c : cameras.subList(offset, end)) {
+            try {
+                Snapshot snapshot = images.image(c);
+                items.add(new AlbumItem(snapshot.jpeg(), caption(ctx, c, snapshot)));
+            } catch (Exception e) {
+                failed++;
+            }
+        }
+        if (ctx.needsConsent()) {
+            // Empezó a desplazarse mientras se descargaban las imágenes.
+            screens.menu.askPassenger(ctx, retry);
+            return;
+        }
+        if (!items.isEmpty()) {
+            out.album(ctx.target, items);
+        }
+        var note = new ArrayList<String>();
+        note.add(ctx.t.get("album.sent", items.size()));
+        if (failed > 0) {
+            note.add(ctx.t.get("album.failed", failed));
+        }
+        if (cameras.size() > 10) {
+            note.add(ctx.t.get("album.range", offset + 1, end, cameras.size()));
+        }
+        if (end < cameras.size()) {
+            navigation.row(ctx.t.get("btn.albumNext", Math.min(10, cameras.size() - end)), nextAction);
+        }
+        navigation.add(back(ctx, ctx.s.albumBack).rows().getFirst());
+        out.text(ctx.target.asNew(), String.join("\n", note), navigation);
+    }
+
+    /** Guarda en favoritos el tramo de 50 km que empieza en el PK {@code lo}. */
+    void saveSegment(Ctx ctx, String roadKey, int lo) throws Exception {
+        var cameras = feeds.cameras().road(roadKey);
+        String name = cameras.isEmpty() ? roadKey : cameras.getFirst().road();
+        users.addFavorite(ctx.user, name + " · PK " + lo + "–" + (lo + RANGE_SIZE), "", roadKey, lo, lo + RANGE_SIZE);
+        ctx.toast = ctx.t.get("toast.segmentSaved");
+    }
+}

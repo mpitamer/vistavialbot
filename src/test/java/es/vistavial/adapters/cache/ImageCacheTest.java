@@ -148,6 +148,39 @@ class ImageCacheTest {
         assertNull(fourth.capturedAt(), "Sin «Last-Modified» la hora de la imagen es desconocida");
     }
 
+    /**
+     * Si la red de distribución entrega una copia anterior a la imagen guardada, se sigue mostrando la más reciente;
+     * las imágenes posteriores se aceptan con normalidad, y pasado un tiempo prudencial se acepta lo que publique el
+     * servidor para que la cámara no se quede congelada.
+     */
+    @Test
+    void neverGoesBackToAnOlderImage() throws Exception {
+        now.set(Instant.parse("2026-11-30T22:06:00Z").toEpochMilli());
+        server.lastModified = "Mon, 30 Nov 2026 22:04:09 GMT";
+        server.image = jpeg(Color.WHITE);
+        var newest = cache.image(camera);
+
+        server.lastModified = "Mon, 30 Nov 2026 22:02:09 GMT"; // Copia anterior desde otro nodo.
+        server.image = jpeg(Color.GRAY);
+        now.addAndGet(11_000);
+        var again = cache.image(camera);
+        assertSame(newest.jpeg(), again.jpeg(), "No se retrocede a la imagen anterior");
+        assertEquals(Instant.parse("2026-11-30T22:04:09Z"), again.capturedAt());
+
+        server.lastModified = "Mon, 30 Nov 2026 22:06:09 GMT";
+        server.image = jpeg(Color.DARK_GRAY);
+        now.addAndGet(11_000);
+        var later = cache.image(camera);
+        assertNotSame(newest.jpeg(), later.jpeg(), "Una imagen posterior sí se muestra");
+        assertEquals(Instant.parse("2026-11-30T22:06:09Z"), later.capturedAt());
+
+        server.lastModified = "Mon, 30 Nov 2026 21:00:00 GMT"; // La cámara se reinicia con fechas anteriores.
+        server.image = jpeg(Color.WHITE);
+        now.set(Instant.parse("2026-11-30T22:06:09Z").toEpochMilli() + ImageCache.MAX_HOLD_MILLIS + 1);
+        assertEquals(Instant.parse("2026-11-30T21:00:00Z"), cache.image(camera).capturedAt(),
+                "Pasado el margen se acepta lo que publique el servidor");
+    }
+
     /** Una imagen que declara dimensiones enormes se rechaza antes de decodificarla (no se reserva su memoria). */
     @Test
     void rejectsHugeImagesBeforeDecodingThem() throws Exception {

@@ -3,6 +3,31 @@
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versiones según
 [SemVer](https://semver.org/lang/es/).
 
+## [1.5.2] - 2026-12-02
+
+Correcciones de la verificación de la versión 1.5.1 y reorganización del código de las pantallas.
+
+### Corregido
+- **Un corte nuevo podía quedarse sin aviso.** Si un parte traía una incidencia ya avisada que aún se estaba enviando
+  (A) y otra nueva (B), el aviso se descartaba entero y B esperaba al parte siguiente, o se perdía si desaparecía antes.
+  Ahora el usuario se vuelve a revisar en la comprobación siguiente, cuando el envío anterior ha terminado, y B se
+  avisa una sola vez.
+- **Tramos sin identificador de registro.** Si la fuente no publica el identificador de un registro, cada tramo recibe
+  una identidad propia (carretera, sentido y PK) en lugar de compartir la de la situación; no depende del orden del
+  documento ni de los tramos hermanos.
+- **Imágenes que retrocedían.** La red de distribución de la DGT a veces entrega, desde otro nodo, una copia de la
+  cámara anterior a la que ya se había mostrado (unos minutos más antigua). Ahora se sigue mostrando la más reciente;
+  si durante más de 15 min solo llegan copias anteriores (por ejemplo, porque la cámara se reinició con otra hora), se
+  vuelve a aceptar lo que publique la DGT.
+
+### Cambiado
+- **Código de las pantallas reorganizado.** `BotController`, que reunía toda la conversación (unas 2.550 líneas), se
+  limita ahora a recibir las actualizaciones, aplicar los límites de uso y dirigir cada comando, texto o botón a su
+  pantalla. Las pantallas se reparten en un grupo por parte del menú (`MenuScreens`, `CameraScreens`, `NearbyScreens`,
+  `IncidentScreens`, `FavoriteScreens`, `AlertScreens`, `SettingsScreens` e `InlineSearch`). El comportamiento del
+  bot no cambia.
+- 111 pruebas automáticas.
+
 ## [1.5.1] - 2026-12-02
 
 Correcciones de una segunda revisión técnica.
