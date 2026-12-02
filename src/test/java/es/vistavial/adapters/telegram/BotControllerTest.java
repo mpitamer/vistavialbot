@@ -268,6 +268,54 @@ class BotControllerTest {
         assertTrue(screen().contains("No he entendido"));
     }
 
+    /**
+     * Desde «Cerca de mí» se marcan cámaras y se guardan en un grupo; los favoritos muestran el grupo plegado, que abre
+     * todas sus cámaras en un álbum. Un favorito se puede mover de grupo, los grupos se renombran (uniéndose si el
+     * nombre ya existe) y deshacer un grupo conserva sus favoritos.
+     */
+    @Test
+    void savesNearbyCamerasInGroups() {
+        accept();
+        send("/cerca");
+        location(40.42, -3.70);
+        pressLabel("Guardar en un grupo");
+        assertTrue(screen().contains("paso 1 de 2"));
+        pressLabel("PK 10");
+        pressLabel("PK 20 ⬆️");
+        pressLabel("Continuar");
+        assertTrue(screen().contains("paso 2 de 2") && screen().contains("2 cámaras"));
+        pressLabel("Trabajo");
+        assertTrue(api.toasts().getLast().contains("Guardado en «Trabajo»"));
+        assertTrue(screen().contains("<b>Trabajo</b> · 2 cámaras"), "Pantalla del grupo");
+
+        pressLabel("Ver todas en álbum");
+        assertEquals(2, ((List<?>) api.calls.stream().filter(c -> c.method().equals("sendMediaGroup"))
+                .reduce((a, b) -> b).orElseThrow().fields().get("media")).size(), "Las dos cámaras del grupo");
+
+        send("/favoritos");
+        assertTrue(api.lastScreen().buttons().stream().anyMatch(b -> b.startsWith("📁 Trabajo · 2")), "Grupo plegado");
+        assertTrue(api.lastScreen().buttons().stream().noneMatch(b -> b.contains(" => 2:fo:")),
+                "Sus favoritos no se repiten fuera del grupo");
+
+        pressLabel("Trabajo");
+        pressLabel("✏️");
+        assertTrue(screen().contains("Grupo: Trabajo"));
+        pressLabel("Cambiar grupo");
+        assertTrue(api.lastScreen().buttons().stream().anyMatch(b -> b.contains("Sin grupo")));
+        pressLabel("Otro nombre");
+        send("Gimnasio");
+        assertTrue(screen().contains("<b>Gimnasio</b> · 1 cámara"));
+
+        pressLabel("Renombrar");
+        send("trabajo"); // Ya existe (sin distinguir mayúsculas): se unen.
+        assertTrue(screen().contains("<b>Trabajo</b> · 2 cámaras"), "Grupos unidos");
+        assertEquals(1, users.groups(USER).size());
+
+        pressLabel("Deshacer grupo");
+        assertTrue(users.groups(USER).isEmpty());
+        assertEquals(2, users.favorites(USER).size(), "Deshacer el grupo conserva los favoritos");
+    }
+
     /** Guarda, renombra y elimina favoritos (con confirmación). */
     @Test
     void savesRenamesAndRemovesFavorites() throws Exception {
@@ -280,8 +328,11 @@ class BotControllerTest {
         send("/favoritos");
         assertTrue(screen().contains("Tus favoritos</b> (2)"));
         pressLabel("✏️");
+        assertTrue(screen().contains("Grupo: sin grupo"), "Ficha del favorito");
+        pressLabel("Renombrar");
         send("Salida de casa");
-        assertTrue(api.lastScreen().buttons().stream().anyMatch(b -> b.contains("Salida de casa")));
+        assertTrue(screen().contains("<b>Salida de casa</b>"), "Vuelve a la ficha con el nombre nuevo");
+        send("/favoritos");
         pressLabel("Salida de casa");
         assertArrayEquals("b".getBytes(), api.lastScreen().uploads().get("p0"));
         send("/favoritos");

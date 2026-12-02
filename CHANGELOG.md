@@ -3,6 +3,19 @@
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versiones según
 [SemVer](https://semver.org/lang/es/).
 
+## [1.5.0] - 2026-12-02
+
+### Añadido
+- **Grupos de favoritos** («Casa», «Trabajo», «Universidad»…), para consultar de una vez las cámaras de un lugar.
+  - Desde «📍 Cerca de mí», el botón «⭐ Guardar en un grupo» permite marcar las cámaras cercanas y elegir el grupo
+    con un toque: uno existente, uno de los habituales o cualquier otro nombre.
+  - En «⭐ Favoritos» los grupos aparecen primero, plegados («📁 Trabajo · 3»). Cada grupo abre sus cámaras y un
+    botón «📸 Ver todas en álbum».
+  - El ✏️ de cada favorito abre su ficha: renombrarlo, cambiarlo de grupo o eliminarlo.
+  - Los grupos se pueden renombrar (si el nombre ya existe, se unen) y deshacer; deshacer un grupo nunca borra sus
+    favoritos, y los grupos vacíos desaparecen solos.
+- Esquema de base de datos versión 4 (tabla `fav_groups`), con migración automática que conserva todos los datos.
+
 ## [1.4.0] - 2026-12-02
 
 Segunda tanda de mejoras de la revisión técnica.

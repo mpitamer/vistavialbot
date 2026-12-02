@@ -31,7 +31,7 @@ import java.util.stream.Collectors;
 public final class SqliteUserRepository implements UserRepository, AutoCloseable {
 
     /** Versión actual del esquema ({@code pragma user_version}). */
-    private static final int SCHEMA_VERSION = 3;
+    private static final int SCHEMA_VERSION = 4;
     /** Antigüedad a partir de la cual se purgan los registros de avisos enviados. */
     private static final long SENT_RETENTION_SECONDS = 90L * 24 * 3600;
 
@@ -88,6 +88,7 @@ public final class SqliteUserRepository implements UserRepository, AutoCloseable
      *   <li>Versión 2: lectura simplificada ({@code plain}) y fecha de alta de los usuarios.</li>
      *   <li>Versión 3: identificadores de alerta que nunca se reutilizan ({@code AUTOINCREMENT}), usuarios que
      *       bloquearon el bot ({@code blocked}) y estado del programador de alertas ({@code state}).</li>
+     *   <li>Versión 4: grupos de favoritos ({@code fav_groups} y la columna {@code favorites.grp}).</li>
      * </ul>
      *
      * @throws IllegalStateException si la base de datos es de una versión más nueva del bot: abrirla con esta podría
@@ -121,6 +122,10 @@ public final class SqliteUserRepository implements UserRepository, AutoCloseable
                 }
                 if (version < 3) {
                     migrateToVersion3(s);
+                }
+                if (version < 4 && !hasColumn("favorites", "grp")) {
+                    // Al borrar un grupo, sus favoritos se conservan sin grupo.
+                    s.execute("alter table favorites add column grp integer references fav_groups(id) on delete set null");
                 }
                 s.execute("pragma user_version=" + SCHEMA_VERSION);
                 s.execute("create index if not exists favorites_user on favorites(user)");
@@ -177,6 +182,12 @@ public final class SqliteUserRepository implements UserRepository, AutoCloseable
                   created integer not null default (unixepoch()),
                   primary key(user, k))""");
         s.execute("create table if not exists state(k text primary key, v text not null)");
+        s.execute("""
+                create table if not exists fav_groups(
+                  id integer primary key autoincrement,
+                  user integer not null,
+                  name text not null collate nocase,
+                  unique(user, name))""");
     }
 
     /**
@@ -375,7 +386,67 @@ public final class SqliteUserRepository implements UserRepository, AutoCloseable
     /** Convierte una fila de {@code favorites}. */
     private static Favorite favorite(ResultSet r) throws SQLException {
         return new Favorite(r.getLong("id"), r.getString("label"), r.getString("camera"), r.getString("road"),
-                r.getDouble("lo"), r.getDouble("hi"));
+                r.getDouble("lo"), r.getDouble("hi"), r.getLong("grp"));
+    }
+
+    @Override
+    public List<Group> groups(long user) {
+        return query("""
+                select g.id, g.name, count(f.id) from fav_groups g join favorites f on f.grp = g.id
+                where g.user = ? group by g.id order by g.name""",
+                r -> new Group(r.getLong(1), r.getString(2), r.getInt(3)), user);
+    }
+
+    @Override
+    public Optional<Group> group(long user, long id) {
+        return groups(user).stream().filter(g -> g.id() == id).findFirst();
+    }
+
+    @Override
+    public synchronized long addGroup(long user, String name) {
+        execute("insert or ignore into fav_groups(user, name) values(?, ?)", user, name);
+        return query("select id from fav_groups where user = ? and name = ?", r -> r.getLong(1), user, name).getFirst();
+    }
+
+    @Override
+    public synchronized long renameGroup(long user, long id, String name) {
+        long[] result = {id};
+        transaction(() -> {
+            var existing = query("select id from fav_groups where user = ? and name = ? and id <> ?",
+                    r -> r.getLong(1), user, name, id);
+            if (existing.isEmpty()) {
+                execute("update fav_groups set name = ? where id = ? and user = ?", name, id, user);
+            } else {
+                // Ya había un grupo con ese nombre: se unen en él.
+                result[0] = existing.getFirst();
+                execute("update favorites set grp = ? where grp = ? and user = ?", result[0], id, user);
+                execute("delete from fav_groups where id = ? and user = ?", id, user);
+            }
+        });
+        return result[0];
+    }
+
+    @Override
+    public synchronized void removeGroup(long user, long id) {
+        transaction(() -> {
+            execute("update favorites set grp = null where grp = ? and user = ?", id, user);
+            execute("delete from fav_groups where id = ? and user = ?", id, user);
+        });
+    }
+
+    @Override
+    public synchronized void setFavoriteGroup(long user, long favorite, long group) {
+        transaction(() -> {
+            execute("update favorites set grp = ? where id = ? and user = ?", group == 0 ? null : group, favorite,
+                    user);
+            deleteEmptyGroups(user);
+        });
+    }
+
+    /** Elimina los grupos del usuario que se han quedado sin favoritos. */
+    private void deleteEmptyGroups(long user) {
+        execute("delete from fav_groups where user = ? and id not in "
+                + "(select grp from favorites where user = ? and grp is not null)", user, user);
     }
 
     @Override
@@ -407,6 +478,7 @@ public final class SqliteUserRepository implements UserRepository, AutoCloseable
         // Una sola transacción: un cierre a mitad no puede dejar alertas que apunten a un favorito borrado.
         transaction(() -> {
             execute("delete from favorites where id = ? and user = ?", id, user);
+            deleteEmptyGroups(user);
             // Las alertas que solo contenían este favorito dejan de tener sentido.
             for (Alarm alarm : alarms(user)) {
                 if (alarm.favorites().contains(id)) {

@@ -86,8 +86,13 @@ import org.slf4j.LoggerFactory;
  *       provincias, carreteras, búsqueda</td></tr>
  *   <tr><td>{@code ip:PROVINCIA:pág}, {@code ir:VÍA:pág}, {@code iw:pág}, {@code in:pág}, {@code if:pág}</td>
  *       <td>incidencias de una provincia, de una carretera, invernales, cercanas, en los favoritos</td></tr>
- *   <tr><td>{@code favs:pág}, {@code fo:ID[:pág]}, {@code fr:ID}, {@code fd:ID}, {@code fdy:ID}, {@code fall}</td>
- *       <td>favoritos: lista, abrir, renombrar, confirmar y eliminar, álbum de todos</td></tr>
+ *   <tr><td>{@code favs:pág}, {@code fo:ID[:pág]}, {@code fe:ID}, {@code fr:ID}, {@code fd:ID}, {@code fdy:ID},
+ *       {@code fall}</td><td>favoritos: lista, abrir, ficha, renombrar, confirmar y eliminar, álbum de todos</td></tr>
+ *   <tr><td>{@code ng}, {@code ngl}, {@code ngt:CÁMARA}, {@code ngc}, {@code fgm:FAVORITO}, {@code gpk:GRUPO},
+ *       {@code gps:N}, {@code gpt}, {@code gp0}</td><td>guardar cámaras cercanas en un grupo o mover un favorito:
+ *       marcar, elegir grupo existente, sugerido, nuevo o ninguno</td></tr>
+ *   <tr><td>{@code fg:GRUPO[:pág]}, {@code fga:GRUPO}, {@code fgr:GRUPO}, {@code fgd:GRUPO}</td><td>grupo: ver, álbum,
+ *       renombrar, deshacer</td></tr>
  *   <tr><td>{@code alerts}, {@code an}, {@code afp:pág}, {@code at:ID:pág}, {@code ad}, {@code ady:DÍAS}, {@code adt:DÍA},
  *       {@code atime}, {@code atm:HH:MM}, {@code adel:ID}, {@code alalb:ID}</td><td>alertas: lista, nueva (favoritos,
  *       días, hora), eliminar, álbum de una alerta</td></tr>
@@ -121,6 +126,8 @@ public final class BotController implements AutoCloseable {
     private static final List<Integer> COUNTS = List.of(1, 3, 5, 10);
     /** Inactividad tras la que se libera la sesión de un usuario. */
     static final Duration SESSION_IDLE = Duration.ofHours(6);
+    /** Longitud máxima del nombre de un grupo de favoritos. */
+    static final int MAX_GROUP_NAME = 30;
 
     private final Messenger out;
     private final TrafficSource feeds;
@@ -176,6 +183,12 @@ public final class BotController implements AutoCloseable {
         String locationBack = "menu";
         /** Última ruta calculada, para volver a ella tras un álbum. */
         Corridor lastRoute;
+        /** Cámaras de la última búsqueda «Cerca de mí», entre las que se eligen las que se guardan en un grupo. */
+        List<Camera> nearCameras = List.of();
+        /** Identificadores de las cámaras marcadas para guardarlas en un grupo. */
+        List<String> groupCameras = List.of();
+        /** Favorito que se va a mover de grupo (0 si se están guardando cámaras cercanas). */
+        long groupFavorite;
         /** Última actividad (segundos Unix), para liberar las sesiones inactivas. */
         volatile long seen;
     }
@@ -589,6 +602,18 @@ public final class BotController implements AutoCloseable {
                 renameFavorite(ctx, Long.parseLong(arg), text);
                 return;
             }
+            case "group-new", "group-rename" -> {
+                String name = cleanName(text, MAX_GROUP_NAME);
+                if (name.isEmpty()) {
+                    askGroupName(ctx, prompt, Long.parseLong(arg));
+                } else if (prompt.equals("group-new")) {
+                    applyGroup(ctx, users.addGroup(ctx.user, name));
+                } else {
+                    long id = users.renameGroup(ctx.user, Long.parseLong(arg), name);
+                    group(ctx, id, 0);
+                }
+                return;
+            }
             case "alarm-time" -> {
                 if (!createAlarm(ctx, text)) {
                     ctx.s.prompt = "alarm-time";
@@ -726,6 +751,45 @@ public final class BotController implements AutoCloseable {
             case "favs" -> favorites(ctx, Integer.parseInt(a[1]));
             case "fo" -> openFavorite(ctx, Long.parseLong(a[1]), a.length > 2 ? Integer.parseInt(a[2]) : 0);
             case "fr" -> askRename(ctx, Long.parseLong(a[1]));
+            case "fe" -> editFavorite(ctx, Long.parseLong(a[1]));
+            // Grupos de favoritos
+            case "ng" -> {
+                ctx.s.groupCameras = List.of();
+                ctx.s.groupFavorite = 0;
+                groupPickCameras(ctx);
+            }
+            case "ngl" -> groupPickCameras(ctx);
+            case "ngt" -> toggleGroupCamera(ctx, a[1]);
+            case "ngc" -> groupChoose(ctx);
+            case "fgm" -> {
+                ctx.s.groupFavorite = Long.parseLong(a[1]);
+                ctx.s.groupCameras = List.of();
+                groupChoose(ctx);
+            }
+            case "gpk" -> {
+                // Botón de un mensaje anterior: el grupo puede haberse deshecho desde entonces.
+                long id = Long.parseLong(a[1]);
+                if (users.group(ctx.user, id).isPresent()) {
+                    applyGroup(ctx, id);
+                } else {
+                    groupChoose(ctx);
+                }
+            }
+            case "gps" -> applyGroup(ctx, users.addGroup(ctx.user, ctx.t.get("group.name." + a[1])));
+            case "gp0" -> applyGroup(ctx, 0);
+            case "gpt" -> askGroupName(ctx, "group-new", 0);
+            case "fg" -> group(ctx, Long.parseLong(a[1]), a.length > 2 ? Integer.parseInt(a[2]) : 0);
+            case "fga" -> {
+                long id = Long.parseLong(a[1]);
+                ctx.s.albumBack = "fg:" + id;
+                album(ctx, expand(ctx.user, groupFavorites(ctx.user, id)), "fga:" + id);
+            }
+            case "fgr" -> askGroupName(ctx, "group-rename", Long.parseLong(a[1]));
+            case "fgd" -> {
+                users.removeGroup(ctx.user, Long.parseLong(a[1]));
+                ctx.toast = ctx.t.get("toast.ungrouped");
+                favorites(ctx, 0);
+            }
             case "fd" -> confirmRemove(ctx, Long.parseLong(a[1]));
             case "fdy" -> {
                 users.removeFavorite(ctx.user, Long.parseLong(a[1]));
@@ -1428,6 +1492,7 @@ public final class BotController implements AutoCloseable {
         var cameras = feeds.cameras().closest(point, ctx.prefs.cameraCount(), ctx.prefs.direction());
         var incidents = feeds.incidentsNear(point, radius);
         ctx.s.album = cameras;
+        ctx.s.nearCameras = cameras;
         ctx.s.albumBack = "near";
         ctx.s.nearBack = "near";
         var lines = new ArrayList<String>();
@@ -1458,6 +1523,9 @@ public final class BotController implements AutoCloseable {
             row.add(Button.of(t.get("btn.nearIncidents", incidents.size()), "in:0"));
         }
         keyboard.add(row);
+        if (!cameras.isEmpty()) {
+            keyboard.row(t.get("btn.saveToGroup"), "ng");
+        }
         keyboard.row(t.get("btn.panels"), "panels", t.get("btn.home"), "menu");
         out.text(ctx.target, String.join("\n", lines), keyboard);
     }
@@ -1640,11 +1708,18 @@ public final class BotController implements AutoCloseable {
             return;
         }
         var keyboard = new Keyboard();
-        for (Favorite f : page(list, page, 6)) {
-            keyboard.row((f.isSegment() ? "🛣️ " : "📷 ") + Views.shorten(f.label(), 40), "fo:" + f.id(),
-                    "✏️", "fr:" + f.id(), "🗑", "fd:" + f.id()).together();
+        // Primero los grupos, plegados («📁 Trabajo · 3»); después los favoritos sin grupo, paginados.
+        if (page == 0) {
+            for (var g : users.groups(ctx.user)) {
+                keyboard.row(t.get("btn.group", Views.shorten(g.name(), MAX_GROUP_NAME), g.favorites()), "fg:" + g.id());
+            }
         }
-        pager(ctx, keyboard, "favs:", page, list.size(), 6);
+        var loose = list.stream().filter(f -> !f.grouped()).toList();
+        for (Favorite f : page(loose, page, 6)) {
+            keyboard.row((f.isSegment() ? "🛣️ " : "📷 ") + Views.shorten(f.label(), 40), "fo:" + f.id(),
+                    "✏️", "fe:" + f.id(), "🗑", "fd:" + f.id()).together();
+        }
+        pager(ctx, keyboard, "favs:", page, loose.size(), 6);
         if (list.size() > 1) {
             keyboard.row(t.get("btn.viewAll"), "fall");
         }
@@ -1695,7 +1770,7 @@ public final class BotController implements AutoCloseable {
         ctx.s.prompt = "rename";
         ctx.s.promptArg = String.valueOf(id);
         out.text(ctx.target, ctx.t.get("favorites.renamePrompt", Views.html(favorite.get().label())),
-                back(ctx, "favs:0"));
+                back(ctx, "fe:" + id));
     }
 
     /** Renombra un favorito (sin caracteres de control y con 40 caracteres como máximo). */
@@ -1704,7 +1779,182 @@ public final class BotController implements AutoCloseable {
         if (!clean.isEmpty()) {
             users.renameFavorite(ctx.user, id, Views.shorten(clean, 40));
         }
-        favorites(ctx, 0);
+        editFavorite(ctx, id);
+    }
+
+    /** Ficha de un favorito: su grupo y los botones para renombrarlo, moverlo de grupo o eliminarlo. */
+    private void editFavorite(Ctx ctx, long id) throws Exception {
+        var t = ctx.t;
+        var favorite = users.favorite(ctx.user, id);
+        if (favorite.isEmpty()) {
+            favorites(ctx, 0);
+            return;
+        }
+        var f = favorite.get();
+        var g = f.grouped() ? users.group(ctx.user, f.group()) : Optional.<UserRepository.Group>empty();
+        String groupName = g.map(x -> Views.html(x.name())).orElse(t.get("favorites.noGroup"));
+        out.text(ctx.target, t.get("favorites.edit", Views.html(f.label()), groupName), new Keyboard()
+                .row(t.get("btn.renameFavorite"), "fr:" + id, t.get("btn.moveToGroup"), "fgm:" + id)
+                .row(t.get("btn.remove"), "fd:" + id)
+                .add(back(ctx, g.map(x -> "fg:" + x.id()).orElse("favs:0")).rows().getFirst()));
+    }
+
+    /** Paso 1 de «Guardar en un grupo»: marcar las cámaras cercanas que se quieren guardar. */
+    private void groupPickCameras(Ctx ctx) throws Exception {
+        var t = ctx.t;
+        if (ctx.s.nearCameras.isEmpty()) {
+            askLocation(ctx, "near");
+            return;
+        }
+        var keyboard = new Keyboard();
+        for (Camera c : ctx.s.nearCameras) {
+            boolean on = ctx.s.groupCameras.contains(c.id());
+            keyboard.row((on ? ctx.mark(true) : "⬜ ") + ctx.v.cameraButton(c), "ngt:" + c.id());
+        }
+        if (!ctx.s.groupCameras.isEmpty()) {
+            keyboard.row(t.get("btn.continue"), "ngc");
+        }
+        keyboard.add(back(ctx, "near").rows().getFirst());
+        out.text(ctx.target, t.get("groups.pick"), keyboard);
+    }
+
+    /** Marca o desmarca una cámara para guardarla en un grupo. */
+    private void toggleGroupCamera(Ctx ctx, String id) throws Exception {
+        var selected = new ArrayList<>(ctx.s.groupCameras);
+        if (!selected.remove(id)) {
+            selected.add(id);
+        }
+        ctx.s.groupCameras = List.copyOf(selected);
+        groupPickCameras(ctx);
+    }
+
+    /**
+     * Paso 2: elegir el grupo. Ofrece los grupos del usuario, los nombres habituales que aún no tiene (casa, trabajo,
+     * universidad) y escribir otro nombre. Sirve tanto para las cámaras cercanas marcadas como para mover un favorito.
+     */
+    private void groupChoose(Ctx ctx) throws Exception {
+        var t = ctx.t;
+        long favoriteId = ctx.s.groupFavorite;
+        var favorite = favoriteId == 0 ? Optional.<Favorite>empty() : users.favorite(ctx.user, favoriteId);
+        if (favoriteId == 0 && ctx.s.groupCameras.isEmpty()) {
+            groupPickCameras(ctx);
+            return;
+        }
+        if (favoriteId != 0 && favorite.isEmpty()) {
+            favorites(ctx, 0);
+            return;
+        }
+        long current = favorite.map(Favorite::group).orElse(0L);
+        var groups = users.groups(ctx.user);
+        var keyboard = new Keyboard();
+        keyboard.grid(groups.stream().filter(g -> g.id() != current)
+                .map(g -> Button.of("📁 " + Views.shorten(g.name(), MAX_GROUP_NAME), "gpk:" + g.id())).toList(), 2);
+        var suggestions = new ArrayList<Button>();
+        for (int i = 1; i <= 3; i++) {
+            String name = t.get("group.name." + i);
+            if (groups.stream().noneMatch(g -> g.name().equalsIgnoreCase(name))) {
+                suggestions.add(Button.of(t.get("group.suggest." + i), "gps:" + i));
+            }
+        }
+        keyboard.add(suggestions);
+        keyboard.row(t.get("btn.newGroup"), "gpt");
+        if (current != 0) {
+            keyboard.row(t.get("btn.noGroup"), "gp0");
+        }
+        String what = favorite.map(f -> t.get("groups.chooseFavorite", Views.html(f.label())))
+                .orElse(ctx.v.count(ctx.s.groupCameras.size(), "groups.cameras"));
+        keyboard.add(back(ctx, favoriteId == 0 ? "ngl" : "fe:" + favoriteId).rows().getFirst());
+        out.text(ctx.target, t.get("groups.choose", what), keyboard);
+    }
+
+    /**
+     * Aplica el grupo elegido: guarda las cámaras marcadas como favoritos de ese grupo (las que ya lo eran se mueven a
+     * él) o mueve el favorito que se estaba editando. Con {@code groupId = 0} el favorito queda sin grupo.
+     */
+    private void applyGroup(Ctx ctx, long groupId) throws Exception {
+        var t = ctx.t;
+        long favoriteId = ctx.s.groupFavorite;
+        if (favoriteId != 0) {
+            users.setFavoriteGroup(ctx.user, favoriteId, groupId);
+            ctx.s.groupFavorite = 0;
+            if (groupId == 0) {
+                ctx.toast = t.get("toast.leftGroup");
+                editFavorite(ctx, favoriteId);
+                return;
+            }
+        } else {
+            if (groupId == 0 || ctx.s.groupCameras.isEmpty()) {
+                groupPickCameras(ctx);
+                return;
+            }
+            for (String id : ctx.s.groupCameras) {
+                var camera = feeds.cameras().get(id);
+                if (camera.isPresent()) {
+                    Camera c = camera.get();
+                    long fav = users.addFavorite(ctx.user, Messenger.stripEmoji(ctx.v.cameraButton(c)), c.id(),
+                            Roads.key(c.road()), c.hasPk() ? c.pk() : 0, c.hasPk() ? c.pk() : 0);
+                    users.setFavoriteGroup(ctx.user, fav, groupId);
+                }
+            }
+            ctx.s.groupCameras = List.of();
+        }
+        users.group(ctx.user, groupId).ifPresent(g -> ctx.toast = t.get("toast.savedToGroup", g.name()));
+        group(ctx, groupId, 0);
+    }
+
+    /** Favoritos (identificadores) de un grupo del usuario. */
+    private List<Long> groupFavorites(long user, long groupId) {
+        return users.favorites(user).stream().filter(f -> f.group() == groupId).map(Favorite::id).toList();
+    }
+
+    /** Pantalla de un grupo: sus favoritos, el álbum con todas sus cámaras y las opciones del grupo. */
+    private void group(Ctx ctx, long id, int page) throws Exception {
+        var t = ctx.t;
+        var g = users.group(ctx.user, id);
+        if (g.isEmpty()) {
+            favorites(ctx, 0);
+            return;
+        }
+        var members = users.favorites(ctx.user).stream().filter(f -> f.group() == id).toList();
+        var cameras = expand(ctx.user, members.stream().map(Favorite::id).toList());
+        var keyboard = new Keyboard();
+        if (!cameras.isEmpty()) {
+            keyboard.row(t.get("btn.groupAlbum", cameras.size()), "fga:" + id);
+        }
+        for (Favorite f : page(members, page, 8)) {
+            keyboard.row((f.isSegment() ? "🛣️ " : "📷 ") + Views.shorten(f.label(), 40), "fo:" + f.id(),
+                    "✏️", "fe:" + f.id()).together();
+        }
+        pager(ctx, keyboard, "fg:" + id + ":", page, members.size(), 8);
+        keyboard.row(t.get("btn.renameGroup"), "fgr:" + id, t.get("btn.ungroup"), "fgd:" + id);
+        keyboard.add(back(ctx, "favs:0").rows().getFirst());
+        out.text(ctx.target, t.get("groups.title", Views.html(g.get().name()), ctx.v.count(cameras.size(),
+                "groups.cameras")), keyboard);
+    }
+
+    /**
+     * Pide el nombre de un grupo.
+     *
+     * @param purpose {@code group-new} (grupo nuevo para lo que se está guardando) o {@code group-rename}
+     * @param id      grupo que se renombra (0 si es nuevo)
+     */
+    private void askGroupName(Ctx ctx, String purpose, long id) throws Exception {
+        ctx.s.prompt = purpose;
+        ctx.s.promptArg = String.valueOf(id);
+        String text = purpose.equals("group-new") ? ctx.t.get("groups.namePrompt")
+                : ctx.t.get("groups.renamePrompt", users.group(ctx.user, id).map(g -> Views.html(g.name())).orElse(""));
+        String back = purpose.equals("group-new") ? (ctx.s.groupFavorite != 0 || !ctx.s.groupCameras.isEmpty() ? "ngc"
+                : "favs:0") : "fg:" + id;
+        if (purpose.equals("group-new") && ctx.s.groupFavorite != 0) {
+            back = "fgm:" + ctx.s.groupFavorite;
+        }
+        out.text(ctx.target, text, back(ctx, back));
+    }
+
+    /** Nombre escrito por el usuario sin caracteres de control ni espacios sobrantes, y con {@code max} caracteres. */
+    private static String cleanName(String text, int max) {
+        String clean = text.replaceAll("[\\p{Cntrl}]", "").replaceAll("\\s+", " ").strip();
+        return clean.isEmpty() ? "" : Views.shorten(clean, max);
     }
 
     /** Pide confirmación antes de eliminar. */

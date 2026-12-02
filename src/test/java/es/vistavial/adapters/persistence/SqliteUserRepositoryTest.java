@@ -100,6 +100,31 @@ class SqliteUserRepositoryTest {
         }
     }
 
+    /** Los grupos solo existen mientras tienen favoritos y borrar uno nunca borra sus favoritos. */
+    @Test
+    void groupsFavoritesWithoutLosingThem() throws Exception {
+        try (var repo = open()) {
+            long a = repo.addFavorite(1, "A", "a", "A6", 10, 10);
+            long b = repo.addFavorite(1, "B", "b", "A6", 20, 20);
+            long work = repo.addGroup(1, "Trabajo");
+            assertEquals(work, repo.addGroup(1, "TRABAJO"), "Mismo grupo sin distinguir mayúsculas");
+            assertTrue(repo.groups(1).isEmpty(), "Un grupo sin favoritos no se muestra");
+            repo.setFavoriteGroup(1, a, work);
+            repo.setFavoriteGroup(1, b, work);
+            assertEquals(List.of(new es.vistavial.ports.UserRepository.Group(work, "Trabajo", 2)), repo.groups(1));
+            assertTrue(repo.groups(2).isEmpty(), "Los grupos son de cada usuario");
+
+            repo.removeFavorite(1, a);
+            repo.setFavoriteGroup(1, b, 0);
+            assertTrue(repo.groups(1).isEmpty(), "Al quedarse vacío, el grupo desaparece");
+
+            long home = repo.addGroup(1, "Casa");
+            repo.setFavoriteGroup(1, b, home);
+            repo.removeGroup(1, home);
+            assertEquals(0, repo.favorite(1, b).orElseThrow().group(), "Deshacer el grupo conserva el favorito");
+        }
+    }
+
     /** Los datos internos del bot se guardan y sobreviven a un reinicio. */
     @Test
     void storesInternalState() throws Exception {

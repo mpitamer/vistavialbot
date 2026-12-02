@@ -24,7 +24,7 @@ desplazas, pide confirmar que viajas como acompañante (sin conducir) antes de e
 | 📍 **Cerca de mí** | Envía tu ubicación (o cualquier punto del mapa) y recibe las cámaras más cercanas, el semáforo de la zona, las incidencias y los paneles de mensaje variable. |
 | ⚠️ **Incidencias** | Por ubicación, provincia, carretera o en tus favoritos, con fichas claras: tipo, tramo, sentido, municipio, detalle, gravedad y horario. Los cortes largos se tienen en cuenta en todo su tramo, no solo en su inicio. |
 | ❄️ **Puertos y cadenas** | Incidencias de vialidad invernal: nieve, hielo, cadenas. |
-| ⭐ **Favoritos** | Guarda cámaras o tramos completos, cámbiales el nombre y ábrelos todos de una vez. |
+| ⭐ **Favoritos** | Guarda cámaras o tramos completos, cámbiales el nombre y ordénalos en grupos («Casa», «Trabajo»…) para ver de una vez todas las cámaras de un lugar. Desde «Cerca de mí» puedes guardar varias cámaras cercanas en un grupo. |
 | 🔔 **Mi trayecto** | Alertas programadas («de lunes a viernes a las 07:40») con las cámaras e incidencias de tus favoritos. |
 | 🚨 **Avisos** | Notificación automática de nuevos cortes y accidentes en tus favoritos, y de los que empeoran. |
 | 🛣️ **Ruta** | Cámaras e incidencias entre dos puntos elegidos en el mapa. |
@@ -180,7 +180,7 @@ src/main/java/es/vistavial/
 ## Pruebas
 
 ```sh
-mvn verify                                                            # 92 pruebas unitarias y de flujo
+mvn verify                                                            # 94 pruebas unitarias y de flujo
 mvn test -Dtest=LiveDgtIT -Dsurefire.failIfNoSpecifiedTests=false     # integración con los datos reales de la DGT
 ```
 

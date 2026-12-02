@@ -49,11 +49,32 @@ public interface UserRepository {
     /**
      * Favorito: una cámara concreta ({@code camera} no vacío) o un tramo de carretera entre dos PK.
      */
-    record Favorite(long id, String label, String camera, String road, double lo, double hi) {
+    record Favorite(long id, String label, String camera, String road, double lo, double hi, long group) {
+
+        /** Favorito sin grupo. */
+        public Favorite(long id, String label, String camera, String road, double lo, double hi) {
+            this(id, label, camera, road, lo, hi, 0);
+        }
+
         /** {@code true} si el favorito es un tramo y no una cámara concreta. */
         public boolean isSegment() {
             return camera == null || camera.isEmpty();
         }
+
+        /** {@code true} si el favorito pertenece a un grupo. */
+        public boolean grouped() {
+            return group != 0;
+        }
+    }
+
+    /**
+     * Grupo de favoritos («Casa», «Trabajo»…), para consultar de una vez las cámaras de un lugar.
+     *
+     * @param id        identificador
+     * @param name      nombre elegido por el usuario
+     * @param favorites número de favoritos del grupo
+     */
+    record Group(long id, String name, int favorites) {
     }
 
     /**
@@ -87,6 +108,28 @@ public interface UserRepository {
     void removeFavorite(long user, long id);
 
     /** Crea una alerta programada con los favoritos indicados. */
+    /** Grupos del usuario que tienen algún favorito, por orden alfabético. */
+    List<Group> groups(long user);
+
+    /** Un grupo del usuario, si existe y es suyo. */
+    Optional<Group> group(long user, long id);
+
+    /** Crea un grupo (o devuelve el existente con ese nombre, sin distinguir mayúsculas) y devuelve su identificador. */
+    long addGroup(long user, String name);
+
+    /**
+     * Cambia el nombre de un grupo. Si el usuario ya tenía otro grupo con ese nombre, ambos se unen.
+     *
+     * @return el identificador del grupo resultante
+     */
+    long renameGroup(long user, long id, String name);
+
+    /** Deshace un grupo: sus favoritos se conservan, sin grupo. */
+    void removeGroup(long user, long id);
+
+    /** Mueve un favorito a un grupo, o lo deja sin grupo con {@code group = 0}. Los grupos vacíos se eliminan. */
+    void setFavoriteGroup(long user, long favorite, long group);
+
     void addAlarm(long user, String clock, String days, List<Long> favorites);
 
     /** Alertas de todos los usuarios que no han bloqueado el bot, ordenadas por hora. */
