@@ -16,9 +16,7 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
-import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -35,96 +33,81 @@ public final class TelegramClient implements MessageGateway {
     private static final int MAX_RATE_LIMIT_RETRIES = 3;
     /** Espera máxima tras un 429 que se hace dentro de una petición; si Telegram pide más, se informa del error. */
     static final int MAX_RETRY_WAIT_SECONDS = 60;
-    /** Métodos que cuentan para el límite global de Telegram (unos 30 mensajes por segundo para todo el bot). */
-    private static final Set<String> LIMITED = Set.of("sendMessage", "sendPhoto", "sendMediaGroup", "sendVenue",
-            "editMessageText", "editMessageMedia", "editMessageReplyMarkup", "deleteMessage");
-
+    /** Dirección base de la Bot API, con el token incluido (nunca se registra). */
     private final URI endpoint;
+    /** Cliente HTTP compartido por todas las peticiones. */
     private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build();
     /** Reparte los envíos para no superar el límite global aunque muchos usuarios pidan cosas a la vez. */
-    private final TokenBucket sending = new TokenBucket(25, 30);
+    private final SendLimiter sending = new SendLimiter(25, 30);
 
-    /** Crea el cliente para el bot del token indicado. El token forma parte de la URL y nunca se registra. */
+    /**
+     * Crea el cliente para el bot del token indicado. El token forma parte de la URL y nunca se registra.
+     *
+     * @param token token del bot
+     */
     public TelegramClient(String token) {
         this(URI.create("https://api.telegram.org/bot" + token + "/"));
     }
 
-    /** Crea el cliente contra otra dirección (servidor simulado en las pruebas). */
+    /**
+     * Crea el cliente contra otra dirección (servidor simulado en las pruebas).
+     *
+     * @param endpoint dirección base que sustituye a {@code https://api.telegram.org/bot<token>/}
+     */
     TelegramClient(URI endpoint) {
         this.endpoint = endpoint;
     }
 
     /** Error devuelto por la Bot API. */
     public static final class TelegramException extends IOException {
+        /** Código de error de la Bot API. */
         private final int code;
+        /** Descripción del error. */
         private final String description;
 
-        /** Crea la excepción con el código y la descripción devueltos por Telegram. */
+        /**
+         * Crea la excepción con el código y la descripción devueltos por Telegram.
+         *
+         * @param code código de error de la Bot API
+         * @param description descripción del error
+         */
         public TelegramException(int code, String description) {
             super("Telegram " + code + ": " + description);
             this.code = code;
             this.description = description == null ? "" : description;
         }
 
-        /** Código de error de la Bot API (400, 403, 409, 429…). */
+        /**
+         * Código de error de la Bot API (400, 403, 409, 429…).
+         *
+         * @return el código
+         */
         public int code() {
             return code;
         }
 
-        /** Descripción del error devuelta por Telegram. */
+        /**
+         * Descripción del error devuelta por Telegram.
+         *
+         * @return la descripción
+         */
         public String description() {
             return description;
         }
 
-        /** Telegram rechaza editar un mensaje sin cambios; no es un error real. */
+        /**
+         * Telegram rechaza editar un mensaje sin cambios; no es un error real.
+         *
+         * @return {@code true} si el error es «message is not modified»
+         */
         public boolean notModified() {
             return description.contains("message is not modified");
         }
     }
 
-    /**
-     * Cubo de fichas: admite ráfagas de hasta {@code capacity} envíos y, después, {@code perSecond} por segundo. Las
-     * peticiones que superan el ritmo esperan su turno (en hilos virtuales esperar apenas consume recursos) en lugar
-     * de recibir un error 429 de Telegram.
-     */
-    static final class TokenBucket {
-        private final double perSecond;
-        private final double capacity;
-        private double tokens;
-        private long last = System.nanoTime();
-
-        /**
-         * Crea el cubo lleno.
-         *
-         * @param perSecond fichas que se recuperan por segundo
-         * @param capacity  fichas máximas acumuladas (tamaño de la ráfaga)
-         */
-        TokenBucket(double perSecond, double capacity) {
-            this.perSecond = perSecond;
-            this.capacity = capacity;
-            this.tokens = capacity;
-        }
-
-        /** Reserva {@code n} fichas y devuelve los nanosegundos que hay que esperar antes de usarlas. */
-        synchronized long reserve(double n) {
-            long now = System.nanoTime();
-            tokens = Math.min(capacity, tokens + (now - last) * perSecond / 1e9);
-            last = now;
-            tokens -= n;
-            return tokens >= 0 ? 0 : (long) (-tokens / perSecond * 1e9);
-        }
-    }
-
     @Override
     public JsonNode call(String method, Map<String, Object> fields, Map<String, byte[]> uploads) throws Exception {
-        if (LIMITED.contains(method)) {
-            // Un álbum cuenta como un mensaje por foto.
-            int cost = fields.get("media") instanceof List<?> media ? media.size() : 1;
-            long wait = sending.reserve(cost);
-            if (wait > 0) {
-                Thread.sleep(Duration.ofNanos(wait));
-            }
-        }
+        sending.acquire(method, fields);
         HttpRequest request = uploads.isEmpty() ? json(method, fields) : multipart(method, fields, uploads);
         for (int attempt = 0; ; attempt++) {
             HttpResponse<byte[]> response = http.send(request, HttpResponse.BodyHandlers.ofByteArray());
@@ -152,14 +135,27 @@ public final class TelegramClient implements MessageGateway {
         }
     }
 
-    /** Petición base a un método de la Bot API con su tiempo máximo. */
+    /**
+     * Petición base a un método de la Bot API con su tiempo máximo.
+     *
+     * @param method método de la Bot API
+     * @param timeout tiempo máximo de la petición
+     * @return la petición, sin cuerpo
+     */
     private HttpRequest.Builder builder(String method, Duration timeout) {
         return HttpRequest.newBuilder(endpoint.resolve(method))
                 .timeout(timeout)
                 .header("User-Agent", "vistavialbot/1.5");
     }
 
-    /** Petición con los parámetros en JSON (todas salvo las que suben ficheros). */
+    /**
+     * Petición con los parámetros en JSON (todas salvo las que suben ficheros).
+     *
+     * @param method método de la Bot API
+     * @param fields parámetros
+     * @return la petición
+     * @throws IOException si no se pueden serializar los parámetros
+     */
     private HttpRequest json(String method, Map<String, Object> fields) throws IOException {
         // getUpdates mantiene la conexión abierta hasta su «timeout»; se deja margen.
         Duration timeout = Duration.ofSeconds(method.equals("getUpdates") ? 60 : 30);
@@ -172,6 +168,12 @@ public final class TelegramClient implements MessageGateway {
     /**
      * Petición {@code multipart/form-data} con los parámetros y los ficheros, referenciados como
      * {@code attach://nombre}.
+     *
+     * @param method método de la Bot API
+     * @param fields parámetros
+     * @param uploads ficheros por nombre
+     * @return la petición
+     * @throws IOException si no se pueden serializar los parámetros
      */
     private HttpRequest multipart(String method, Map<String, Object> fields, Map<String, byte[]> uploads)
             throws IOException {
@@ -201,7 +203,13 @@ public final class TelegramClient implements MessageGateway {
                 .build();
     }
 
-    /** Escribe una línea terminada en CRLF, como exige el formato multipart. */
+    /**
+     * Escribe una línea terminada en CRLF, como exige el formato multipart.
+     *
+     * @param out flujo de salida
+     * @param text texto de la línea, sin el CRLF
+     * @throws IOException si falla la escritura
+     */
     private static void line(OutputStream out, String text) throws IOException {
         out.write((text + "\r\n").getBytes(StandardCharsets.UTF_8));
     }

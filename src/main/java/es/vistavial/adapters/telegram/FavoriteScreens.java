@@ -26,12 +26,22 @@ final class FavoriteScreens extends ScreenGroup {
     /** Grupos por página al elegir el grupo de destino. */
     private static final int GROUPS_PER_PAGE = 8;
 
-    /** Crea el grupo de pantallas sobre los servicios compartidos del bot. */
+    /**
+     * Crea el grupo de pantallas sobre los servicios compartidos del bot.
+     *
+     * @param screens servicios compartidos y demás grupos de pantallas
+     */
     FavoriteScreens(Screens screens) {
         super(screens);
     }
 
-    /** Lista de favoritos con sus botones para abrir, renombrar y eliminar. */
+    /**
+     * Lista de favoritos con sus botones para abrir, renombrar y eliminar.
+     *
+     * @param ctx contexto de la acción
+     * @param page página, desde 0
+     * @throws Exception si Telegram rechaza el envío o falla la red
+     */
     void favorites(Ctx ctx, int page) throws Exception {
         var t = ctx.t;
         var list = users.favorites(ctx.user);
@@ -62,7 +72,13 @@ final class FavoriteScreens extends ScreenGroup {
         out.text(ctx.target, t.get("favorites.title", list.size()), keyboard);
     }
 
-    /** Cámaras de los favoritos indicados (los tramos se expanden en sus cámaras), sin repetir. */
+    /**
+     * Cámaras de los favoritos indicados (los tramos se expanden en sus cámaras), sin repetir.
+     *
+     * @param user identificador de Telegram del usuario
+     * @param ids identificadores de los favoritos
+     * @return las cámaras, en el orden de los favoritos
+     */
     List<Camera> expand(long user, List<Long> ids) {
         var cameras = new LinkedHashMap<String, Camera>();
         var catalog = feeds.cameras();
@@ -79,7 +95,14 @@ final class FavoriteScreens extends ScreenGroup {
         return List.copyOf(cameras.values());
     }
 
-    /** Abre un favorito: cámara o tramo. */
+    /**
+     * Abre un favorito: cámara o tramo.
+     *
+     * @param ctx contexto de la acción
+     * @param id identificador del favorito
+     * @param page página de la lista de la que se viene, para el botón «Atrás»
+     * @throws Exception si Telegram rechaza el envío o falla la red
+     */
     void openFavorite(Ctx ctx, long id, int page) throws Exception {
         var favorite = users.favorite(ctx.user, id);
         if (favorite.isEmpty()) {
@@ -95,7 +118,13 @@ final class FavoriteScreens extends ScreenGroup {
                 ctx.t.get("favorites.segment", Views.html(favorite.get().label()), cameras.size()));
     }
 
-    /** Pide el nuevo nombre de un favorito. */
+    /**
+     * Pide el nuevo nombre de un favorito.
+     *
+     * @param ctx contexto de la acción
+     * @param id identificador del favorito
+     * @throws Exception si Telegram rechaza el envío o falla la red
+     */
     void askRename(Ctx ctx, long id) throws Exception {
         var favorite = users.favorite(ctx.user, id);
         if (favorite.isEmpty()) {
@@ -108,7 +137,14 @@ final class FavoriteScreens extends ScreenGroup {
                 back(ctx, "fe:" + id));
     }
 
-    /** Renombra un favorito (sin caracteres de control y con 40 caracteres como máximo). */
+    /**
+     * Renombra un favorito (sin caracteres de control y con 40 caracteres como máximo).
+     *
+     * @param ctx contexto de la acción
+     * @param id identificador del favorito
+     * @param label nombre escrito por el usuario
+     * @throws Exception si Telegram rechaza el envío o falla la red
+     */
     void renameFavorite(Ctx ctx, long id, String label) throws Exception {
         String clean = label.replaceAll("[\\p{Cntrl}]", "").strip();
         if (!clean.isEmpty()) {
@@ -117,7 +153,13 @@ final class FavoriteScreens extends ScreenGroup {
         editFavorite(ctx, id);
     }
 
-    /** Ficha de un favorito: su grupo y los botones para renombrarlo, moverlo de grupo o eliminarlo. */
+    /**
+     * Ficha de un favorito: su grupo y los botones para renombrarlo, moverlo de grupo o eliminarlo.
+     *
+     * @param ctx contexto de la acción
+     * @param id identificador del favorito
+     * @throws Exception si Telegram rechaza el envío o falla la red
+     */
     void editFavorite(Ctx ctx, long id) throws Exception {
         var t = ctx.t;
         var favorite = users.favorite(ctx.user, id);
@@ -136,7 +178,12 @@ final class FavoriteScreens extends ScreenGroup {
 
     // ================================================================ Grupos de favoritos
 
-    /** Paso 1 de «Guardar en un grupo»: marcar las cámaras cercanas que se quieren guardar. */
+    /**
+     * Paso 1 de «Guardar en un grupo»: marcar las cámaras cercanas que se quieren guardar.
+     *
+     * @param ctx contexto de la acción
+     * @throws Exception si Telegram rechaza el envío o falla la red
+     */
     void groupPickCameras(Ctx ctx) throws Exception {
         var t = ctx.t;
         if (ctx.s.nearCameras.isEmpty()) {
@@ -159,8 +206,10 @@ final class FavoriteScreens extends ScreenGroup {
      * Comprueba si un botón pertenece a una búsqueda «Cerca de mí» anterior a la última. Si es así, avisa con una
      * notificación y muestra la lista actual, en lugar de actuar sobre cámaras distintas de las que el usuario veía.
      *
+     * @param ctx contexto de la acción
      * @param a acción partida por «:», con la versión de la lista en la posición 1 (si la lleva)
      * @return {@code true} si el botón estaba caducado
+     * @throws Exception si Telegram rechaza el envío o falla la red
      */
     boolean staleNearList(Ctx ctx, String[] a) throws Exception {
         if (a.length > 1 && !a[1].equals(String.valueOf(ctx.s.nearSeq))) {
@@ -175,7 +224,13 @@ final class FavoriteScreens extends ScreenGroup {
         return false;
     }
 
-    /** Marca o desmarca una cámara para guardarla en un grupo. */
+    /**
+     * Marca o desmarca una cámara para guardarla en un grupo.
+     *
+     * @param ctx contexto de la acción
+     * @param id identificador de la cámara
+     * @throws Exception si Telegram rechaza el envío o falla la red
+     */
     void toggleGroupCamera(Ctx ctx, String id) throws Exception {
         var selected = new ArrayList<>(ctx.s.groupCameras);
         if (!selected.remove(id)) {
@@ -188,6 +243,10 @@ final class FavoriteScreens extends ScreenGroup {
     /**
      * Paso 2: elegir el grupo. Ofrece los grupos del usuario, los nombres habituales que aún no tiene (casa, trabajo,
      * universidad) y escribir otro nombre. Sirve tanto para las cámaras cercanas marcadas como para mover un favorito.
+     *
+     * @param ctx contexto de la acción
+     * @param page página de la lista de grupos, desde 0
+     * @throws Exception si Telegram rechaza el envío o falla la red
      */
     void groupChoose(Ctx ctx, int page) throws Exception {
         var t = ctx.t;
@@ -223,18 +282,32 @@ final class FavoriteScreens extends ScreenGroup {
         if (current != 0) {
             keyboard.row(t.get("btn.noGroup"), "gp0");
         }
-        String what = favorite.map(f -> t.get("groups.chooseFavorite", Views.html(f.label())))
-                .orElse(ctx.v.count(ctx.s.groupCameras.size(), "groups.cameras"));
-        if (moving > 0) {
-            what += "\n" + t.get("groups.willMove", moving);
+        boolean single = favoriteId != 0 || !ctx.s.groupBack.isEmpty(); // Un favorito o la cámara que se veía.
+        String what;
+        if (favorite.isPresent()) {
+            what = t.get("groups.chooseFavorite", Views.html(favorite.get().label()));
+        } else if (single) {
+            what = feeds.cameras().get(ctx.s.groupCameras.getFirst())
+                    .map(c -> t.get("groups.chooseCamera", ctx.v.cameraTitle(c)))
+                    .orElse(ctx.v.count(1, "groups.cameras"));
+        } else {
+            what = ctx.v.count(ctx.s.groupCameras.size(), "groups.cameras");
         }
-        keyboard.add(back(ctx, favoriteId == 0 ? "ngl" : "fe:" + favoriteId).rows().getFirst());
-        out.text(ctx.target, t.get("groups.choose", what), keyboard);
+        if (moving > 0) {
+            what += "\n" + (single ? t.get("groups.willMoveOne") : t.get("groups.willMove", moving));
+        }
+        String back = !ctx.s.groupBack.isEmpty() ? ctx.s.groupBack : favoriteId == 0 ? "ngl" : "fe:" + favoriteId;
+        keyboard.add(back(ctx, back).rows().getFirst());
+        out.text(ctx.target, t.get(single ? "groups.chooseOne" : "groups.choose", what), keyboard);
     }
 
     /**
      * Aplica el grupo elegido: guarda las cámaras marcadas como favoritos de ese grupo (las que ya lo eran se mueven a
      * él) o mueve el favorito que se estaba editando. Con {@code groupId = 0} el favorito queda sin grupo.
+     *
+     * @param ctx contexto de la acción
+     * @param groupId identificador del grupo elegido, o 0 para ninguno
+     * @throws Exception si Telegram rechaza el envío o falla la red
      */
     void applyGroup(Ctx ctx, long groupId) throws Exception {
         var t = ctx.t;
@@ -268,8 +341,11 @@ final class FavoriteScreens extends ScreenGroup {
             }
             var saved = users.saveToGroup(ctx.user, batch, groupId);
             ctx.s.groupCameras = List.of();
+            ctx.s.groupBack = "";
             String name = users.group(ctx.user, groupId).map(UserRepository.Group::name).orElse("");
-            var toast = new StringBuilder(t.get("toast.savedToGroupCount", saved.added() + saved.moved(), name));
+            int count = saved.added() + saved.moved();
+            var toast = new StringBuilder(count == 1 ? t.get("toast.savedToGroup", name)
+                    : t.get("toast.savedToGroupCount", count, name));
             if (saved.moved() > 0) {
                 toast.append(" · ").append(t.get("toast.movedFromGroup", saved.moved()));
             }
@@ -284,12 +360,25 @@ final class FavoriteScreens extends ScreenGroup {
         group(ctx, groupId, 0);
     }
 
-    /** Favoritos (identificadores) de un grupo del usuario. */
+    /**
+     * Favoritos (identificadores) de un grupo del usuario.
+     *
+     * @param user identificador de Telegram del usuario
+     * @param groupId identificador del grupo
+     * @return los identificadores de sus favoritos
+     */
     List<Long> groupFavorites(long user, long groupId) {
         return users.favorites(user).stream().filter(f -> f.group() == groupId).map(Favorite::id).toList();
     }
 
-    /** Pantalla de un grupo: sus favoritos, el álbum con todas sus cámaras y las opciones del grupo. */
+    /**
+     * Pantalla de un grupo: sus favoritos, el álbum con todas sus cámaras y las opciones del grupo.
+     *
+     * @param ctx contexto de la acción
+     * @param id identificador del grupo
+     * @param page página, desde 0
+     * @throws Exception si Telegram rechaza el envío o falla la red
+     */
     void group(Ctx ctx, long id, int page) throws Exception {
         var t = ctx.t;
         var g = users.group(ctx.user, id);
@@ -305,10 +394,10 @@ final class FavoriteScreens extends ScreenGroup {
         }
         for (Favorite f : page(members, page, 8)) {
             keyboard.row((f.isSegment() ? "🛣️ " : "📷 ") + Views.shorten(f.label(), 40), "fo:" + f.id(),
-                    "✏️", "fe:" + f.id()).together();
+                    "✏️", "fe:" + f.id(), "🗑", "fd:" + f.id()).together();
         }
         pager(ctx, keyboard, "fg:" + id + ":", page, members.size(), 8);
-        keyboard.row(t.get("btn.renameGroup"), "fgr:" + id, t.get("btn.ungroup"), "fgd:" + id);
+        keyboard.row(t.get("btn.renameGroup"), "fgr:" + id, t.get("btn.removeGroup"), "fgx:" + id);
         keyboard.add(back(ctx, "favs:0").rows().getFirst());
         out.text(ctx.target, t.get("groups.title", Views.html(g.get().name()), ctx.v.count(cameras.size(),
                 "groups.cameras")), keyboard);
@@ -317,8 +406,10 @@ final class FavoriteScreens extends ScreenGroup {
     /**
      * Pide el nombre de un grupo.
      *
+     * @param ctx contexto de la acción
      * @param purpose {@code group-new} (grupo nuevo para lo que se está guardando) o {@code group-rename}
      * @param id      grupo que se renombra (0 si es nuevo)
+     * @throws Exception si Telegram rechaza el envío o falla la red
      */
     void askGroupName(Ctx ctx, String purpose, long id) throws Exception {
         ctx.s.prompt = purpose;
@@ -333,21 +424,109 @@ final class FavoriteScreens extends ScreenGroup {
         out.text(ctx.target, text, back(ctx, back));
     }
 
-    /** Nombre escrito por el usuario sin caracteres de control ni espacios sobrantes, y con {@code max} caracteres. */
+    /**
+     * Nombre escrito por el usuario sin caracteres de control ni espacios sobrantes, y con {@code max} caracteres.
+     *
+     * @param text texto escrito por el usuario
+     * @param max longitud máxima, en caracteres
+     * @return el nombre limpio (puede quedar vacío)
+     */
     static String cleanName(String text, int max) {
         String clean = text.replaceAll("[\\p{Cntrl}]", "").replaceAll("\\s+", " ").strip();
         return clean.isEmpty() ? "" : Views.shorten(clean, max);
     }
 
-    /** Pide confirmación antes de eliminar. */
+    /**
+     * Pide confirmación antes de eliminar.
+     *
+     * @param ctx contexto de la acción
+     * @param id identificador del favorito
+     * @throws Exception si Telegram rechaza el envío o falla la red
+     */
     void confirmRemove(Ctx ctx, long id) throws Exception {
         var favorite = users.favorite(ctx.user, id);
         if (favorite.isEmpty()) {
             favorites(ctx, 0);
             return;
         }
-        out.text(ctx.target, ctx.t.get("favorites.removeConfirm", Views.html(favorite.get().label())),
-                new Keyboard().row(ctx.t.get("btn.confirmRemove"), "fdy:" + id, ctx.t.get("btn.cancel"), "favs:0")
+        var f = favorite.get();
+        String cancel = f.grouped() ? "fg:" + f.group() : "favs:0";
+        out.text(ctx.target, ctx.t.get("favorites.removeConfirm", Views.html(f.label())),
+                new Keyboard().row(ctx.t.get("btn.confirmRemove"), "fdy:" + id, ctx.t.get("btn.cancel"), cancel)
                         .row(ctx.t.get("btn.home"), "menu"));
+    }
+
+    /**
+     * Elimina un favorito confirmado y vuelve a su grupo (si el grupo sigue teniendo favoritos) o a la lista de
+     * favoritos.
+     *
+     * @param ctx contexto de la acción
+     * @param id identificador del favorito
+     * @throws Exception si Telegram rechaza el envío o falla la red
+     */
+    void removeFavorite(Ctx ctx, long id) throws Exception {
+        long groupId = users.favorite(ctx.user, id).map(Favorite::group).orElse(0L);
+        users.removeFavorite(ctx.user, id);
+        ctx.toast = ctx.t.get("toast.removed");
+        if (groupId != 0 && users.group(ctx.user, groupId).isPresent()) {
+            group(ctx, groupId, 0);
+        } else {
+            favorites(ctx, 0);
+        }
+    }
+
+    /**
+     * Pide confirmación antes de eliminar un grupo con todos sus favoritos.
+     *
+     * @param ctx contexto de la acción
+     * @param id identificador del grupo
+     * @throws Exception si Telegram rechaza el envío o falla la red
+     */
+    void confirmRemoveGroup(Ctx ctx, long id) throws Exception {
+        var g = users.group(ctx.user, id);
+        if (g.isEmpty()) {
+            favorites(ctx, 0);
+            return;
+        }
+        var t = ctx.t;
+        out.text(ctx.target, t.get("groups.removeConfirm", Views.html(g.get().name()),
+                ctx.v.count(g.get().favorites(), "groups.favorites")), new Keyboard()
+                .row(t.get("btn.confirmRemove"), "fgxy:" + id, t.get("btn.cancel"), "fg:" + id)
+                .row(t.get("btn.home"), "menu"));
+    }
+
+    /**
+     * Elimina un grupo con todos sus favoritos (ya confirmado) y vuelve a la lista de favoritos.
+     *
+     * @param ctx contexto de la acción
+     * @param id identificador del grupo
+     * @throws Exception si Telegram rechaza el envío o falla la red
+     */
+    void removeGroup(Ctx ctx, long id) throws Exception {
+        String name = users.group(ctx.user, id).map(UserRepository.Group::name).orElse("");
+        int removed = users.deleteGroup(ctx.user, id);
+        if (removed > 0) {
+            ctx.toast = ctx.t.get("toast.groupRemoved", name, ctx.v.count(removed, "groups.favorites"));
+        }
+        favorites(ctx, 0);
+    }
+
+    /**
+     * «Guardar en un grupo» desde la ficha de una cámara: elige el grupo de la cámara que se está viendo (si ya era
+     * favorita, se mueve a ese grupo). «Atrás» vuelve a la cámara.
+     *
+     * @param ctx contexto de la acción
+     * @param cameraId identificador de la cámara
+     * @throws Exception si Telegram rechaza el envío o falla la red
+     */
+    void cameraToGroup(Ctx ctx, String cameraId) throws Exception {
+        if (feeds.cameras().get(cameraId).isEmpty()) {
+            ctx.toast = ctx.t.get("toast.cameraGone");
+            return;
+        }
+        ctx.s.groupCameras = List.of(cameraId);
+        ctx.s.groupFavorite = 0;
+        ctx.s.groupBack = "cam:" + cameraId;
+        groupChoose(ctx, 0);
     }
 }

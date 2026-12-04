@@ -1,6 +1,6 @@
 # 🚦 Vista Vial
 
-**Bot de Telegram para consultar las cámaras de tráfico y las incidencias de la DGT, casi en tiempo real.**
+**Bot de Telegram para consultar las cámaras de tráfico y las incidencias de toda España, casi en tiempo real.**
 
 [![CI](https://github.com/mpitamer/vistavialbot/actions/workflows/ci.yml/badge.svg)](https://github.com/mpitamer/vistavialbot/actions/workflows/ci.yml)
 [![Versión](https://img.shields.io/github/v/release/mpitamer/vistavialbot?label=versi%C3%B3n)](https://github.com/mpitamer/vistavialbot/releases/latest)
@@ -9,7 +9,7 @@
 [![Licencia: MIT](https://img.shields.io/badge/licencia-MIT-green)](LICENSE)
 
 Vista Vial muestra la imagen de cualquiera de las casi 2.000 cámaras de la DGT por carretera, punto kilométrico y
-sentido, resume las incidencias activas (cortes, obras, accidentes, meteorología, puertos de montaña) y te dice qué hay
+sentido, además de las de Cataluña y el País Vasco, resume las incidencias activas (cortes, obras, accidentes, meteorología, puertos de montaña) y te dice qué hay
 cerca de tu ubicación. Está pensado para consultarse **antes de salir o con el vehículo detenido**: si detecta que te
 desplazas, pide confirmar que viajas como acompañante (sin conducir) antes de enviar imágenes.
 
@@ -22,13 +22,15 @@ desplazas, pide confirmar que viajas como acompañante (sin conducir) antes de e
 | --- | --- |
 | 📷 **Cámaras** | Por tipo de vía → carretera → tramo de PK → sentido, o escribiendo `A-6 km 20`. Navegación al PK anterior y siguiente, sentido contrario, mapa y álbum de hasta 10 imágenes. |
 | 📍 **Cerca de mí** | Envía tu ubicación (o cualquier punto del mapa) y recibe las cámaras más cercanas, el semáforo de la zona, las incidencias y los paneles de mensaje variable. |
+| 🏘️ **Por municipio** | Escribe el nombre de cualquiera de los 8.132 municipios de España (`Getafe`, `/cerca Donostia`) y verás lo mismo que en «Cerca de mí» alrededor de él. Sin tildes, en cualquier lengua oficial y con solo el principio del nombre; si varios se llaman igual, eliges. |
 | ⚠️ **Incidencias** | Por ubicación, provincia, carretera o en tus favoritos, con fichas claras: tipo, tramo, sentido, municipio, detalle, gravedad y horario. Los cortes largos se tienen en cuenta en todo su tramo, no solo en su inicio. |
 | ❄️ **Puertos y cadenas** | Incidencias de vialidad invernal: nieve, hielo, cadenas. |
-| ⭐ **Favoritos** | Guarda cámaras o tramos completos, cámbiales el nombre y ordénalos en grupos («Casa», «Trabajo»…) para ver de una vez todas las cámaras de un lugar. Desde «Cerca de mí» puedes guardar varias cámaras cercanas en un grupo. |
+| ⭐ **Favoritos** | Guarda cámaras o tramos completos, cámbiales el nombre y ordénalos en grupos («Casa», «Trabajo»…) para ver de una vez todas las cámaras de un lugar. Desde «Cerca de mí» puedes guardar varias cámaras cercanas en un grupo, y desde la ficha de cualquier cámara, guardarla en el grupo que elijas. Dentro de un grupo puedes borrar una cámara concreta o eliminar el grupo entero con sus cámaras. |
 | 🔔 **Mi trayecto** | Alertas programadas («de lunes a viernes a las 07:40») con las cámaras e incidencias de tus favoritos. |
 | 🚨 **Avisos** | Notificación automática de nuevos cortes y accidentes en tus favoritos, y de los que empeoran. |
 | 🛣️ **Ruta** | Cámaras e incidencias entre dos puntos elegidos en el mapa. |
 | 🔗 **Modo inline** | Comparte una cámara en cualquier chat: `@vistavialbot A-6 km 20`. |
+| 🗺️ **Toda España** | Cataluña y el País Vasco, donde la DGT no gestiona el tráfico, se cubren con los datos de sus organismos: cámaras e incidencias del Servei Català de Trànsit, del Gobierno Vasco y de la Diputación Foral de Bizkaia. Lo que allí funciona distinto (cámaras sin sentido, incidencias sin gravedad, sin paneles) se explica en un aviso al consultar esas zonas. |
 | ⚙️ **Ajustes** | Radio de búsqueda, número de cámaras, sentido preferido, avisos, idioma (español / inglés) y lectura sin emojis. Cada opción muestra su valor y explica para qué sirve. |
 
 ### Accesibilidad
@@ -91,6 +93,38 @@ descargadas. Abre el chat del bot y envía `/start`. Para detenerlo, cierra la v
 Los registros se guardan en `logs/vistavialbot.log` (rotación diaria, 14 días) y los datos de los usuarios en
 `data/vistavial.db`.
 
+### Funcionamiento permanente en Windows 10/11
+
+Para que el bot funcione siempre, sin ventana abierta y aunque nadie inicie sesión, abre PowerShell **como
+administrador** en la carpeta del bot y ejecuta:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File windows\servicio.ps1 instalar
+```
+
+Se crea la tarea programada «Vista Vial», que arranca el bot al encender el equipo, lo vuelve a arrancar a los
+30 segundos si se detiene y comprueba cada 5 minutos que sigue en marcha (por ejemplo, al salir de la suspensión).
+Funciona con la cuenta del usuario actual y sin guardar su contraseña. Cierra antes cualquier ventana de `run.bat`:
+Telegram no admite dos copias del mismo bot a la vez.
+
+| Acción | Orden (en `windows\`) |
+| --- | --- |
+| Ver si está en marcha (no necesita administrador) | `servicio.ps1 estado` |
+| Detenerlo (no vuelve a arrancar hasta `iniciar`) | `servicio.ps1 detener` |
+| Reanudarlo | `servicio.ps1 iniciar` |
+| Quitar la tarea y volver a `run.bat` | `servicio.ps1 desinstalar` |
+
+Cada arranque y parada queda en `logs\vigilante.log`. Para actualizar el bot: `detener`, sustituir
+`vistavialbot.jar` e `iniciar`. El equipo no debe suspenderse: en **Configuración › Sistema › Inicio/apagado y
+batería › Suspender**, elige «Nunca» con el equipo enchufado (la instalación avisa si no es así).
+
+### Copias de seguridad
+
+El bot copia cada día la base de datos de usuarios en `data/backups/vistavial-AAAA-MM-DD.db`, sin detenerse, y
+conserva las 14 más recientes (`backup.dir` y `backup.keep` en la configuración; `backup.keep=0` las desactiva). Si el
+equipo está apagado a medianoche, la copia del día se hace al encenderlo. Para restaurar una: detén el bot, copia la
+que quieras sobre `data/vistavial.db`, borra `data/vistavial.db-wal` y `data/vistavial.db-shm` si existen, y arráncalo.
+
 ### Compilar desde el código fuente
 
 ```sh
@@ -105,7 +139,7 @@ Genera `target/vistavialbot.jar` y una copia en la raíz del proyecto, lista par
 | --- | --- |
 | `/start` | Inicio y menú principal |
 | `/camaras` | Cámaras por carretera y punto kilométrico |
-| `/cerca` | Cámaras e incidencias cerca de ti |
+| `/cerca` | Cámaras e incidencias cerca de ti (o de un municipio: `/cerca Getafe`) |
 | `/incidencias` | Incidencias por zona o carretera |
 | `/puertos` | Puertos de montaña y vialidad invernal |
 | `/favoritos` | Tus cámaras y tramos guardados |
@@ -116,7 +150,9 @@ Genera `target/vistavialbot.jar` y una copia en la raíz del proyecto, lista par
 
 Los usuarios indicados en `admin.chat.ids` disponen además de `/stats` (uso y estado de cada fuente) y `/recargar`.
 
-También puedes escribir directamente `A-6 km 20`, `ap7 300 decreciente`, `N-I 101,5` o solo `A-6`.
+También puedes escribir directamente `A-6 km 20`, `ap7 300 decreciente`, `N-I 101,5`, solo `A-6` o un municipio
+(`Getafe`). `/camaras` e `/incidencias` admiten lo mismo detrás (`/camaras A-6`, `/incidencias Madrid`), y
+`/carreteras` es otro nombre de `/camaras`.
 
 ## Fuentes de datos
 
@@ -125,14 +161,28 @@ También puedes escribir directamente `A-6 km 20`, `ap7 300 decreciente`, `N-I 1
 | Cámaras | [DGT · DATEX II 3.7](https://nap.dgt.es/dataset/camaras-dgt-datex2-v3-7) | cada 3 h |
 | Incidencias | [DGT · DATEX II 3.7](https://nap.dgt.es/dataset/incidencias-dgt-datex2-v3-7) | cada 3 min |
 | Paneles de mensaje variable | DGT · DATEX II 3.7 (ubicación y mensajes) | cada 3 min |
-| Cámaras de Cataluña | [Servei Català de Trànsit](https://www.gencat.cat/transit/opendata/cameres.xml) (opcional, activado) | cada 3 h |
-| Cámaras de Vitoria-Gasteiz | Ayuntamiento de Vitoria-Gasteiz (opcional, desactivado) | cada 3 h |
+| Cámaras de Cataluña | [Servei Català de Trànsit](https://www.gencat.cat/transit/opendata/cameres.xml) (`sct.enabled`, activado) | cada 3 h |
+| Incidencias de Cataluña | Servei Català de Trànsit, republicadas por la DGT en [DATEX II 1.0](https://nap.dgt.es/datex2/sct/SituationPublication/all/content.xml) (`sct.enabled`) | cada 3 min |
+| Cámaras del País Vasco | [Open Data Euskadi](https://api.euskadi.eus/traffic/v1.0/cameras): Gobierno Vasco y Diputación Foral de Bizkaia (`euskadi.enabled`, activado) | cada 3 h |
+| Incidencias del País Vasco | Gobierno Vasco, republicadas por la DGT en [DATEX II 1.0](https://nap.dgt.es/datex2/dt-gv/SituationPublication/all/content.xml) (`euskadi.enabled`) | cada 3 min |
+| Cámaras de Vitoria-Gasteiz | Ayuntamiento de Vitoria-Gasteiz (`vitoria.enabled`, desactivado) | cada 3 h |
+| Municipios | [Relación de municipios del INE](https://www.ine.es/daco/daco42/codmun/codmun_ind.htm) y, para su posición, habitantes y nombres en otras lenguas, [Wikidata](https://www.wikidata.org) (dominio público) | incluidos en el programa; se regeneran con `tools\municipios\descargar.ps1` |
 
 Datos abiertos del [Punto de Acceso Nacional de Tráfico](https://nap.dgt.es), reutilizados conforme al
 [aviso legal de la DGT](https://www.dgt.es/contenido/aviso-legal/). Los mensajes del bot indican siempre la fuente.
 
-**Cobertura.** La DGT no gestiona el tráfico de Cataluña ni del País Vasco, que tienen sus propios organismos. Allí las
-incidencias pueden estar incompletas, y el bot lo indica cuando la ubicación consultada cae en esas comunidades.
+**Cobertura.** La DGT no gestiona el tráfico de Cataluña ni del País Vasco, que tienen sus propios organismos.
+Allí el bot usa sus cámaras y sus incidencias, que se combinan con las de la DGT (sin repetir las que la DGT también
+publica), y lo indica con un aviso cuando la zona consultada cae en esas comunidades. Diferencias con el resto de
+España:
+
+- **Cámaras sin sentido**: ninguna de las dos fuentes indica hacia qué sentido enfoca cada cámara, así que no se
+  ofrece la del sentido contrario. En el País Vasco no hay cámaras urbanas de Bilbao ni de Vitoria-Gasteiz (sus
+  servidores no ofrecen las imágenes), y algunas del Gobierno Vasco se actualizan solo cada media hora.
+- **Incidencias sin gravedad**: el semáforo se basa solo en el tipo (corte, accidente, retención…). El Servei Català
+  de Trànsit no indica el sentido de las que afectan a uno solo, y algunas incidencias se publican sin coordenadas:
+  aparecen al consultar su carretera y, si hay una cámara a menos de 2 km de su PK, también en «Cerca de mí».
+- **Sin paneles**: sus organismos no publican los mensajes de los paneles de mensaje variable.
 
 ## Imágenes siempre recientes
 
@@ -152,14 +202,34 @@ sin saturar esa infraestructura:
 
 ## Muchos usuarios a la vez
 
-- Cada usuario tiene su «carril» (hilo virtual): sus acciones se procesan en orden y las de usuarios distintos en
-  paralelo.
+- Cada usuario tiene su propio «carril» (un hilo virtual mientras tiene algo pendiente): sus acciones se procesan en
+  orden y las de usuarios distintos en paralelo, sin que una descarga lenta de uno retrase a los demás.
 - Cada imagen se sube a Telegram una sola vez: si otros usuarios piden la misma cámara y no ha cambiado, se reenvía
   por su `file_id`.
-- Los envíos se reparten con un límite global (25 por segundo) para respetar los límites de Telegram, y cada usuario
-  puede hacer hasta 30 acciones por minuto.
+- Telegram admite unos 30 mensajes por segundo para todo el bot; Vista Vial envía como mucho 25 y **da prioridad a
+  quien está usando el bot**: las alertas programadas y los avisos usan el ritmo que sobra, así que cientos de alertas
+  a la misma hora no retrasan las respuestas. Cada usuario puede hacer hasta 30 acciones por minuto.
+- Los avisos de incidencias se calculan para todos los suscritos con una consulta para sus favoritos y otra por
+  usuario afectado, comparando cada favorito solo con las incidencias de su carretera.
 - Las preferencias se guardan en memoria y las estadísticas se escriben en bloque; las sesiones inactivas se liberan.
-- Las alertas de la misma hora se entregan en paralelo y no se pierden si el equipo estuvo ocupado unos minutos.
+- Las alertas de la misma hora se entregan en paralelo (16 a la vez) y no se pierden si el equipo estuvo ocupado unos
+  minutos. Una alerta que espera turno no ocupa el carril de su usuario: lo que este pida mientras tanto no queda
+  detrás.
+
+Medido con la prueba de carga (`LoadIT`, en un PC normal, con 5.000 usuarios, 15.000 favoritos y un Telegram simulado
+con la latencia de una red doméstica):
+
+| Situación | Resultado |
+| --- | --- |
+| Quien usa el bot mientras salen 600 alertas a la vez | respuesta en 0,14 s (antes de esta versión, hasta 1,5 min) |
+| Quien consulta algo mientras se le envía su propia alerta | respuesta en 0,6 s (como mucho 1,2 s) |
+| Recalcular los avisos de los 5.000 usuarios con cada parte nuevo | 0,7 s (antes, 2,4 s) |
+| 600 alertas programadas a la misma hora | 100 s: el límite de Telegram (25 mensajes por segundo) |
+| 300 personas escribiendo en el mismo segundo | mediana 6 s, la última 12 s: también el límite de Telegram |
+
+El límite real para un PC doméstico es, por tanto, el de Telegram: unos 25 mensajes por segundo en total. Con uso
+normal (cada persona hace unas pocas consultas al día, repartidas) eso da para muchos miles de usuarios; lo que se nota
+son los picos de muchas alertas a la misma hora, que tardan más en llegar, no las respuestas.
 
 ## Arquitectura
 
@@ -183,8 +253,9 @@ src/main/java/es/vistavial/
 ## Pruebas
 
 ```sh
-mvn verify                                                            # 111 pruebas unitarias y de flujo
+mvn verify                                                            # 172 pruebas unitarias y de flujo
 mvn test -Dtest=LiveDgtIT -Dsurefire.failIfNoSpecifiedTests=false     # integración con los datos reales de la DGT
+mvn test -Dtest=LoadIT -Dsurefire.failIfNoSpecifiedTests=false        # carga: 5.000 usuarios simulados (unos 2 min)
 ```
 
 Las pruebas de flujo recorren cada pantalla contra un Telegram simulado que valida el HTML, las longitudes máximas y
@@ -201,6 +272,7 @@ provincias y una muestra de cámaras en ambos idiomas.
 | `Unable to establish loopback connection` | Lo resuelve el propio bot usando `data/tmp`. Si persiste, arranca con `java -Djdk.net.unixdomain.tmpdir=C:\ruta\corta -jar vistavialbot.jar`. |
 | Una cámara «no está disponible» | La DGT no ofrece imagen en ese momento (mantenimiento o fuera de servicio). Prueba la cámara cercana que propone el bot. |
 | Las alertas no llegan | El bot debe estar en marcha a la hora programada (el equipo encendido y sin suspender). |
+| El bot se detuvo con la tarea programada | `windows\servicio.ps1 estado` muestra las últimas líneas de `logs\vigilante.log`; el motivo suele estar en `logs\vistavialbot.log` o en `logs\vigilante-errores.log`. |
 | Fuente `vitoria` con error de certificado | El servidor municipal no envía la cadena completa de certificados. Déjala desactivada (`vitoria.enabled=false`). |
 
 ## Autor

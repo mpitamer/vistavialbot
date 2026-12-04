@@ -232,6 +232,13 @@ class DgtParsersTest {
         assertEquals("C-58", sct.getFirst().road());
         assertEquals(41.46672443, sct.getFirst().point().lat(), 1e-9);
         assertEquals(1.82, sct.getFirst().pk(), 1e-9);
+        assertEquals("https://mct.gencat.cat/mct2bo/RenderService?sctidcam=nc85.gif", sct.getFirst().imageUrl(),
+                "Ese servidor ya solo atiende por HTTPS");
+        assertEquals("sct-" + java.util.UUID.nameUUIDFromBytes(
+                "http://mct.gencat.cat/mct2bo/RenderService?sctidcam=nc85.gif".getBytes(StandardCharsets.UTF_8))
+                .toString().substring(0, 13), sct.getFirst().id(), "Mismo identificador que antes: favoritos intactos");
+        assertEquals("https://emap.terrassa.cat/it_terrassa/cam01.jpeg?a=1",
+                RegionalParsers.sctImage("https://emap.terrassa.cat/it_terrassa/cam01.jpeg?a=1 \r\n"));
         var vitoria = RegionalParsers.vitoria(resource("vitoria.json")).rows();
         assertEquals("Aguirrelanda-Portal de Arriaga", vitoria.getFirst().destination());
     }

@@ -20,14 +20,17 @@ public record RoadQuery(String road, double pk, Direction direction) {
 
     /**
      * Carretera (letras y número, o «N» y número romano), PK opcionalmente precedido de «km» o «pk» y sentido opcional.
+     * El número de la carretera se lee entero (cuantificador posesivo): si no, {@code C-32} se partía en la carretera
+     * C-3 y el PK 2.
      */
     private static final Pattern QUERY = Pattern.compile(
-            "(?iu)^\\s*([a-zñ]{1,5}\\s*-?\\s*\\d+[a-z]?|n\\s*-?\\s*[ivx]{1,4})\\s*(?:,|\\s)?\\s*(?:(?:km|pk|p\\.k\\.)\\s*)?"
+            "(?iu)^\\s*([a-zñ]{1,5}\\s*-?\\s*\\d++[a-z]?|n\\s*-?\\s*[ivx]{1,4})\\s*(?:,|\\s)?\\s*(?:(?:km|pk|p\\.k\\.)\\s*)?"
                     + "(\\d+(?:[.,]\\d+)?)\\s*(creciente|decreciente|ambos|ambas|\\+|-)?\\s*$");
 
     /**
      * Interpreta un texto escrito por el usuario.
      *
+     * @param text texto escrito por el usuario (p. ej. «A-6 km 20 creciente»)
      * @return la consulta, o vacío si el texto no tiene la forma «carretera + PK»
      */
     public static Optional<RoadQuery> parse(String text) {

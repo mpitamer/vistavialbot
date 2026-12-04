@@ -8,9 +8,23 @@ import java.util.Locale;
 
 /** Gravedad publicada por la fuente (DATEX II {@code severity} / {@code overallSeverity}). */
 public enum Severity {
-    UNKNOWN, LOW, MEDIUM, HIGH, HIGHEST;
+    /** La fuente no la publica (el Servei Català de Trànsit y el Gobierno Vasco, por ejemplo). */
+    UNKNOWN,
+    /** Baja ({@code low} o {@code lowest}). */
+    LOW,
+    /** Media. */
+    MEDIUM,
+    /** Alta. */
+    HIGH,
+    /** Máxima ({@code highest} o {@code veryHigh}). */
+    HIGHEST;
 
-    /** Interpreta un valor DATEX II; los desconocidos se tratan como {@link #UNKNOWN}. */
+    /**
+     * Interpreta un valor DATEX II; los desconocidos se tratan como {@link #UNKNOWN}.
+     *
+     * @param raw valor publicado; puede ser {@code null}
+     * @return la gravedad
+     */
     public static Severity parse(String raw) {
         if (raw == null) {
             return UNKNOWN;
@@ -24,7 +38,12 @@ public enum Severity {
         };
     }
 
-    /** La mayor de las dos gravedades. */
+    /**
+     * La mayor de las dos gravedades.
+     *
+     * @param other la otra gravedad
+     * @return la mayor de las dos
+     */
     public Severity max(Severity other) {
         return other.ordinal() > ordinal() ? other : this;
     }

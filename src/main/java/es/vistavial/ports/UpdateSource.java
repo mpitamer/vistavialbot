@@ -15,7 +15,12 @@ import java.util.function.Consumer;
  */
 public interface UpdateSource extends AutoCloseable {
 
-    /** Bloquea el hilo actual entregando actualizaciones hasta que se llame a {@link #close()}. */
+    /**
+     * Bloquea el hilo actual entregando actualizaciones hasta que se llame a {@link #close()}.
+     *
+     * @param receiver recibe cada actualización, en el orden en que llega
+     * @throws Exception si la fuente no puede arrancar o falla de forma irrecuperable
+     */
     void run(Consumer<JsonNode> receiver) throws Exception;
 
     @Override

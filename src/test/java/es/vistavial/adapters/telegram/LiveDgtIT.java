@@ -28,8 +28,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 /**
- * Prueba de integración con los datos reales de la DGT (requiere Internet). Recorre todas las pantallas con un
- * Telegram falso que valida HTML, longitudes y botones de cada mensaje.
+ * Prueba de integración con los datos reales de la DGT, del Servei Català de Trànsit y de Open Data Euskadi (requiere
+ * Internet). Recorre todas las pantallas con un Telegram falso que valida HTML, longitudes y botones de cada mensaje.
  *
  * <pre>mvn test -Dtest=LiveDgtIT -Dsurefire.failIfNoSpecifiedTests=false</pre>
  */
@@ -58,7 +58,9 @@ class LiveDgtIT {
             long deadline = System.currentTimeMillis() + 90_000;
             while (System.currentTimeMillis() < deadline && (feeds.cameras().size() < 1000
                     || feeds.updated(TrafficSource.INCIDENTS) == null || feeds.updated(TrafficSource.PANELS) == null
-                    || feeds.updated("sct") == null)) {
+                    || feeds.updated("sct") == null || feeds.updated("euskadi") == null
+                    || feeds.updated(TrafficSource.SCT_INCIDENTS) == null
+                    || feeds.updated(TrafficSource.EUSKADI_INCIDENTS) == null)) {
                 Thread.sleep(500);
             }
             System.out.println("Fuentes: " + feeds.status());
@@ -67,6 +69,11 @@ class LiveDgtIT {
             // haya leído correctamente.
             assertTrue(feeds.status().get(TrafficSource.INCIDENTS).healthy(), "Parte de incidencias de la DGT");
             assertTrue(feeds.cameras().all().stream().anyMatch(c -> c.source().startsWith("Servei")), "SCT");
+            assertTrue(feeds.cameras().all().stream().anyMatch(c -> c.source().equals("Gobierno Vasco")), "Euskadi");
+            for (String source : List.of("sct", "euskadi", TrafficSource.SCT_INCIDENTS,
+                    TrafficSource.EUSKADI_INCIDENTS)) {
+                assertTrue(feeds.status().get(source).healthy(), "Fuente autonómica " + source);
+            }
 
             users.update(1, Setting.ACCEPTED, true);
             for (String language : List.of("es", "en")) {
@@ -113,6 +120,31 @@ class LiveDgtIT {
             press(bot, "nx:" + c.id());
             press(bot, "op:" + c.id());
         }
+        // Cataluña y el País Vasco: cámaras de cada organismo (descarga real de sus imágenes), carreteras con
+        // cámaras sin PK y búsquedas por texto.
+        for (String prefix : List.of("sct-", "eus-")) {
+            feeds.cameras().all().stream().filter(c -> c.id().startsWith(prefix))
+                    .sorted(Comparator.comparing(Camera::id)).limit(6).forEach(c -> press(bot, "cam:" + c.id()));
+        }
+        var mixed = feeds.cameras().roadNames().stream()
+                .filter(r -> feeds.cameras().road(r).stream().anyMatch(Camera::hasPk)
+                        && feeds.cameras().road(r).stream().anyMatch(c -> !c.hasPk()))
+                .toList();
+        mixed.forEach(r -> press(bot, "rnp:" + Roads.key(r) + ":0"));
+        System.out.println("Carreteras con cámaras con y sin PK: " + mixed.stream()
+                .map(r -> r + " (" + feeds.cameras().road(r).stream().filter(c -> !c.hasPk()).count() + " sin PK)")
+                .toList());
+        System.out.println("Carreteras solo con cámaras sin PK: " + feeds.cameras().roadNames().stream()
+                .filter(r -> feeds.cameras().road(r).stream().noneMatch(Camera::hasPk))
+                .map(r -> r + " (" + feeds.cameras().road(r).size() + ")").toList());
+        send(bot, "C-32");
+        for (String municipality : List.of("Getafe", "/cerca Donostia", "/cerca Mieres", "/cerca alcala", "Girona",
+                "/carreteras A Coruña", "/cerca xyzzy")) {
+            send(bot, municipality);
+        }
+        press(bot, "mun:33037");
+        send(bot, "A-8 km 100");
+        send(bot, "GI-20");
         send(bot, "A-6 km 20");
         send(bot, "AP-7 km 300 decreciente");
         send(bot, "N-I 101");
@@ -129,9 +161,9 @@ class LiveDgtIT {
         for (int page = 0; page < 3; page++) {
             press(bot, "iw:" + page);
         }
-        // Ubicaciones: Madrid, Barcelona, Bilbao, Sevilla, Puerto de Navacerrada.
+        // Ubicaciones: Madrid, Barcelona, Bilbao, Donostia, Girona, Sevilla, Puerto de Navacerrada.
         for (double[] p : new double[][] {{40.4168, -3.7038}, {41.3874, 2.1686}, {43.2630, -2.9350},
-                {37.3891, -5.9845}, {40.7930, -4.0128}}) {
+                {43.3183, -1.9812}, {41.9794, 2.8214}, {37.3891, -5.9845}, {40.7930, -4.0128}}) {
             location(bot, p[0], p[1]);
             press(bot, "in:0");
             press(bot, "in:1");

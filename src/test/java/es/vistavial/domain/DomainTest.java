@@ -19,6 +19,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 /** Pruebas del modelo de dominio. */
 class DomainTest {
 
+    /** Interpreta las formas habituales de escribir carretera, PK y sentido. */
     @ParameterizedTest
     @CsvSource(delimiter = '|', value = {
             "A-6 km 20        | A6   | 20    | ",
@@ -29,7 +30,6 @@ class DomainTest {
             "A-62, 25         | A62  | 25    | ",
             "A-6 20 +         | A6   | 20    | UP",
             "cv-35 km 12 ambos | CV35 | 12   | BOTH"})
-    /** Interpreta las formas habituales de escribir carretera, PK y sentido. */
     void parsesRoadQueries(String text, String road, double pk, Direction direction) {
         var query = RoadQuery.parse(text).orElseThrow();
         assertEquals(road, query.road());
@@ -42,6 +42,9 @@ class DomainTest {
     void rejectsTextThatIsNotARoadQuery() {
         assertTrue(RoadQuery.parse("hola").isEmpty());
         assertTrue(RoadQuery.parse("A-6").isEmpty());
+        assertTrue(RoadQuery.parse("C-32").isEmpty(), "Una carretera de dos cifras no es «C-3 km 2»");
+        assertTrue(RoadQuery.parse("A-62").isEmpty());
+        assertTrue(RoadQuery.parse("AP-68").isEmpty());
         assertTrue(RoadQuery.parse("Madrid 20").isEmpty());
         assertTrue(RoadQuery.parse(null).isEmpty());
         assertNull(RoadQuery.parse("A-6 km 20").orElseThrow().direction());

@@ -56,7 +56,11 @@ final class Ctx {
         this.callbackId = callbackId;
     }
 
-    /** El usuario se desplaza y no ha confirmado que viaja como acompañante. */
+    /**
+     * El usuario se desplaza y no ha confirmado que viaja como acompañante.
+     *
+     * @return {@code true} si hay que pedirle confirmación antes de mostrar imágenes
+     */
     boolean needsConsent() {
         return screens.motion.needsConsent(user, screens.clock.get().getEpochSecond());
     }
@@ -65,6 +69,8 @@ final class Ctx {
      * Confirma la pulsación a Telegram en este momento, con {@code text} como notificación breve (puede estar
      * vacío). Las acciones que descargan varias imágenes lo hacen al empezar: si esperasen a terminar, el botón se
      * quedaría «cargando» y Telegram descartaría la respuesta pasados unos segundos.
+     *
+     * @param text notificación breve, o cadena vacía
      */
     void ackNow(String text) {
         if (!acked && callbackId != null) {
@@ -73,7 +79,11 @@ final class Ctx {
         }
     }
 
-    /** El usuario confirmó que viaja como acompañante en su ubicación en directo actual. */
+    /**
+     * El usuario confirmó que viaja como acompañante en su ubicación en directo actual.
+     *
+     * @return {@code true} si lo confirmó
+     */
     boolean passenger() {
         return screens.motion.isPassenger(user, screens.clock.get().getEpochSecond());
     }
@@ -81,6 +91,9 @@ final class Ctx {
     /**
      * Marca de la opción elegida. En lectura simplificada los emojis se eliminan, así que se usa «✓», que no es un
      * emoji y los lectores de pantalla leen como «marca de verificación».
+     *
+     * @param on {@code true} si la opción está elegida
+     * @return la marca seguida de un espacio («✓ » o «✅ »), o cadena vacía si no está elegida
      */
     String mark(boolean on) {
         return on ? (prefs.plainText() ? "✓ " : "✅ ") : "";

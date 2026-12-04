@@ -29,7 +29,11 @@ abstract class ScreenGroup {
     /** Imágenes de las cámaras. */
     final ImageProvider images;
 
-    /** Toma los servicios compartidos del bot. */
+    /**
+     * Toma los servicios compartidos del bot.
+     *
+     * @param screens servicios compartidos y demás grupos de pantallas
+     */
     ScreenGroup(Screens screens) {
         this.screens = screens;
         this.out = screens.out;
@@ -38,17 +42,34 @@ abstract class ScreenGroup {
         this.images = screens.images;
     }
 
-    /** Teclado con un único botón «🏠 Menú». */
+    /**
+     * Teclado con un único botón «🏠 Menú».
+     *
+     * @param ctx contexto de la acción
+     * @return el teclado
+     */
     static Keyboard home(Ctx ctx) {
         return new Keyboard().row(ctx.t.get("btn.home"), "menu");
     }
 
-    /** Fila estándar «‹ Atrás» (a {@code action}) y «🏠 Menú». */
+    /**
+     * Fila estándar «‹ Atrás» (a {@code action}) y «🏠 Menú».
+     *
+     * @param ctx contexto de la acción
+     * @param action acción del botón «Atrás»
+     * @return el teclado
+     */
     static Keyboard back(Ctx ctx, String action) {
         return new Keyboard().row(ctx.t.get("btn.back"), action, ctx.t.get("btn.home"), "menu");
     }
 
-    /** Comprueba que ya se descargó el catálogo de cámaras; si no, avisa al usuario y devuelve {@code false}. */
+    /**
+     * Comprueba que ya se descargó el catálogo de cámaras; si no, avisa al usuario y devuelve {@code false}.
+     *
+     * @param ctx contexto de la acción
+     * @return {@code true} si el catálogo está disponible
+     * @throws Exception si Telegram rechaza el envío o falla la red
+     */
     boolean catalogReady(Ctx ctx) throws Exception {
         if (feeds.cameras().size() > 0) {
             return true;
@@ -57,7 +78,15 @@ abstract class ScreenGroup {
         return false;
     }
 
-    /** Elementos de la página {@code page} (desde 0) con {@code size} elementos por página. */
+    /**
+     * Elementos de la página {@code page} (desde 0) con {@code size} elementos por página.
+     *
+     * @param <T> tipo de los elementos
+     * @param list lista completa
+     * @param page página, desde 0
+     * @param size elementos por página
+     * @return los elementos de la página (vacía si la página no existe)
+     */
     static <T> List<T> page(List<T> list, int page, int size) {
         int from = Math.max(0, page) * size;
         return from >= list.size() ? List.of() : list.subList(from, Math.min(list.size(), from + size));
@@ -66,7 +95,12 @@ abstract class ScreenGroup {
     /**
      * Añade la fila de paginación si hay más de una página.
      *
+     * @param ctx contexto de la acción
+     * @param keyboard teclado al que se añade la fila
      * @param prefix acción de las páginas, a la que se añade el número de página
+     * @param page página actual, desde 0
+     * @param total número total de elementos
+     * @param size elementos por página
      */
     static void pager(Ctx ctx, Keyboard keyboard, String prefix, int page, int total, int size) {
         int pages = (total + size - 1) / size;
@@ -85,7 +119,12 @@ abstract class ScreenGroup {
         keyboard.add(row);
     }
 
-    /** Transformación de los textos de botones según la lectura simplificada del usuario. */
+    /**
+     * Transformación de los textos de botones según la lectura simplificada del usuario.
+     *
+     * @param ctx contexto de la acción
+     * @return la transformación (identidad si no usa lectura simplificada)
+     */
     static UnaryOperator<String> plainFilter(Ctx ctx) {
         return ctx.prefs.plainText() ? Messenger::plainLabel : s -> s;
     }

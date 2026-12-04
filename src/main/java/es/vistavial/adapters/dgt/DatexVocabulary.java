@@ -19,34 +19,36 @@ public final class DatexVocabulary {
 
     /** Códigos de corte de la vía o de una calzada. */
     private static final Set<String> CLOSURE = Set.of("roadclosed", "carriagewayclosures", "carriagewayclosed",
-            "roadclosure", "closedpermanentlyforthewinter");
+            "roadclosure", "closedpermanentlyforthewinter", "roadblocked");
     /** Códigos de retención. */
     private static final Set<String> CONGESTION = Set.of("slowtraffic", "stationarytraffic", "queuingtraffic",
-            "heavytraffic", "trafficjam", "stopandgo");
+            "heavytraffic", "trafficjam", "stopandgo", "abnormaltraffic");
     /** Códigos de vialidad invernal. */
     private static final Set<String> WINTER = Set.of("snowfall", "snowonroad", "ice", "icyroad", "blackice", "frost",
             "snowchainsmandatory", "snowchainsorsnowtyresmandatory", "usesnowchains", "winterequipmentmandatory",
             "snowchainsrecommended", "freezingrain", "hail", "sleet", "blizzard", "snowdrifts", "slushonroad");
     /** Códigos de meteorología adversa. */
     private static final Set<String> WEATHER = Set.of("fog", "densefog", "visibilityreduced", "strongwinds",
-            "crosswinds", "gusts", "heavyrain", "badweather", "rain", "flooding", "sandstorm", "smoke");
+            "crosswinds", "gusts", "heavyrain", "badweather", "rain", "flooding", "sandstorm", "smoke", "poorenvironment");
     /** Códigos de obstáculos en la vía. */
     private static final Set<String> OBSTACLE = Set.of("objectontheroad", "obstructionontheroad", "rockfalls",
             "landslips", "forestfire", "fire", "fallentrees", "animalonroad", "damagedroadsurface",
             "roadsurfaceinpoorcondition", "oilonroad", "shedload", "mud", "debris", "peopleonroadway",
-            "animalspresent");
+            "animalspresent", "obstruction", "environmentalobstruction", "infrastructuredamageobstruction");
     /** Códigos de vehículos detenidos o especiales. */
     private static final Set<String> VEHICLE = Set.of("vehiclestuck", "brokendownvehicle", "vehicleonfire",
             "vehiclewithoverwideload", "abnormalload", "slowvehicle", "vehicleobstruction");
     /** Códigos de obras y mantenimiento. */
     private static final Set<String> ROADWORKS = Set.of("roadworks", "maintenancework", "constructionwork",
-            "resurfacingwork", "roadmaintenance", "repairwork", "newroadworkslayout");
+            "resurfacingwork", "roadmaintenance", "repairwork", "newroadworkslayout", "treeandvegetationcuttingwork",
+            "clearingaction", "grasscuttingwork", "roadsideworks");
     /** Códigos de restricciones de circulación. */
     private static final Set<String> RESTRICTION = Set.of("laneclosures", "narrowlanes", "lanesdeviated",
             "singlealternatelinetraffic", "speedrestrictioninoperation", "contraflow", "donotusespecifiedlanesorcarriageways",
             "useofspecifiedlanesorcarriagewaysallowed", "noovertaking", "overtakingprohibited",
             "weightrestrictioninoperation", "heightrestrictioninoperation", "widthrestrictioninoperation",
-            "intermittentshorttermclosures");
+            "intermittentshorttermclosures", "lanesblocked", "roadpartiallyobstructed",
+            "carriagewaypartiallyobstructed");
 
     /** Clase de utilidades: no se instancia. */
     private DatexVocabulary() {

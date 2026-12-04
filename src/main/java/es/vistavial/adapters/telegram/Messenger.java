@@ -25,23 +25,46 @@ import java.util.function.UnaryOperator;
  */
 public final class Messenger {
 
-    /** Destino de una respuesta: el chat y, si la acción viene de un botón, el mensaje que lo contiene. */
+    /**
+     * Destino de una respuesta: el chat y, si la acción viene de un botón, el mensaje que lo contiene.
+     *
+     * @param chatId chat de la respuesta
+     * @param messageId mensaje de origen, o 0 si no hay
+     * @param photo {@code true} si el mensaje de origen es una foto
+     * @param plain {@code true} si el usuario usa lectura simplificada (sin emojis)
+     */
     public record Target(long chatId, int messageId, boolean photo, boolean plain) {
-        /** Destino sin mensaje de origen: la respuesta siempre se envía como mensaje nuevo. */
+        /**
+         * Destino sin mensaje de origen: la respuesta siempre se envía como mensaje nuevo.
+         *
+         * @param chatId chat de la respuesta
+         * @param plain {@code true} si el usuario usa lectura simplificada
+         * @return el destino
+         */
         public static Target fresh(long chatId, boolean plain) {
             return new Target(chatId, 0, false, plain);
         }
 
-        /** El mismo chat, pero forzando un mensaje nuevo en lugar de editar el de origen. */
+        /**
+         * El mismo chat, pero forzando un mensaje nuevo en lugar de editar el de origen.
+         *
+         * @return el destino sin mensaje de origen
+         */
         public Target asNew() {
             return new Target(chatId, 0, false, plain);
         }
     }
 
-    /** Imagen de un álbum. */
+    /**
+     * Imagen de un álbum.
+     *
+     * @param jpeg imagen en JPEG
+     * @param caption pie de foto en HTML de Telegram
+     */
     public record AlbumItem(byte[] jpeg, String caption) {
     }
 
+    /** Cliente de la Bot API. */
     private final MessageGateway api;
     /**
      * {@code file_id} de cada imagen ya subida. La clave es el propio array de la caché de imágenes (los arrays se
@@ -49,17 +72,30 @@ public final class Messenger {
      */
     private final Map<byte[], String> uploaded = Collections.synchronizedMap(new WeakHashMap<>());
 
-    /** Crea el mensajero sobre el cliente de la Bot API. */
+    /**
+     * Crea el mensajero sobre el cliente de la Bot API.
+     *
+     * @param api cliente de la Bot API
+     */
     public Messenger(MessageGateway api) {
         this.api = api;
     }
 
-    /** Cliente de la Bot API, para los métodos que no tienen envoltorio propio. */
+    /**
+     * Cliente de la Bot API, para los métodos que no tienen envoltorio propio.
+     *
+     * @return el cliente
+     */
     public MessageGateway api() {
         return api;
     }
 
-    /** Elimina los pictogramas emoji (no los dígitos ni la puntuación) y limpia los espacios sobrantes. */
+    /**
+     * Elimina los pictogramas emoji (no los dígitos ni la puntuación) y limpia los espacios sobrantes.
+     *
+     * @param text texto
+     * @return el texto sin emojis
+     */
     static String stripEmoji(String text) {
         var out = new StringBuilder(text.length());
         text.codePoints().forEach(cp -> {
@@ -81,18 +117,35 @@ public final class Messenger {
                 .strip();
     }
 
-    /** Transformación de los textos según las preferencias del destino: sin emojis en lectura simplificada. */
+    /**
+     * Transformación de los textos según las preferencias del destino: sin emojis en lectura simplificada.
+     *
+     * @param target destino
+     * @return la transformación (identidad si no usa lectura simplificada)
+     */
     private static UnaryOperator<String> filter(Target target) {
         return target.plain() ? Messenger::plainLabel : UnaryOperator.identity();
     }
 
-    /** Quita los emojis salvo que el texto quede vacío (botones formados solo por un icono, como ✏️). */
+    /**
+     * Quita los emojis salvo que el texto quede vacío (botones formados solo por un icono, como ✏️).
+     *
+     * @param text texto del botón
+     * @return el texto sin emojis, o el original si quedaría vacío
+     */
     static String plainLabel(String text) {
         String plain = stripEmoji(text);
         return plain.isBlank() ? text : plain;
     }
 
-    /** Muestra un texto: edita el mensaje de origen si es posible o envía uno nuevo. */
+    /**
+     * Muestra un texto: edita el mensaje de origen si es posible o envía uno nuevo.
+     *
+     * @param target destino
+     * @param html texto en HTML de Telegram
+     * @param keyboard teclado en línea, o {@code null}
+     * @throws Exception si Telegram rechaza el envío o falla la red
+     */
     public void text(Target target, String html, Keyboard keyboard) throws Exception {
         var f = filter(target);
         String body = Views.shortenHtml(f.apply(html), Views.TEXT_LIMIT);
@@ -122,7 +175,14 @@ public final class Messenger {
         api.call("sendMessage", fields);
     }
 
-    /** Envía un texto con un teclado de respuesta (por ejemplo, para pedir la ubicación). */
+    /**
+     * Envía un texto con un teclado de respuesta (por ejemplo, para pedir la ubicación).
+     *
+     * @param target destino
+     * @param html texto en HTML de Telegram
+     * @param replyKeyboard teclado de respuesta ({@code reply_markup})
+     * @throws Exception si Telegram rechaza el envío o falla la red
+     */
     public void request(Target target, String html, Map<String, Object> replyKeyboard) throws Exception {
         var fields = new HashMap<String, Object>();
         fields.put("chat_id", target.chatId());
@@ -135,6 +195,12 @@ public final class Messenger {
     /**
      * Muestra una foto. Si el origen ya es una foto se sustituye ({@code editMessageMedia}); si era un menú de texto,
      * se envía la foto y se borra el menú para mantener el chat ordenado.
+     *
+     * @param target destino
+     * @param jpeg imagen en JPEG
+     * @param caption pie de foto en HTML de Telegram
+     * @param keyboard teclado en línea, o {@code null}
+     * @throws Exception si Telegram rechaza el envío o falla la red
      */
     public void photo(Target target, byte[] jpeg, String caption, Keyboard keyboard) throws Exception {
         var f = filter(target);
@@ -172,6 +238,12 @@ public final class Messenger {
     /** Coloca en la petición la referencia a una imagen: un {@code file_id} ya subido o {@code attach://nombre}. */
     @FunctionalInterface
     private interface Placer {
+        /**
+         * Coloca la referencia de una imagen.
+         *
+         * @param index posición de la imagen en la petición
+         * @param reference {@code file_id} o {@code attach://nombre}
+         */
         void place(int index, String reference);
     }
 
@@ -179,6 +251,13 @@ public final class Messenger {
      * Envía una petición con imágenes. Las que ya se subieron antes (la misma imagen de la caché, pedida por otro
      * usuario) se envían por su {@code file_id}, sin volver a subirlas: con muchos usuarios mirando las mismas cámaras
      * se ahorra casi todo el tráfico de subida. Si Telegram rechaza un {@code file_id}, se repite subiendo los datos.
+     *
+     * @param method método de la Bot API
+     * @param fields parámetros, que {@code placer} completa con las referencias de las imágenes
+     * @param images imágenes en JPEG, en orden
+     * @param placer coloca cada referencia en {@code fields}
+     * @return el resultado de la llamada
+     * @throws Exception si Telegram rechaza el envío o falla la red
      */
     private JsonNode sendImages(String method, Map<String, Object> fields, List<byte[]> images, Placer placer)
             throws Exception {
@@ -209,7 +288,12 @@ public final class Messenger {
         return result;
     }
 
-    /** Guarda el {@code file_id} de cada foto enviada (Telegram devuelve el mensaje o la lista de mensajes). */
+    /**
+     * Guarda el {@code file_id} de cada foto enviada (Telegram devuelve el mensaje o la lista de mensajes).
+     *
+     * @param images imágenes enviadas, en orden
+     * @param result resultado de la llamada
+     */
     private void remember(List<byte[]> images, JsonNode result) {
         if (result == null) {
             return;
@@ -223,7 +307,11 @@ public final class Messenger {
         }
     }
 
-    /** Borra el mensaje de origen del destino, si se puede. */
+    /**
+     * Borra el mensaje de origen del destino, si se puede.
+     *
+     * @param target destino
+     */
     public void delete(Target target) {
         try {
             api.call("deleteMessage", Map.of("chat_id", target.chatId(), "message_id", target.messageId()));
@@ -232,7 +320,13 @@ public final class Messenger {
         }
     }
 
-    /** Envía hasta 10 imágenes por álbum; con una sola imagen, una foto normal. */
+    /**
+     * Envía hasta 10 imágenes por álbum; con una sola imagen, una foto normal.
+     *
+     * @param target destino
+     * @param items imágenes con su pie
+     * @throws Exception si Telegram rechaza el envío o falla la red
+     */
     public void album(Target target, List<AlbumItem> items) throws Exception {
         var f = filter(target);
         for (int first = 0; first < items.size(); first += 10) {
@@ -257,7 +351,13 @@ public final class Messenger {
         }
     }
 
-    /** Notificación breve sobre el botón pulsado (aparece unos segundos en la parte superior del chat). */
+    /**
+     * Notificación breve sobre el botón pulsado (aparece unos segundos en la parte superior del chat).
+     *
+     * @param callbackId identificador de la pulsación ({@code callback_query})
+     * @param text texto de la notificación, o cadena vacía
+     * @param plain {@code true} si el usuario usa lectura simplificada
+     */
     public void toast(String callbackId, String text, boolean plain) {
         if (callbackId == null || callbackId.isEmpty()) {
             return;
@@ -277,6 +377,7 @@ public final class Messenger {
     /**
      * Muestra «escribiendo…» o «enviando foto…» mientras se prepara una respuesta lenta.
      *
+     * @param chatId chat
      * @param action acción de {@code sendChatAction}, p. ej. {@code typing} o {@code upload_photo}
      */
     public void typing(long chatId, String action) {

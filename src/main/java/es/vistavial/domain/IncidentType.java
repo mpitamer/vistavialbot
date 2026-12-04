@@ -31,21 +31,36 @@ public enum IncidentType {
     /** Cualquier otra incidencia. */
     OTHER("⚠️", false);
 
+    /** Icono de la categoría. */
     private final String icon;
+    /** {@code true} si la categoría justifica un aviso proactivo. */
     private final boolean critical;
 
-    /** Asocia el icono y si la categoría justifica un aviso. */
+    /**
+     * Asocia el icono y si la categoría justifica un aviso.
+     *
+     * @param icon icono de la categoría
+     * @param critical {@code true} si la categoría justifica un aviso proactivo
+     */
     IncidentType(String icon, boolean critical) {
         this.icon = icon;
         this.critical = critical;
     }
 
-    /** Icono de la categoría (siempre se muestra junto a su nombre). */
+    /**
+     * Icono de la categoría (siempre se muestra junto a su nombre).
+     *
+     * @return el icono
+     */
     public String icon() {
         return icon;
     }
 
-    /** Cortes y accidentes: categorías que justifican un aviso proactivo. */
+    /**
+     * Cortes y accidentes: categorías que justifican un aviso proactivo.
+     *
+     * @return {@code true} si es un corte o un accidente
+     */
     public boolean critical() {
         return critical;
     }

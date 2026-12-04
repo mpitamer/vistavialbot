@@ -15,6 +15,11 @@ public record GeoPoint(double lat, double lon) {
     /** Diámetro medio de la Tierra. */
     private static final double EARTH_DIAMETER_KM = 12_742;
 
+    /**
+     * Comprueba que las coordenadas existan: latitud entre -90 y 90 y longitud entre -180 y 180.
+     *
+     * @throws IllegalArgumentException si alguna coordenada no es finita o está fuera de rango
+     */
     public GeoPoint {
         if (!Double.isFinite(lat) || !Double.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) {
             throw new IllegalArgumentException("Coordenadas fuera de rango: " + lat + ", " + lon);
@@ -24,6 +29,10 @@ public record GeoPoint(double lat, double lon) {
     /**
      * Distancia en kilómetros desde este punto hasta el segmento recto {@code a}–{@code b}: la distancia al punto del
      * segmento más próximo. Usa una proyección equirrectangular local, precisa para tramos de decenas de kilómetros.
+     *
+     * @param a un extremo del segmento
+     * @param b el otro extremo
+     * @return la distancia en kilómetros
      */
     public double distanceToSegmentKm(GeoPoint a, GeoPoint b) {
         double kmPerDegree = 111.195;
@@ -37,7 +46,12 @@ public record GeoPoint(double lat, double lon) {
         return Math.hypot(px - t * bx, py - t * by);
     }
 
-    /** Distancia ortodrómica (fórmula del haversine) en kilómetros. */
+    /**
+     * Distancia ortodrómica (fórmula del haversine) en kilómetros.
+     *
+     * @param other el otro punto
+     * @return la distancia en kilómetros
+     */
     public double distanceKm(GeoPoint other) {
         double dLat = Math.toRadians(other.lat - lat);
         double dLon = Math.toRadians(other.lon - lon);

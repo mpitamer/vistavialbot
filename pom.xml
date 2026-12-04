@@ -6,7 +6,7 @@
 
   <groupId>es.vistavial</groupId>
   <artifactId>vistavialbot</artifactId>
-  <version>1.5.2</version>
+  <version>1.7.0</version>
   <packaging>jar</packaging>
 
   <name>Vista Vial</name>
@@ -136,6 +136,23 @@
           <compilerArgs>
             <arg>-Xlint:all,-serial,-processing</arg>
           </compilerArgs>
+        </configuration>
+      </plugin>
+      <plugin>
+        <!-- No se ejecuta en verify: «mvn javadoc:javadoc» comprueba que todo el código (también el privado) está
+             documentado y falla con cualquier aviso de doclint. -->
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-javadoc-plugin</artifactId>
+        <version>3.12.0</version>
+        <configuration>
+          <show>private</show>
+          <doclint>all</doclint>
+          <failOnWarnings>true</failOnWarnings>
+          <quiet>true</quiet>
+          <additionalOptions>
+            <additionalOption>-Xmaxwarns</additionalOption>
+            <additionalOption>10000</additionalOption>
+          </additionalOptions>
         </configuration>
       </plugin>
       <plugin>

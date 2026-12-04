@@ -126,6 +126,38 @@ class SqliteUserRepositoryTest {
     }
 
     /**
+     * Eliminar un grupo borra sus favoritos y los quita de las alertas, sin tocar los favoritos sin grupo ni los grupos
+     * de otros usuarios.
+     */
+    @Test
+    void deletesAGroupWithItsFavorites() throws Exception {
+        try (var repo = open()) {
+            long a = repo.addFavorite(1, "A", "a", "A6", 10, 10);
+            long b = repo.addFavorite(1, "B", "b", "A6", 20, 20);
+            long loose = repo.addFavorite(1, "C", "c", "A6", 30, 30);
+            long work = repo.addGroup(1, "Trabajo");
+            repo.setFavoriteGroup(1, a, work);
+            repo.setFavoriteGroup(1, b, work);
+            repo.addAlarm(1, "07:30", "12345", List.of(a, loose));
+            repo.addAlarm(1, "18:00", "12345", List.of(b));
+            long otherFavorite = repo.addFavorite(2, "A", "a", "A6", 10, 10);
+            long otherGroup = repo.addGroup(2, "Trabajo");
+            repo.setFavoriteGroup(2, otherFavorite, otherGroup);
+
+            assertEquals(0, repo.deleteGroup(1, otherGroup), "El grupo de otro usuario no se toca");
+            assertEquals(1, repo.groups(2).size());
+
+            assertEquals(2, repo.deleteGroup(1, work));
+            assertTrue(repo.groups(1).isEmpty());
+            assertEquals(List.of(loose), repo.favorites(1).stream().map(f -> f.id()).toList(),
+                    "Solo queda el favorito sin grupo");
+            assertEquals(List.of(List.of(loose)), repo.alarms(1).stream().map(x -> x.favorites()).toList(),
+                    "La alerta mixta conserva el resto; la que se queda vacía desaparece");
+            assertEquals(1, repo.favorites(2).size(), "Los favoritos de otro usuario siguen");
+        }
+    }
+
+    /**
      * Un favorito no se puede asignar al grupo de otro usuario; los nombres equivalentes (mayúsculas y tildes) son el
      * mismo grupo; y al abrir la base de datos se reparan las asociaciones incoherentes y los grupos duplicados.
      */
@@ -253,6 +285,35 @@ class SqliteUserRepositoryTest {
             long[] totals = repo.totals();
             assertEquals(2, totals[0]);
             assertEquals(2, totals[1]);
+        }
+    }
+
+    /**
+     * En una sola consulta: los favoritos de todos los suscritos a los avisos (no los de quien no lo está) y los avisos
+     * enviados a un usuario que empiezan por un prefijo.
+     */
+    @Test
+    void loadsWarningDataInBulk() throws Exception {
+        try (var repo = open()) {
+            for (long user : List.of(1L, 2L, 3L)) {
+                repo.update(user, Setting.ACCEPTED, true);
+                repo.addFavorite(user, "A" + user, "a", "A6", 10, 10);
+            }
+            repo.addFavorite(1, "B", "b", "M30", 3, 3);
+            repo.update(1, Setting.WARNINGS, true);
+            repo.update(2, Setting.WARNINGS, true);
+            repo.setBlocked(2, true);
+            var favorites = repo.warningFavorites();
+            assertEquals(java.util.Set.of(1L), favorites.keySet(), "Ni el que bloqueó el bot ni el no suscrito");
+            assertEquals(List.of("A1", "B"), favorites.get(1L).stream().map(f -> f.label()).toList());
+
+            repo.markSent(1, "event:i1:2");
+            repo.markSent(1, "event:i2");
+            repo.markSent(1, "eventual");
+            repo.markSent(1, "alarm:5:2026-12-04");
+            repo.markSent(2, "event:i3:1");
+            assertEquals(java.util.Set.of("event:i1:2", "event:i2"), repo.sentKeys(1, "event:"));
+            assertEquals(5, repo.sentKeys(1, "").size() + repo.sentKeys(2, "").size());
         }
     }
 }

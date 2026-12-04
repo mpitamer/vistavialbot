@@ -20,19 +20,25 @@ import org.slf4j.LoggerFactory;
  */
 public final class LongPollingSource implements UpdateSource {
 
+    /** Registro de la clase. */
     private static final Logger log = LoggerFactory.getLogger(LongPollingSource.class);
     /** Conflictos 409 seguidos tolerados (al reiniciar, la instancia anterior puede tardar en cerrarse). */
     static final int MAX_CONFLICTS = 5;
     /** Tipos de actualización que se piden a Telegram. */
     static final List<String> ALLOWED_UPDATES = List.of("message", "edited_message", "callback_query", "inline_query");
 
+    /** Cliente de la Bot API. */
     private final MessageGateway api;
     /** {@code false} tras {@link #close()}. */
     private volatile boolean running = true;
     /** Hilo que ejecuta {@link #run}, para interrumpirlo al cerrar. */
     private volatile Thread worker;
 
-    /** Crea la fuente sobre el cliente de la Bot API. */
+    /**
+     * Crea la fuente sobre el cliente de la Bot API.
+     *
+     * @param api cliente de la Bot API
+     */
     public LongPollingSource(MessageGateway api) {
         this.api = api;
     }
@@ -79,7 +85,14 @@ public final class LongPollingSource implements UpdateSource {
         }
     }
 
-    /** Espera antes de reintentar y devuelve la espera siguiente (el doble, hasta 30 s). */
+    /**
+     * Espera antes de reintentar y devuelve la espera siguiente (el doble, hasta 30 s).
+     *
+     * @param seconds espera actual, en segundos
+     * @param cause error que obliga a reintentar (se registra sin la URL, que contiene el token)
+     * @return la espera siguiente, en segundos
+     * @throws InterruptedException si se detiene el bot durante la espera
+     */
     private int pause(int seconds, Exception cause) throws InterruptedException {
         // Se registra el código de Telegram (409 = otra instancia, 429 = límite, 5xx = Telegram) para poder
         // diagnosticar; nunca la URL, que contiene el token.
@@ -92,6 +105,14 @@ public final class LongPollingSource implements UpdateSource {
 
     @Override
     public void close() {
+        stop();
+    }
+
+    /**
+     * Detiene la recepción desde otro hilo (por ejemplo, al cerrar la ventana del bot): {@link #run} termina y el
+     * resto de recursos se cierran en orden al salir de su bloque.
+     */
+    public void stop() {
         running = false;
         Thread t = worker;
         if (t != null) {

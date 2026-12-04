@@ -13,6 +13,7 @@ import es.vistavial.domain.Incident;
 import es.vistavial.domain.Panel;
 import es.vistavial.domain.Roads;
 import es.vistavial.domain.Severity;
+import es.vistavial.ports.TrafficSource;
 import java.io.InputStream;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -29,7 +30,7 @@ import javax.xml.stream.XMLStreamException;
 public final class DgtParsers {
 
     /** Organismo que se cita como fuente de los datos. */
-    public static final String SOURCE = "DGT";
+    public static final String SOURCE = TrafficSource.DGT;
 
     /** Campos DATEX II que describen la naturaleza de una incidencia, por orden de especificidad. */
     private static final List<String> DETAIL_FIELDS = List.of("roadOrCarriagewayOrLaneManagementType", "accidentType",
@@ -47,14 +48,26 @@ public final class DgtParsers {
     private DgtParsers() {
     }
 
-    /** Coordenadas de la fila dentro del ámbito indicado ({@code ""} o {@code "from."}), o {@code null} si faltan. */
+    /**
+     * Coordenadas de la fila dentro del ámbito indicado ({@code ""} o {@code "from."}), o {@code null} si faltan.
+     *
+     * @param r fila
+     * @param scope prefijo del ámbito
+     * @return el punto, o {@code null}
+     */
     private static GeoPoint point(Row r, String scope) {
         double lat = r.number(scope + "latitude");
         double lon = r.number(scope + "longitude");
         return Double.isFinite(lat) && Double.isFinite(lon) ? new GeoPoint(lat, lon) : null;
     }
 
-    /** Publicación de cámaras ({@code DevicePublication/camaras_datex2_v37.xml}). */
+    /**
+     * Publicación de cámaras ({@code DevicePublication/camaras_datex2_v37.xml}).
+     *
+     * @param in contenido XML
+     * @return las cámaras y la fecha de publicación
+     * @throws XMLStreamException si el documento no es válido
+     */
     public static Batch<Camera> cameras(InputStream in) throws XMLStreamException {
         return DatexReader.read(in, "device", "DevicePublication", r -> {
             String id = r.first("device@id");
@@ -71,7 +84,13 @@ public final class DgtParsers {
         });
     }
 
-    /** Ubicación de los paneles de mensaje variable ({@code DevicePublication/vms_datex2_v37.xml}). */
+    /**
+     * Ubicación de los paneles de mensaje variable ({@code DevicePublication/vms_datex2_v37.xml}).
+     *
+     * @param in contenido XML
+     * @return los paneles y la fecha de publicación
+     * @throws XMLStreamException si el documento no es válido
+     */
     public static Batch<Panel> panels(InputStream in) throws XMLStreamException {
         return DatexReader.read(in, "device", "DevicePublication", r -> {
             GeoPoint point = point(r, "");
@@ -84,11 +103,22 @@ public final class DgtParsers {
         });
     }
 
-    /** Mensaje activo de un panel. */
+    /**
+     * Mensaje activo de un panel.
+     *
+     * @param id identificador del panel
+     * @param text mensaje, con las líneas unidas
+     */
     public record PanelText(String id, String text) {
     }
 
-    /** Mensajes activos de los paneles ({@code VmsPublication/datex2_v37.xml}); los paneles apagados se omiten. */
+    /**
+     * Mensajes activos de los paneles ({@code VmsPublication/datex2_v37.xml}); los paneles apagados se omiten.
+     *
+     * @param in contenido XML
+     * @return los mensajes y la fecha de publicación
+     * @throws XMLStreamException si el documento no es válido
+     */
     public static Batch<PanelText> panelMessages(InputStream in) throws XMLStreamException {
         return DatexReader.read(in, "vmsControllerStatus", "VmsPublication", r -> {
             String id = r.first("vmsControllerReference@id");
@@ -119,6 +149,9 @@ public final class DgtParsers {
      * registro ya terminado y otro abierto, y solo los vigentes cuentan para el tramo, los detalles, la gravedad y el
      * horario. Un parte en el que ninguna situación está vigente es válido y devuelve una lista vacía.
      *
+     * @param in contenido XML
+     * @param now instante con el que se decide la vigencia
+     * @return las incidencias vigentes y la fecha de publicación
      * @throws XMLStreamException si el documento no es una publicación de situaciones o ninguna situación se puede
      *                            interpretar
      */
@@ -161,6 +194,10 @@ public final class DgtParsers {
      * tramo: no depende del orden del XML ni de que la situación tenga otros tramos, de modo que los avisos ya enviados
      * se siguen reconociendo aunque aparezcan o desaparezcan tramos hermanos. Los registros sin identificador usan uno
      * de respaldo ({@link #fallbackId}).
+     *
+     * @param r fila de la {@code situation}, con un {@code situationRecord} por subfila
+     * @param now instante con el que se decide la vigencia
+     * @return la situación con sus incidencias
      */
     static Situation situation(Row r, Instant now) {
         String id = r.first("situation@id", "situationRecord@id");
@@ -195,6 +232,9 @@ public final class DgtParsers {
     /**
      * Agrupa los registros por tramo: misma carretera y sentido, y PK solapados o casi contiguos. Los registros sin PK
      * forman cada uno su propio tramo.
+     *
+     * @param parts registros vigentes de la situación
+     * @return los tramos, cada uno con sus registros
      */
     private static List<List<Part>> sections(List<Part> parts) {
         var byRoad = new LinkedHashMap<String, List<Part>>();
@@ -226,6 +266,12 @@ public final class DgtParsers {
      * PK, la posición redondeada), por ejemplo {@code A6:UP:10.0}. No depende del orden del documento ni de los demás
      * tramos, así que dos tramos sin identificador no comparten clave de aviso. Si el PK de ese tramo cambia entre un
      * parte y otro, se considera una incidencia nueva (la fuente no da otra forma de saber que es la misma).
+     *
+     * @param road carretera del tramo
+     * @param direction sentido del tramo
+     * @param lo PK inicial, o {@code NaN}
+     * @param record registro, para la posición si no hay PK
+     * @return la identidad de respaldo
      */
     static String fallbackId(String road, Direction direction, double lo, Row record) {
         String where;
@@ -238,7 +284,13 @@ public final class DgtParsers {
         return road + ":" + direction.name() + ":" + where;
     }
 
-    /** Compara identificadores de registro numéricamente si lo son (la DGT usa números) y si no, como texto. */
+    /**
+     * Compara identificadores de registro numéricamente si lo son (la DGT usa números) y si no, como texto.
+     *
+     * @param a un identificador
+     * @param b el otro
+     * @return negativo, cero o positivo, como {@link Comparable#compareTo}
+     */
     private static int compareIds(String a, String b) {
         try {
             return Long.compare(Long.parseLong(a), Long.parseLong(b));
@@ -250,6 +302,10 @@ public final class DgtParsers {
     /**
      * Indica si un registro está vigente en {@code now}: no está suspendido, ya empezó y no ha terminado. Un registro
      * sin fecha de fin sigue vigente.
+     *
+     * @param record registro
+     * @param now instante de referencia
+     * @return {@code true} si está vigente
      */
     static boolean active(Row record, Instant now) {
         var status = record.all("validityStatus");
@@ -261,7 +317,13 @@ public final class DgtParsers {
         return (start == null || !start.isAfter(now)) && (end == null || end.isAfter(now));
     }
 
-    /** Carretera de un registro o, si no la indica, la de la situación. */
+    /**
+     * Carretera de un registro o, si no la indica, la de la situación.
+     *
+     * @param record registro
+     * @param situation situación a la que pertenece
+     * @return la carretera, o cadena vacía
+     */
     private static String road(Row record, Row situation) {
         String road = record.first("roadName", "roadNumber");
         return road.isBlank() ? situation.first("roadName", "roadNumber") : road;
@@ -274,6 +336,7 @@ public final class DgtParsers {
      * @param id        identificador de la incidencia
      * @param section   registros del tramo, al menos uno, ordenados por PK
      * @param situation la situación completa, para los datos comunes que no estén en los registros
+     * @return la incidencia
      */
     private static Incident incident(String id, List<Part> section, Row situation) {
         var records = section.stream().map(Part::row).toList();
@@ -340,19 +403,35 @@ public final class DgtParsers {
                 String.join(" ", comments), SOURCE, endPoint);
     }
 
-    /** La fecha más temprana de la lista, o {@code null} si no hay ninguna válida. */
+    /**
+     * La fecha más temprana de la lista, o {@code null} si no hay ninguna válida.
+     *
+     * @param values fechas en ISO 8601
+     * @return la fecha, o {@code null}
+     */
     private static Instant earliest(List<String> values) {
         return values.stream().map(DatexReader::parseInstant).filter(Objects::nonNull).min(Instant::compareTo)
                 .orElse(null);
     }
 
-    /** La fecha más tardía de la lista, o {@code null} si no hay ninguna válida. */
+    /**
+     * La fecha más tardía de la lista, o {@code null} si no hay ninguna válida.
+     *
+     * @param values fechas en ISO 8601
+     * @return la fecha, o {@code null}
+     */
     private static Instant latest(List<String> values) {
         return values.stream().map(DatexReader::parseInstant).filter(Objects::nonNull).max(Instant::compareTo)
                 .orElse(null);
     }
 
-    /** Concatena dos listas en una nueva. */
+    /**
+     * Concatena dos listas en una nueva.
+     *
+     * @param a primera lista
+     * @param b segunda lista
+     * @return una lista con los elementos de las dos, en orden
+     */
     private static List<String> concat(List<String> a, List<String> b) {
         var all = new ArrayList<String>(a);
         all.addAll(b);

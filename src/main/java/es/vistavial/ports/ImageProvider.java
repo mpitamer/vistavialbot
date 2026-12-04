@@ -20,7 +20,12 @@ public interface ImageProvider {
      */
     record Snapshot(byte[] jpeg, Instant capturedAt, boolean fallback) {
 
-        /** Imagen obtenida (o comprobada) correctamente ahora. */
+        /**
+         * Imagen obtenida (o comprobada) correctamente ahora.
+         *
+         * @param jpeg imagen en JPEG
+         * @param capturedAt instante en que la fuente generó la imagen, o {@code null} si no se conoce
+         */
         public Snapshot(byte[] jpeg, Instant capturedAt) {
             this(jpeg, capturedAt, false);
         }
@@ -29,18 +34,31 @@ public interface ImageProvider {
     /**
      * Devuelve la imagen actual de la cámara.
      *
+     * @param camera cámara cuya imagen se pide
+     * @return la imagen y su instante de captura
      * @throws IOException si la imagen no está disponible, está vacía o es ilegible
+     * @throws InterruptedException si se interrumpe la descarga
      */
     Snapshot image(Camera camera) throws IOException, InterruptedException;
 
     /**
      * Como {@link #image(Camera)}, pero con {@code refresh} se comprueba en el servidor si hay una imagen más reciente
      * aunque la de la caché sea de hace pocos segundos (botón «Actualizar»).
+     *
+     * @param camera cámara cuya imagen se pide
+     * @param refresh {@code true} para comprobar en el servidor si hay una imagen más reciente
+     * @return la imagen y su instante de captura
+     * @throws IOException si la imagen no está disponible, está vacía o es ilegible
+     * @throws InterruptedException si se interrumpe la descarga
      */
     default Snapshot image(Camera camera, boolean refresh) throws IOException, InterruptedException {
         return image(camera);
     }
 
-    /** Número de imágenes en caché. */
+    /**
+     * Número de imágenes en caché.
+     *
+     * @return número de imágenes guardadas en la caché
+     */
     int cached();
 }

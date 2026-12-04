@@ -9,3 +9,6 @@ prompt-bot-dgt.md
 .env
 *.env
 *.db
+# Paquete portable: lleva el token y una copia de la base de datos.
+dist/
+*.zip

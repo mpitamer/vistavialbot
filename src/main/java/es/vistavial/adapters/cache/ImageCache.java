@@ -77,8 +77,11 @@ public final class ImageCache implements ImageProvider {
     private final Map<String, Entry> entries = new LinkedHashMap<>(64, 0.75f, true);
     /** Cerrojos por grupo de cámaras: serializan las descargas de una misma cámara sin bloquear las demás. */
     private final Object[] locks = new Object[64];
+    /** Cliente HTTP de las descargas de imágenes. */
     private final HttpFetcher http;
+    /** Tiempo durante el que una imagen se sirve sin volver a comprobarla, en milisegundos. */
     private final long freshMillis;
+    /** Reloj en milisegundos (simulado en las pruebas). */
     private final LongSupplier clock;
     /** Bytes ocupados por las imágenes de la caché. Protegido por {@code this}. */
     private long bytes;
@@ -93,7 +96,13 @@ public final class ImageCache implements ImageProvider {
         this(http, freshSeconds, System::currentTimeMillis);
     }
 
-    /** Crea la caché con un reloj propio (milisegundos), para poder simular el paso del tiempo en las pruebas. */
+    /**
+     * Crea la caché con un reloj propio (milisegundos), para poder simular el paso del tiempo en las pruebas.
+     *
+     * @param http cliente HTTP
+     * @param freshSeconds segundos durante los que una imagen se sirve sin volver a comprobarla
+     * @param clock reloj en milisegundos
+     */
     ImageCache(HttpFetcher http, int freshSeconds, LongSupplier clock) {
         this.http = http;
         this.freshMillis = freshSeconds * 1000L;
@@ -167,6 +176,7 @@ public final class ImageCache implements ImageProvider {
      *
      * @param raw          bytes recibidos del servidor
      * @param lastModified cabecera {@code Last-Modified}, de la que se obtiene la hora real de la imagen
+     * @return la imagen en JPEG con su hora de captura
      * @throws IOException si el formato no es legible o la imagen es completamente negra (cámara sin señal)
      */
     private static Snapshot decode(byte[] raw, String lastModified) throws IOException {
@@ -183,6 +193,8 @@ public final class ImageCache implements ImageProvider {
      * Decodifica una imagen comprobando antes sus dimensiones: un archivo pequeño puede declarar una imagen enorme que,
      * al decodificarla, ocuparía cientos de megas de memoria.
      *
+     * @param raw bytes recibidos
+     * @return la imagen decodificada
      * @throws IOException si el formato no se reconoce o la imagen supera {@link #MAX_PIXELS}
      */
     private static BufferedImage readLimited(byte[] raw) throws IOException {
@@ -204,7 +216,12 @@ public final class ImageCache implements ImageProvider {
         }
     }
 
-    /** Huella SHA-256 de unos bytes. */
+    /**
+     * Huella SHA-256 de unos bytes.
+     *
+     * @param data bytes
+     * @return la huella
+     */
     private static byte[] sha256(byte[] data) {
         try {
             return MessageDigest.getInstance("SHA-256").digest(data);
@@ -231,7 +248,12 @@ public final class ImageCache implements ImageProvider {
                 && shown.toEpochMilli() > now - MAX_HOLD_MILLIS;
     }
 
-    /** Interpreta una fecha HTTP (RFC 1123); devuelve {@code null} si no es válida. */
+    /**
+     * Interpreta una fecha HTTP (RFC 1123); devuelve {@code null} si no es válida.
+     *
+     * @param value valor de la cabecera
+     * @return el instante, o {@code null}
+     */
     private static Instant httpDate(String value) {
         try {
             return ZonedDateTime.parse(value, DateTimeFormatter.RFC_1123_DATE_TIME).toInstant();
@@ -240,7 +262,12 @@ public final class ImageCache implements ImageProvider {
         }
     }
 
-    /** {@code true} si ningún píxel de una muestra de 32×32 supera un brillo mínimo. */
+    /**
+     * {@code true} si ningún píxel de una muestra de 32×32 supera un brillo mínimo.
+     *
+     * @param picture imagen decodificada
+     * @return {@code true} si es completamente oscura (cámara sin señal)
+     */
     static boolean isBlank(BufferedImage picture) {
         int stepY = Math.max(1, picture.getHeight() / 32);
         int stepX = Math.max(1, picture.getWidth() / 32);
@@ -255,7 +282,13 @@ public final class ImageCache implements ImageProvider {
         return true;
     }
 
-    /** Recodifica en JPEG una imagen recibida en otro formato (PNG, GIF…), que es el que admite Telegram como foto. */
+    /**
+     * Recodifica en JPEG una imagen recibida en otro formato (PNG, GIF…), que es el que admite Telegram como foto.
+     *
+     * @param picture imagen decodificada
+     * @return la imagen en JPEG
+     * @throws IOException si no se puede codificar
+     */
     private static byte[] toJpeg(BufferedImage picture) throws IOException {
         var rgb = new BufferedImage(picture.getWidth(), picture.getHeight(), BufferedImage.TYPE_INT_RGB);
         var graphics = rgb.createGraphics();
@@ -273,6 +306,9 @@ public final class ImageCache implements ImageProvider {
      * Guarda o sustituye una entrada y descarta las menos usadas recientemente si se supera el tamaño máximo.
      *
      * <p>El tamaño solo cambia cuando cambia la imagen: una revalidación sin cambios conserva el mismo array.
+     *
+     * @param id identificador de la cámara
+     * @param entry entrada nueva
      */
     private synchronized void store(String id, Entry entry) {
         Entry previous = entries.put(id, entry);

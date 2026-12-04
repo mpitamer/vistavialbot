@@ -35,12 +35,22 @@ public final class Roads {
     private Roads() {
     }
 
-    /** Clave de comparación: mayúsculas, sin espacios ni guiones ({@code "a 6"} → {@code "A6"}). */
+    /**
+     * Clave de comparación: mayúsculas, sin espacios ni guiones ({@code "a 6"} → {@code "A6"}).
+     *
+     * @param name nombre de la carretera; puede ser {@code null}
+     * @return la clave, o cadena vacía
+     */
     public static String key(String name) {
         return name == null ? "" : name.toUpperCase(Locale.ROOT).replaceAll("[\\s–—_\\-]", "");
     }
 
-    /** Grupo del menú de cámaras al que pertenece una carretera. */
+    /**
+     * Grupo del menú de cámaras al que pertenece una carretera.
+     *
+     * @param name nombre de la carretera
+     * @return el grupo
+     */
     public static Group group(String name) {
         String k = key(name);
         if (k.matches("A[P]?\\d.*")) {
@@ -52,19 +62,34 @@ public final class Roads {
         return Group.OTHER;
     }
 
-    /** Separa un nombre en prefijo, número (arábigo o romano) y resto; {@code null} si no tiene esa forma. */
+    /**
+     * Separa un nombre en prefijo, número (arábigo o romano) y resto; {@code null} si no tiene esa forma.
+     *
+     * @param name nombre de la carretera
+     * @return el resultado del patrón, o {@code null}
+     */
     private static Matcher parts(String name) {
         Matcher m = NAME.matcher(name.toUpperCase(Locale.ROOT).replaceAll("\\s", ""));
         return m.matches() ? m : null;
     }
 
-    /** Prefijo alfabético del nombre: «AP» en «AP-7». */
+    /**
+     * Prefijo alfabético del nombre: «AP» en «AP-7».
+     *
+     * @param name nombre de la carretera
+     * @return el prefijo, o la clave completa si el nombre no tiene la forma prefijo + número
+     */
     private static String prefix(String name) {
         Matcher m = parts(name);
         return m == null ? key(name) : m.group(1);
     }
 
-    /** Número de la carretera para ordenar: «7» en «AP-7», 6 en «N-VI»; las que no tienen número van al final. */
+    /**
+     * Número de la carretera para ordenar: «7» en «AP-7», 6 en «N-VI»; las que no tienen número van al final.
+     *
+     * @param name nombre de la carretera
+     * @return el número, o {@link Integer#MAX_VALUE} si no tiene
+     */
     private static int numberOf(String name) {
         Matcher m = parts(name);
         if (m == null || m.group(2) == null) {
@@ -74,7 +99,12 @@ public final class Roads {
         return Character.isDigit(n.charAt(0)) ? Integer.parseInt(n) : roman(n);
     }
 
-    /** Valor de un número romano (las letras desconocidas valen 0). */
+    /**
+     * Valor de un número romano (las letras desconocidas valen 0).
+     *
+     * @param s número romano en mayúsculas (p. ej. «VI»)
+     * @return su valor
+     */
     static int roman(String s) {
         int total = 0;
         int previous = 0;
@@ -95,7 +125,12 @@ public final class Roads {
         return total;
     }
 
-    /** Convierte «LAS PALMAS» en «Las Palmas» para facilitar la lectura (también a lectores de pantalla). */
+    /**
+     * Convierte «LAS PALMAS» en «Las Palmas» para facilitar la lectura (también a lectores de pantalla).
+     *
+     * @param text texto en mayúsculas
+     * @return el texto con la primera letra de cada palabra en mayúscula
+     */
     public static String titleCase(String text) {
         if (text == null || text.isBlank()) {
             return "";
@@ -114,7 +149,12 @@ public final class Roads {
                 .replace(" Las ", " las ").replace(" Los ", " los ").replace(" Y ", " y ");
     }
 
-    /** Minúsculas sin tildes, para comparar textos introducidos por el usuario. */
+    /**
+     * Minúsculas sin tildes, para comparar textos introducidos por el usuario.
+     *
+     * @param text texto; puede ser {@code null}
+     * @return el texto normalizado, o cadena vacía
+     */
     public static String fold(String text) {
         return Normalizer.normalize(text == null ? "" : text, Normalizer.Form.NFD)
                 .replaceAll("\\p{M}", "").strip().toLowerCase(Locale.ROOT);

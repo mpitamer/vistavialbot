@@ -37,14 +37,55 @@ final class FakeTraffic implements TrafficSource, ImageProvider {
         this.updated = updated;
     }
 
+    /** Revisión del parte; con {@code -1}, la de por defecto (la fecha del parte). */
+    volatile long revision = -1;
+
     @Override
     public CameraCatalog cameras() {
         return catalog;
     }
 
+    /** Lectura de las fuentes de Cataluña y el País Vasco; con {@code null}, la fecha del parte. */
+    volatile Instant regionalUpdated;
+
+    @Override
+    public Instant incidentsUpdated(es.vistavial.domain.Region region) {
+        return region != null && regionalUpdated != null ? regionalUpdated : updated;
+    }
+
+    @Override
+    public long incidentsRevision() {
+        return revision >= 0 ? revision : TrafficSource.super.incidentsRevision();
+    }
+
+    /** Como el parte real: las autonómicas presentes son actuales; las de la DGT, según la fecha de su parte. */
+    @Override
+    public boolean current(Incident incident, Instant now, java.time.Duration maxAge) {
+        return !DGT.equals(incident.source()) || TrafficSource.super.current(incident, now, maxAge);
+    }
+
     @Override
     public List<Incident> incidents() {
         return incidents;
+    }
+
+    /**
+     * Todas las autonómicas, también las que repiten una de la DGT, que se usan para avisar si el parte de la DGT ha
+     * caducado (como el parte real); con {@code null}, las del parte filtradas por {@link #current}.
+     */
+    volatile List<Incident> regional;
+    /** Identificadores de la misma incidencia en la otra fuente. */
+    volatile Map<String, Set<String>> twins = Map.of();
+
+    @Override
+    public List<Incident> currentIncidents(Instant now, java.time.Duration maxAge) {
+        boolean dgtCurrent = updated != null && !updated.isBefore(now.minus(maxAge));
+        return regional == null || dgtCurrent ? TrafficSource.super.currentIncidents(now, maxAge) : regional;
+    }
+
+    @Override
+    public Set<String> sameAs(Incident incident) {
+        return twins.getOrDefault(incident.id(), Set.of());
     }
 
     @Override

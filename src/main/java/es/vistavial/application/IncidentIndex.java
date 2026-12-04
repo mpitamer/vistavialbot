@@ -47,7 +47,11 @@ public final class IncidentIndex {
     /** Incidencias por clave de carretera. */
     private final Map<String, List<Incident>> byRoad = new HashMap<>();
 
-    /** Indexa las incidencias sin fecha de publicación (pruebas y fuentes que no la publican). */
+    /**
+     * Indexa las incidencias sin fecha de publicación (pruebas y fuentes que no la publican).
+     *
+     * @param incidents incidencias que se indexan
+     */
     public IncidentIndex(Collection<Incident> incidents) {
         this(incidents, null);
     }
@@ -72,22 +76,39 @@ public final class IncidentIndex {
         byRoad.replaceAll((k, v) -> List.copyOf(v));
     }
 
-    /** Índice vacío, mientras se descarga el primer parte. */
+    /**
+     * Índice vacío, mientras se descarga el primer parte.
+     *
+     * @return un índice sin incidencias
+     */
     public static IncidentIndex empty() {
         return new IncidentIndex(List.of());
     }
 
-    /** Todas las incidencias del parte. */
+    /**
+     * Todas las incidencias del parte.
+     *
+     * @return la lista inmutable de incidencias
+     */
     public List<Incident> all() {
         return all;
     }
 
-    /** Fecha de publicación del parte, o {@code null}. */
+    /**
+     * Fecha de publicación del parte, o {@code null}.
+     *
+     * @return la fecha, o {@code null}
+     */
     public Instant published() {
         return published;
     }
 
-    /** Incidencias de una carretera (clave de {@link Roads#key(String)}). */
+    /**
+     * Incidencias de una carretera (clave de {@link Roads#key(String)}).
+     *
+     * @param roadKey clave normalizada de la carretera
+     * @return sus incidencias, en el orden del parte
+     */
     public List<Incident> onRoad(String roadKey) {
         return byRoad.getOrDefault(roadKey, List.of());
     }
@@ -95,6 +116,10 @@ public final class IncidentIndex {
     /**
      * Incidencias a {@code radiusKm} o menos de {@code point}, medidos hasta su tramo si lo tienen, ordenadas de más a
      * menos cercana.
+     *
+     * @param point punto de referencia
+     * @param radiusKm radio de búsqueda en kilómetros
+     * @return las incidencias encontradas
      */
     public List<Incident> near(GeoPoint point, double radiusKm) {
         var found = new LinkedHashSet<Incident>();

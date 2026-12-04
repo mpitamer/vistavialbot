@@ -7,8 +7,8 @@ package es.vistavial.adapters.telegram;
 import com.fasterxml.jackson.databind.JsonNode;
 import es.vistavial.domain.Camera;
 import es.vistavial.domain.Direction;
+import es.vistavial.domain.Region;
 import es.vistavial.domain.RoadQuery;
-import es.vistavial.ports.TrafficSource;
 import es.vistavial.ports.UserRepository.Preferences;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -37,6 +37,9 @@ final class InlineSearch extends ScreenGroup {
     /**
      * Modo inline ({@code @vistavialbot A-6 km 20} en cualquier chat): devuelve hasta 10 cámaras para compartir. Si el
      * usuario no aceptó el aviso de uso o debe confirmar el modo acompañante, se le invita a abrir el bot.
+     *
+     * @param q consulta inline ({@code inline_query}) recibida
+     * @throws Exception si Telegram rechaza la respuesta o falla la red
      */
     void answer(JsonNode q) throws Exception {
         long user = q.at("/from/id").asLong();
@@ -60,7 +63,7 @@ final class InlineSearch extends ScreenGroup {
                 var near = feeds.incidentsAround(c, CameraScreens.CAMERA_INCIDENT_RADIUS_KM);
                 results.add(Map.of("type", "photo", "id", c.id(), "photo_url", c.imageUrl(),
                         "thumbnail_url", c.imageUrl(), "title", views.cameraButton(c),
-                        "caption", views.caption(c, null, near, feeds.updated(TrafficSource.INCIDENTS),
+                        "caption", views.caption(c, null, near, feeds.incidentsUpdated(Region.of(c.point()).orElse(null)),
                                 screens.motion.isPassenger(user, now)),
                         "parse_mode", "HTML"));
             }

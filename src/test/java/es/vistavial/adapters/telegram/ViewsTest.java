@@ -10,9 +10,12 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import es.vistavial.domain.Camera;
 import es.vistavial.domain.Direction;
 import es.vistavial.domain.GeoPoint;
+import es.vistavial.domain.Incident;
 import es.vistavial.domain.IncidentType;
+import es.vistavial.domain.Severity;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -94,12 +97,25 @@ class ViewsTest {
         assertEquals("3 incidencias", es.count(3, "incidents"));
     }
 
-    /** Detecta Cataluña y el País Vasco, fuera de la cobertura de la DGT. */
+    /**
+     * Datos de Cataluña y del País Vasco: la ficha de una incidencia cita su organismo (las de la DGT no lo repiten) y
+     * el pie de una cámara sin sentido publicado lo explica.
+     */
     @Test
-    void detectsRegionsOutsideDgtCoverage() {
-        assertTrue(Views.outsideDgtCoverage(new GeoPoint(41.39, 2.17)), "Barcelona");
-        assertTrue(Views.outsideDgtCoverage(new GeoPoint(43.26, -2.93)), "Bilbao");
-        assertFalse(Views.outsideDgtCoverage(new GeoPoint(40.42, -3.70)), "Madrid");
+    void explainsRegionalData() {
+        var sct = new Incident("s1", "AP-7", 169, 171, Direction.UNKNOWN, new GeoPoint(41.47, 1.94), "CASTELLBISBAL",
+                "Barcelona", IncidentType.CONGESTION, List.of("abnormalTraffic"), Severity.UNKNOWN, null, null, "",
+                "Servei Català de Trànsit");
+        String card = es.incidentCard(sct, null);
+        assertTrue(card.contains("Fuente: Servei Català de Trànsit"), card);
+        assertTrue(card.contains("Retención"), "Código traducido: " + card);
+        var dgt = incident("1", "A-6", 12, 14, IncidentType.ROADWORKS, new GeoPoint(40.5, -3.8));
+        assertFalse(es.incidentCard(dgt, null).contains("Fuente:"));
+
+        var camera = new Camera("sct-1", "C-31", 5, Direction.UNKNOWN, new GeoPoint(41.3, 2.0), "", "", "u",
+                "Servei Català de Trànsit");
+        assertTrue(es.caption(camera, NOW, List.of(), NOW).contains("no indica hacia qué sentido"));
+        assertFalse(es.caption(camera("a", 10, Direction.UP), NOW, List.of(), NOW).contains("no indica hacia"));
     }
 
     /** El español y el inglés definen exactamente los mismos textos. */

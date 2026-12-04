@@ -8,6 +8,10 @@
 .env
 *.env
 
+# Paquetes portables (llevan el token y la base de datos)
+/dist/
+*.zip
+
 # Datos y registros en tiempo de ejecución
 /data/
 /logs/

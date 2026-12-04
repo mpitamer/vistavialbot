@@ -7,26 +7,38 @@ package es.vistavial.adapters.telegram;
 import es.vistavial.adapters.telegram.Keyboard.Button;
 import es.vistavial.domain.GeoPoint;
 import es.vistavial.domain.Incident;
+import es.vistavial.domain.Region;
 import es.vistavial.domain.IncidentType;
 import es.vistavial.domain.Roads;
 import es.vistavial.ports.TrafficSource;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.TreeMap;
 import java.util.stream.Collectors;
 
 /** Incidencias: menú, provincias, carreteras, búsqueda y listas paginadas. */
 final class IncidentScreens extends ScreenGroup {
 
-    /** Crea el grupo de pantallas sobre los servicios compartidos del bot. */
+    /**
+     * Crea el grupo de pantallas sobre los servicios compartidos del bot.
+     *
+     * @param screens servicios compartidos y demás grupos de pantallas
+     */
     IncidentScreens(Screens screens) {
         super(screens);
     }
 
-    /** Menú de incidencias con el recuento por tipo. */
+    /**
+     * Menú de incidencias con el recuento por tipo.
+     *
+     * @param ctx contexto de la acción
+     * @throws Exception si Telegram rechaza el envío o falla la red
+     */
     void incidentMenu(Ctx ctx) throws Exception {
         var t = ctx.t;
         var all = feeds.incidents();
@@ -39,7 +51,13 @@ final class IncidentScreens extends ScreenGroup {
                 .add(back(ctx, "menu").rows().getFirst()));
     }
 
-    /** Provincias con incidencias, en orden alfabético español. */
+    /**
+     * Provincias con incidencias, en orden alfabético español.
+     *
+     * @param ctx contexto de la acción
+     * @param page página, desde 0
+     * @throws Exception si Telegram rechaza el envío o falla la red
+     */
     void provinces(Ctx ctx, int page) throws Exception {
         var counts = new TreeMap<String, Integer>(java.text.Collator.getInstance(Locale.of("es")));
         feeds.incidents().stream().map(i -> Roads.titleCase(i.province())).filter(p -> !p.isBlank())
@@ -54,7 +72,13 @@ final class IncidentScreens extends ScreenGroup {
         out.text(ctx.target, ctx.t.get("incidents.provinces", names.size()), keyboard);
     }
 
-    /** Carreteras con incidencias, de más a menos afectada. */
+    /**
+     * Carreteras con incidencias, de más a menos afectada.
+     *
+     * @param ctx contexto de la acción
+     * @param page página, desde 0
+     * @throws Exception si Telegram rechaza el envío o falla la red
+     */
     void incidentRoads(Ctx ctx, int page) throws Exception {
         Map<String, Long> counts = feeds.incidents().stream().filter(i -> !i.road().isBlank())
                 .collect(Collectors.groupingBy(Incident::road, Collectors.counting()));
@@ -70,7 +94,13 @@ final class IncidentScreens extends ScreenGroup {
         out.text(ctx.target, ctx.t.get("incidents.roads", names.size()), keyboard);
     }
 
-    /** Busca incidencias por carretera o provincia (con o sin tildes; basta el principio del nombre). */
+    /**
+     * Busca incidencias por carretera o provincia (con o sin tildes; basta el principio del nombre).
+     *
+     * @param ctx contexto de la acción
+     * @param text texto escrito por el usuario
+     * @throws Exception si Telegram rechaza el envío o falla la red
+     */
     void incidentSearch(Ctx ctx, String text) throws Exception {
         String key = Roads.key(text);
         if (feeds.incidents().stream().anyMatch(i -> Roads.key(i.road()).equals(key))) {
@@ -89,7 +119,12 @@ final class IncidentScreens extends ScreenGroup {
         out.text(ctx.target, ctx.t.get("incidents.notFound", Views.html(Views.shorten(text, 40))), back(ctx, "inc"));
     }
 
-    /** Incidencia de vialidad invernal (nieve, hielo, cadenas). */
+    /**
+     * Incidencia de vialidad invernal (nieve, hielo, cadenas).
+     *
+     * @param i incidencia
+     * @return {@code true} si es de vialidad invernal
+     */
     static boolean isWinter(Incident i) {
         return i.type() == IncidentType.WINTER
                 || i.details().stream().anyMatch(d -> d.toLowerCase(Locale.ROOT).matches(".*(snow|chain|frost|icy|blackice|freezing).*|ice"));
@@ -98,7 +133,11 @@ final class IncidentScreens extends ScreenGroup {
     /**
      * Lista paginada de incidencias.
      *
+     * @param ctx contexto de la acción
      * @param mode {@code n} cerca de la última ubicación, {@code p} provincia, {@code r} carretera, {@code w} invernal
+     * @param filter provincia o carretera según {@code mode} (se ignora en los demás modos)
+     * @param page página, desde 0
+     * @throws Exception si Telegram rechaza el envío o falla la red
      */
     void incidents(Ctx ctx, String mode, String filter, int page) throws Exception {
         var t = ctx.t;
@@ -113,11 +152,12 @@ final class IncidentScreens extends ScreenGroup {
                     .equals(Roads.fold(filter))).sorted(byImpact()).toList();
             case "f" -> {
                 var favorites = users.favorites(ctx.user);
+                var cameras = feeds.cameras();
                 yield feeds.incidents().stream()
-                        .filter(i -> favorites.stream().anyMatch(f -> BotController.affects(f, i)))
+                        .filter(i -> favorites.stream().anyMatch(f -> BotController.affects(f, i, cameras)))
                         .sorted(byImpact()).toList();
             }
-            case "r" -> feeds.incidents().stream().filter(i -> Roads.key(i.road()).equals(filter))
+            case "r" -> feeds.incidentsOnRoad(filter).stream() // Índice por carretera: sin recorrer todo el parte.
                     .sorted(Comparator.comparingDouble(Incident::lowPk)).toList();
             default -> feeds.incidents().stream().filter(IncidentScreens::isWinter).sorted(byImpact()).toList();
         };
@@ -128,9 +168,17 @@ final class IncidentScreens extends ScreenGroup {
             case "f" -> t.get("incidents.titleFavorites");
             default -> t.get("incidents.titleWinter");
         };
+        // Cataluña y el País Vasco: datos de sus organismos, con su propia antigüedad y diferencias que conviene
+        // explicar.
+        Optional<Region> region = switch (mode) {
+            case "n" -> Region.of(origin);
+            case "p" -> Region.ofProvince(filter);
+            default -> Optional.empty();
+        };
+        Instant updated = feeds.incidentsUpdated(region.orElse(null));
         var lines = new ArrayList<String>();
-        lines.add(title + " · " + t.get("data.updated", ctx.v.age(feeds.updated(TrafficSource.INCIDENTS))));
-        lines.add(ctx.v.levelLine(list, feeds.updated(TrafficSource.INCIDENTS), "scope.none"));
+        lines.add(title + " · " + t.get("data.updated", ctx.v.age(feeds.incidentsPublished(region.orElse(null)))));
+        lines.add(ctx.v.levelLine(list, updated, "scope.none"));
         if (!list.isEmpty()) {
             lines.add(ctx.v.breakdown(list));
         }
@@ -142,9 +190,12 @@ final class IncidentScreens extends ScreenGroup {
             lines.add("");
             lines.add(t.get(mode.equals("w") ? "incidents.noneWinter" : "incidents.none"));
         }
-        if (mode.equals("w") || mode.equals("p")) {
+        if (region.isPresent()) {
             lines.add("");
-            lines.add(t.get("coverage.short"));
+            lines.add(t.get("coverage." + region.get().name()));
+        } else if (mode.equals("w")) {
+            lines.add("");
+            lines.add(t.get("coverage.winter"));
         }
         var keyboard = new Keyboard();
         String prefix = switch (mode) {
@@ -169,7 +220,11 @@ final class IncidentScreens extends ScreenGroup {
         out.text(ctx.target, String.join("\n", lines), keyboard);
     }
 
-    /** Orden de presentación: primero las de mayor impacto y, dentro de cada tipo, por carretera y PK. */
+    /**
+     * Orden de presentación: primero las de mayor impacto y, dentro de cada tipo, por carretera y PK.
+     *
+     * @return el comparador
+     */
     static Comparator<Incident> byImpact() {
         return Comparator.comparing(Incident::type).thenComparing(Incident::road, Roads.NATURAL)
                 .thenComparingDouble(Incident::lowPk);

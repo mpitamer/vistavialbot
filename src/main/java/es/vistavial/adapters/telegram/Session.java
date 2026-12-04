@@ -20,6 +20,8 @@ final class Session {
     String promptArg = "";
     /** Última ubicación consultada en «Cerca de mí». */
     GeoPoint location;
+    /** Municipio de {@link #location} si se buscó por su nombre («Getafe (Madrid)»); {@code null} si no. */
+    String locationName;
     /** Origen de la ruta en preparación. */
     GeoPoint routeOrigin;
     /** Cámaras de la última lista mostrada, para el botón de álbum. */
@@ -54,6 +56,15 @@ final class Session {
     List<String> groupCameras = List.of();
     /** Favorito que se va a mover de grupo (0 si se están guardando cámaras cercanas). */
     long groupFavorite;
+    /**
+     * Destino de «Atrás» al elegir el grupo cuando se guarda la cámara que se estaba viendo ({@code cam:ID}); vacío en
+     * los demás casos.
+     */
+    String groupBack = "";
     /** Última actividad (segundos Unix), para liberar las sesiones inactivas. */
     volatile long seen;
+
+    /** Crea una sesión sin preguntas pendientes ni listas mostradas. */
+    Session() {
+    }
 }

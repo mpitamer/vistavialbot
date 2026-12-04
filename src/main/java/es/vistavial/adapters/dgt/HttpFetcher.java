@@ -24,12 +24,17 @@ import java.time.format.DateTimeFormatter;
  */
 public class HttpFetcher {
 
-    /** Identificación del bot en las peticiones, para que los servidores públicos puedan reconocer su tráfico. */
-    public static final String USER_AGENT = "vistavialbot/1.5";
+    /**
+     * Identificación del programa en las peticiones, para que los servidores públicos puedan reconocer su tráfico. No
+     * debe contener «bot»: el cortafuegos de Open Data Euskadi responde 404 a cualquier agente que lo incluya.
+     */
+    public static final String USER_AGENT = "VistaVial/1.7";
     /** Intentos por petición ante errores de red o del servidor. */
     private static final int ATTEMPTS = 3;
 
+    /** Cliente HTTP compartido por todas las descargas. */
     private final HttpClient client;
+    /** Tiempo máximo de cada petición. */
     private final Duration timeout;
 
     /** Cliente con un tiempo máximo de 30 s por petición. */
@@ -37,12 +42,18 @@ public class HttpFetcher {
         this(Duration.ofSeconds(30));
     }
 
-    /** Cliente con el tiempo máximo indicado por petición; sigue las redirecciones normales. */
+    /**
+     * Cliente con el tiempo máximo indicado por petición; sigue las redirecciones normales y confía, además de en las
+     * autoridades de Java, en la de los servidores del Gobierno Vasco (véase {@link ExtraTrust}).
+     *
+     * @param timeout tiempo máximo de cada petición
+     */
     public HttpFetcher(Duration timeout) {
         this.timeout = timeout;
         this.client = HttpClient.newBuilder()
                 .connectTimeout(Duration.ofSeconds(8))
                 .followRedirects(HttpClient.Redirect.NORMAL)
+                .sslContext(ExtraTrust.context())
                 .build();
     }
 
@@ -54,13 +65,24 @@ public class HttpFetcher {
      * @param etag         cabecera {@code ETag}, o {@code null}
      */
     public record Conditional(byte[] body, String lastModified, String etag) {
-        /** {@code true} si el servidor respondió 304: el contenido no ha cambiado. */
+        /**
+         * {@code true} si el servidor respondió 304: el contenido no ha cambiado.
+         *
+         * @return {@code true} si no ha cambiado
+         */
         public boolean unchanged() {
             return body == null;
         }
     }
 
-    /** Descarga {@code url}; el llamante debe cerrar el cuerpo de la respuesta. */
+    /**
+     * Descarga {@code url}; el llamante debe cerrar el cuerpo de la respuesta.
+     *
+     * @param url dirección
+     * @return la respuesta, con el cuerpo como flujo
+     * @throws IOException si falla la red o el servidor responde con un error
+     * @throws InterruptedException si se interrumpe la espera
+     */
     public HttpResponse<InputStream> get(String url) throws IOException, InterruptedException {
         return send(HttpRequest.newBuilder(URI.create(url)).timeout(timeout).header("User-Agent", USER_AGENT)
                 .GET().build());
@@ -71,7 +93,13 @@ public class HttpFetcher {
      * Si no ha cambiado, el servidor responde 304 sin enviar el contenido: comprobar si hay una imagen nueva cuesta
      * unos pocos bytes y, en la DGT, lo responde la red de distribución (CDN) sin llegar a sus servidores.
      *
+     * @param url dirección
+     * @param lastModified cabecera {@code Last-Modified} de la versión que se tiene, o {@code null}
+     * @param etag cabecera {@code ETag} de la versión que se tiene, o {@code null}
      * @param maxBytes tamaño máximo admitido del contenido
+     * @return el contenido nuevo, o una respuesta sin cuerpo si no ha cambiado
+     * @throws IOException si falla la red, el servidor responde con un error o el contenido supera {@code maxBytes}
+     * @throws InterruptedException si se interrumpe la espera
      */
     public Conditional getIfChanged(String url, String lastModified, String etag, int maxBytes)
             throws IOException, InterruptedException {
@@ -100,7 +128,14 @@ public class HttpFetcher {
         }
     }
 
-    /** Envía con reintentos; devuelve las respuestas 200 y 304. */
+    /**
+     * Envía con reintentos; devuelve las respuestas 200 y 304.
+     *
+     * @param request petición
+     * @return la respuesta
+     * @throws IOException si falla la red o el servidor responde con un error tras los reintentos
+     * @throws InterruptedException si se interrumpe la espera
+     */
     private HttpResponse<InputStream> send(HttpRequest request) throws IOException, InterruptedException {
         IOException last = null;
         for (int attempt = 0; attempt < ATTEMPTS; attempt++) {
@@ -140,6 +175,10 @@ public class HttpFetcher {
     /**
      * Segundos que pide esperar una cabecera {@code Retry-After}: un número de segundos o una fecha HTTP. Si falta o no
      * se entiende, 2 s.
+     *
+     * @param value valor de la cabecera; puede ser {@code null}
+     * @param now instante actual, para las fechas
+     * @return los segundos de espera (0 o más)
      */
     static long retryAfterSeconds(String value, Instant now) {
         if (value == null || value.isBlank()) {
@@ -160,15 +199,24 @@ public class HttpFetcher {
 
     /** Respuesta HTTP distinta de 200. */
     public static final class HttpStatusException extends IOException {
+        /** Código de estado HTTP recibido. */
         private final int status;
 
-        /** Crea la excepción para el código de estado HTTP recibido. */
+        /**
+         * Crea la excepción para el código de estado HTTP recibido.
+         *
+         * @param status código de estado HTTP
+         */
         public HttpStatusException(int status) {
             super("HTTP " + status);
             this.status = status;
         }
 
-        /** Código de estado HTTP recibido. */
+        /**
+         * Código de estado HTTP recibido.
+         *
+         * @return el código de estado
+         */
         public int status() {
             return status;
         }

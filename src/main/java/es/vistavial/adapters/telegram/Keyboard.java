@@ -30,14 +30,32 @@ public final class Keyboard {
     /** Límite de Telegram para {@code callback_data}. */
     private static final int MAX_CALLBACK_BYTES = 64;
 
-    /** Botón de un teclado. */
+    /**
+     * Botón de un teclado.
+     *
+     * @param text texto del botón
+     * @param action acción sin prefijo de versión, o {@code null} si es un enlace
+     * @param url dirección web, o {@code null} si es una acción
+     */
     public record Button(String text, String action, String url) {
-        /** Botón que ejecuta {@code action} en el bot. */
+        /**
+         * Botón que ejecuta {@code action} en el bot.
+         *
+         * @param text texto del botón
+         * @param action acción, sin prefijo de versión
+         * @return el botón
+         */
         public static Button of(String text, String action) {
             return new Button(text, action, null);
         }
 
-        /** Botón que abre una dirección web. */
+        /**
+         * Botón que abre una dirección web.
+         *
+         * @param text texto del botón
+         * @param url dirección web
+         * @return el botón
+         */
         public static Button link(String text, String url) {
             return new Button(text, null, url);
         }
@@ -48,6 +66,9 @@ public final class Keyboard {
      * botones comparten la fila. Calibrado con un móvil en el que «🛣️ Ruta entre dos puntos» (21) no cabía en media fila,
      * «Página 1 de 3» (10,7) no cabía en un tercio y «🚨 Avisos de cortes y accidentes: no» (31) apenas cabía en una
      * fila entera, con margen para pantallas más estrechas.
+     *
+     * @param columns botones de la fila
+     * @return el ancho disponible por botón
      */
     static double budget(int columns) {
         return switch (columns) {
@@ -58,7 +79,12 @@ public final class Keyboard {
         };
     }
 
-    /** Ancho aproximado de un texto: los emojis ocupan como dos letras; los espacios y signos estrechos, media. */
+    /**
+     * Ancho aproximado de un texto: los emojis ocupan como dos letras; los espacios y signos estrechos, media.
+     *
+     * @param text texto del botón
+     * @return el ancho aproximado
+     */
     static double width(String text) {
         double w = 0;
         for (int cp : text.codePoints().toArray()) {
@@ -80,7 +106,12 @@ public final class Keyboard {
         return w;
     }
 
-    /** {@code true} si todos los textos caben en una fila de {@code labels.size()} botones. */
+    /**
+     * {@code true} si todos los textos caben en una fila de {@code labels.size()} botones.
+     *
+     * @param labels textos de la fila
+     * @return {@code true} si caben
+     */
     static boolean fits(List<String> labels) {
         return labels.stream().allMatch(l -> width(l) <= budget(labels.size()));
     }
@@ -88,6 +119,9 @@ public final class Keyboard {
     /**
      * Reparte una fila que no cabe en el menor número de filas equilibradas en las que sí cabe, manteniendo el orden.
      * Si un texto no cabe ni solo en su fila, queda en una fila propia (Telegram lo recortará).
+     *
+     * @param labels textos de la fila
+     * @return las filas resultantes, como posiciones de los botones
      */
     static List<List<Integer>> reflow(List<String> labels) {
         int n = labels.size();
@@ -119,7 +153,16 @@ public final class Keyboard {
     /** Índices de las filas que no se reparten aunque no quepan. */
     private final Set<Integer> together = new HashSet<>();
 
-    /** Añade una fila; los argumentos alternan texto y acción. */
+    /** Crea un teclado vacío; las filas se añaden con {@link #row(String...)} y los demás métodos {@code row}. */
+    public Keyboard() {
+    }
+
+    /**
+     * Añade una fila; los argumentos alternan texto y acción.
+     *
+     * @param textActionPairs texto y acción de cada botón, alternados
+     * @return este teclado, para encadenar llamadas
+     */
     public Keyboard row(String... textActionPairs) {
         if (textActionPairs.length % 2 != 0) {
             throw new IllegalArgumentException("Se esperaban pares texto/acción");
@@ -134,6 +177,8 @@ public final class Keyboard {
     /**
      * Añade una fila de botones (las filas vacías se ignoran).
      *
+     * @param row botones de la fila
+     * @return este teclado, para encadenar llamadas
      * @throws IllegalArgumentException si alguna acción supera los 64 bytes que admite Telegram
      */
     public Keyboard add(List<Button> row) {
@@ -147,6 +192,8 @@ public final class Keyboard {
     /**
      * Marca la última fila para que nunca se reparta, aunque no quepa (por ejemplo, un favorito con sus botones ✏️ y
      * 🗑: separarlos haría dudar de a qué favorito corresponden).
+     *
+     * @return este teclado, para encadenar llamadas
      */
     public Keyboard together() {
         if (!rows.isEmpty()) {
@@ -155,7 +202,13 @@ public final class Keyboard {
         return this;
     }
 
-    /** Distribuye los botones en filas de {@code columns}. */
+    /**
+     * Distribuye los botones en filas de {@code columns}.
+     *
+     * @param buttons botones
+     * @param columns botones por fila
+     * @return este teclado, para encadenar llamadas
+     */
     public Keyboard grid(List<Button> buttons, int columns) {
         for (int i = 0; i < buttons.size(); i += columns) {
             add(buttons.subList(i, Math.min(buttons.size(), i + columns)));
@@ -163,7 +216,11 @@ public final class Keyboard {
         return this;
     }
 
-    /** Comprueba que la acción, con su prefijo de versión, cabe en los 64 bytes de {@code callback_data}. */
+    /**
+     * Comprueba que la acción, con su prefijo de versión, cabe en los 64 bytes de {@code callback_data}.
+     *
+     * @param button botón
+     */
     private static void validate(Button button) {
         if (button.action != null
                 && encode(button.action).getBytes(StandardCharsets.UTF_8).length > MAX_CALLBACK_BYTES) {
@@ -171,22 +228,40 @@ public final class Keyboard {
         }
     }
 
-    /** Acción con el prefijo de versión, tal como se envía a Telegram. */
+    /**
+     * Acción con el prefijo de versión, tal como se envía a Telegram.
+     *
+     * @param action acción sin prefijo
+     * @return la acción codificada
+     */
     static String encode(String action) {
         return VERSION + ":" + action;
     }
 
-    /** {@code true} si el teclado no tiene ninguna fila. */
+    /**
+     * {@code true} si el teclado no tiene ninguna fila.
+     *
+     * @return {@code true} si está vacío
+     */
     public boolean isEmpty() {
         return rows.isEmpty();
     }
 
-    /** Filas del teclado, tal como se añadieron (antes de repartirlas). */
+    /**
+     * Filas del teclado, tal como se añadieron (antes de repartirlas).
+     *
+     * @return las filas
+     */
     public List<List<Button>> rows() {
         return rows;
     }
 
-    /** Lista {@code 0, 1, … n-1}. */
+    /**
+     * Lista {@code 0, 1, … n-1}.
+     *
+     * @param n tamaño
+     * @return la lista
+     */
     private static List<Integer> range(int n) {
         var list = new ArrayList<Integer>();
         for (int i = 0; i < n; i++) {
@@ -195,7 +270,12 @@ public final class Keyboard {
         return list;
     }
 
-    /** Representación JSON para {@code reply_markup}, con el texto de cada botón transformado por {@code label}. */
+    /**
+     * Representación JSON para {@code reply_markup}, con el texto de cada botón transformado por {@code label}.
+     *
+     * @param label transformación del texto de cada botón (p. ej. quitar emojis en lectura simplificada)
+     * @return el objeto que se serializa como {@code reply_markup}
+     */
     public Map<String, Object> markup(UnaryOperator<String> label) {
         var json = new ArrayList<List<Map<String, String>>>();
         for (int r = 0; r < rows.size(); r++) {

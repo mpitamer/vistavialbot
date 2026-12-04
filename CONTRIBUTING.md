@@ -18,9 +18,18 @@
 - Sangría de 4 espacios y líneas de 120 caracteres como máximo (ver `.editorconfig`).
 - Cada fichero Java empieza con la cabecera de licencia (`SPDX-License-Identifier: MIT`) y cada paquete tiene su
   `package-info.java`.
-- Javadoc en todas las clases, métodos y constantes, también los privados: qué hace, sus parámetros si no son
-  evidentes y, sobre todo, **por qué** se hace así. `mvn javadoc:javadoc -Dshow=private -Ddoclint=all` debe terminar
-  sin errores ni avisos.
+- Javadoc en todas las clases, registros, constructores, métodos, campos y constantes, también los privados: qué hace,
+  `@param`, `@return` y `@throws` completos y, sobre todo, **por qué** se hace así cuando no es evidente (límites de
+  Telegram, peculiaridades de cada fuente, decisiones de concurrencia). Los campos de dominio llevan sus unidades
+  (km, segundos Unix, hora de Madrid).
+- La comprobación de la documentación está configurada en el `pom.xml` y la ejecuta la integración continua; debe
+  terminar sin errores ni avisos:
+
+  ```sh
+  mvn clean javadoc:javadoc
+  ```
+
+  (`clean` evita que Maven se salte la comprobación por considerar la documentación al día.)
 
 ## Textos de la interfaz
 
@@ -33,6 +42,18 @@
 
 Consulta [docs/arquitectura.md](docs/arquitectura.md). La regla principal: `domain` y `application` no dependen de
 Telegram, de la DGT ni de SQLite.
+
+Por dónde empezar, según el cambio:
+
+| Quiero… | Mira primero |
+|---|---|
+| Añadir o cambiar una pantalla o un botón | `adapters/telegram/*Screens.java`, `BotController#action` (tabla de acciones en el Javadoc de la clase) y `messages_*.properties` |
+| Añadir una fuente de datos autonómica | `adapters/dgt/TrafficFeeds#start` (programación de cada fuente), `RegionalParsers` y `RegionalIncidents` |
+| Cambiar cómo se guardan los datos | `ports/UserRepository` y `adapters/persistence/SqliteUserRepository` (migraciones por versión de esquema) |
+| Cambiar alertas o avisos | `adapters/telegram/AlertScheduler` (turnos de entrega, claves de envío) y `AlertScreens` |
+| Ajustar límites de envío o concurrencia | `adapters/telegram/SendLimiter` y `UserLanes` |
+
+Cada paquete tiene un `package-info.java` con su responsabilidad y sus dependencias permitidas.
 
 ## Commits y pull requests
 

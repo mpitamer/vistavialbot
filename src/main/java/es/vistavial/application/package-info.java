@@ -5,7 +5,10 @@
 /**
  * Casos de uso y algoritmos sobre el dominio.
  *
- * <p>Catálogo de cámaras con índices por carretera y espaciales, rutas aproximadas, semáforo de tráfico y detector de
- * movimiento para el modo acompañante. Tampoco depende de ninguna tecnología concreta.
+ * <p>Catálogo de cámaras con índices por carretera y espaciales, rutas aproximadas, semáforo de tráfico, detector de
+ * movimiento para el modo acompañante y búsqueda de municipios por su nombre.
+ *
+ * <p><b>Dependencias permitidas:</b> solo {@link es.vistavial.domain} y la biblioteca estándar. No conoce Telegram, la
+ * DGT ni la base de datos, así que todo se prueba sin red ni ficheros.
  */
 package es.vistavial.application;

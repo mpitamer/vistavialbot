@@ -24,6 +24,9 @@ jobs:
           cache: maven
       - name: Compilar, probar y empaquetar
         run: mvn -B -ntp verify
+      - name: Comprobar la documentación (Javadoc completo, sin avisos)
+        if: matrix.java == '25'
+        run: mvn -B -ntp javadoc:javadoc
       - name: Publicar el JAR
         if: matrix.java == '21'
         uses: actions/upload-artifact@v7

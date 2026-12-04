@@ -1,0 +1,37 @@
+{
+ "totalItems": 7,
+ "totalPages": 2,
+ "currentPage": 1,
+ "cameras": [
+  {
+   "cameraId": "77",
+   "sourceId": "2",
+   "cameraName": "CCTV 300 - Cámara DOMO nudo Kukularra",
+   "urlImage": "http://www.bizkaimove.com/camaras/cam1.jpg",
+   "latitude": "4794665.86",
+   "longitude": "503178.8",
+   "road": "BI-637",
+   "kilometer": "008+500",
+   "address": "Kurtzes"
+  },
+  {
+   "cameraId": "75",
+   "sourceId": "2",
+   "cameraName": "CCTV 232 - Cámara DOMO 232",
+   "latitude": "4792953.64",
+   "longitude": "507650.15",
+   "road": "N - 637",
+   "kilometer": "016+500",
+   "address": "Cruces"
+  },
+  {
+   "cameraId": "4",
+   "sourceId": "5",
+   "cameraName": "Autonomía/Gordóniz",
+   "urlImage": "https://www.bilbao.eus/camarastrafico/codec0004/snap_c1.jpg",
+   "latitude": "43.25750273790335",
+   "longitude": "-2.941314167775675",
+   "address": "Autonomía/Gordóniz"
+  }
+ ]
+}

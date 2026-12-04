@@ -8,6 +8,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import es.vistavial.adapters.cache.ImageCache;
 import es.vistavial.adapters.dgt.HttpFetcher;
 import es.vistavial.adapters.dgt.TrafficFeeds;
+import es.vistavial.adapters.persistence.DatabaseBackups;
 import es.vistavial.adapters.persistence.SqliteUserRepository;
 import es.vistavial.adapters.telegram.AlertScheduler;
 import es.vistavial.adapters.telegram.BotController;
@@ -31,6 +32,7 @@ public final class Main {
         prepareSocketDirectory();
     }
 
+    /** Registro de la clase. */
     private static final Logger log = LoggerFactory.getLogger(Main.class);
     /** Formato de un token de la Bot API. */
     private static final String TOKEN_PATTERN = "\\d{5,}:[A-Za-z0-9_-]{30,}";
@@ -42,6 +44,8 @@ public final class Main {
     /**
      * Arranca el bot y traduce los errores conocidos en mensajes claros y códigos de salida: 1 para errores de Telegram
      * o inesperados, 2 para errores de configuración.
+     *
+     * @param args no se usan: la configuración se lee de {@code config/application.properties} y del entorno
      */
     public static void main(String[] args) {
         try {
@@ -65,25 +69,46 @@ public final class Main {
     /**
      * En Windows, el cliente HTTP del JDK crea un socket local (AF_UNIX) en la carpeta temporal del usuario. Algunos
      * antivirus o políticas de seguridad lo impiden y la conexión falla con «Unable to establish loopback connection».
-     * Para evitarlo se usa una carpeta propia ({@code data/tmp}) salvo que se indique otra con
-     * {@code -Djdk.net.unixdomain.tmpdir}. Debe ejecutarse antes de abrir cualquier conexión.
+     * Para evitarlo se usa una carpeta propia ({@code data/tmp} o, si la ruta es demasiado larga,
+     * {@code %LOCALAPPDATA%\VistaVial\tmp}) salvo que se indique otra con {@code -Djdk.net.unixdomain.tmpdir}. Debe
+     * ejecutarse antes de abrir cualquier conexión.
      */
     private static void prepareSocketDirectory() {
         if (System.getProperty("jdk.net.unixdomain.tmpdir") != null) {
             return;
         }
+        // La ruta de un socket local admite poco más de 100 caracteres: si el bot está en una carpeta muy profunda se usa
+        // una carpeta corta del perfil del usuario.
+        var candidates = new java.util.ArrayList<Path>();
         try {
-            Path dir = installDir().resolve("data").resolve("tmp");
-            if (dir.toString().length() < 90) {
-                Files.createDirectories(dir);
-                System.setProperty("jdk.net.unixdomain.tmpdir", dir.toString());
-            }
+            candidates.add(installDir().resolve("data").resolve("tmp"));
         } catch (Exception ignored) {
-            // Se usa la carpeta temporal por defecto.
+            // Ubicación del JAR desconocida: se prueban las demás.
         }
+        String local = System.getenv("LOCALAPPDATA");
+        if (local != null && !local.isBlank()) {
+            candidates.add(Path.of(local, "VistaVial", "tmp"));
+        }
+        for (Path dir : candidates) {
+            if (dir.toString().length() < 90) {
+                try {
+                    Files.createDirectories(dir);
+                    System.setProperty("jdk.net.unixdomain.tmpdir", dir.toString());
+                    return;
+                } catch (Exception ignored) {
+                    // Sin permiso de escritura: se prueba la siguiente.
+                }
+            }
+        }
+        // Si ninguna sirve, se usa la carpeta temporal por defecto.
     }
 
-    /** Directorio del JAR (o el directorio raíz del proyecto si se ejecuta desde {@code target/}). */
+    /**
+     * Directorio del JAR (o el directorio raíz del proyecto si se ejecuta desde {@code target/}).
+     *
+     * @return la carpeta de instalación
+     * @throws Exception si no se puede determinar la ubicación del JAR
+     */
     static Path installDir() throws Exception {
         Path location = Path.of(Main.class.getProtectionDomain().getCodeSource().getLocation().toURI()).toAbsolutePath();
         Path dir = Files.isDirectory(location) ? location : location.getParent();
@@ -96,6 +121,8 @@ public final class Main {
     /**
      * Conecta todos los componentes y bloquea el hilo recibiendo actualizaciones hasta que se detiene el bot (Ctrl+C o
      * cierre de la ventana).
+     *
+     * @throws Exception si falla la configuración, la conexión con Telegram o la base de datos
      */
     static void run() throws Exception {
         String version = Main.class.getPackage().getImplementationVersion();
@@ -134,11 +161,13 @@ public final class Main {
                         new ImageCache(http, config.integer("images.ttl.seconds", ImageCache.DEFAULT_FRESH_SECONDS, 1, 600)), config.admins(),
                         Instant::now);
                 var alerts = new AlertScheduler(users, feeds, bot, Instant::now);
+                var backups = new DatabaseBackups(users, config.path("backup.dir", "data/backups"),
+                        config.integer("backup.keep", 14, 0, 365), Instant::now);
                 var polling = new LongPollingSource(api)) {
             bot.setBotUsername(username);
             Runtime.getRuntime().addShutdownHook(Thread.ofPlatform().unstarted(() -> {
                 log.info("Deteniendo Vista Vial…");
-                polling.close();
+                polling.stop();
                 try {
                     stopped.await(5, TimeUnit.SECONDS);
                 } catch (InterruptedException ignored) {
@@ -148,6 +177,7 @@ public final class Main {
             bot.register();
             feeds.start();
             alerts.start();
+            backups.start();
             log.info("Bot en marcha. Abre https://t.me/{} y envía /start. Pulsa Ctrl+C para detenerlo.", username);
             polling.run(bot::enqueue);
         } finally {
@@ -155,7 +185,13 @@ public final class Main {
         }
     }
 
-    /** Valida el token con {@code getMe}, reintentando si aún no hay conexión a Internet. */
+    /**
+     * Valida el token con {@code getMe}, reintentando si aún no hay conexión a Internet.
+     *
+     * @param api cliente de Telegram
+     * @return la descripción del bot que devuelve {@code getMe}
+     * @throws Exception si Telegram rechaza el token o no hay conexión tras varios intentos
+     */
     private static JsonNode connect(TelegramClient api) throws Exception {
         int delay = 2;
         for (int attempt = 1; ; attempt++) {

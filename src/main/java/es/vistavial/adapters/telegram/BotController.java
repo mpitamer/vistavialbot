@@ -6,6 +6,7 @@ package es.vistavial.adapters.telegram;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import es.vistavial.adapters.telegram.Messenger.Target;
+import es.vistavial.application.CameraCatalog;
 import es.vistavial.application.Corridor;
 import es.vistavial.application.MotionGuard;
 import es.vistavial.domain.Direction;
@@ -31,7 +32,6 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
-import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
@@ -87,8 +87,9 @@ import org.slf4j.LoggerFactory;
  *       {@code fgm:FAVORITO}, {@code gpk:GRUPO},
  *       {@code gps:N}, {@code gpt}, {@code gp0}</td><td>guardar cámaras cercanas en un grupo o mover un favorito:
  *       marcar, elegir grupo existente, sugerido, nuevo o ninguno</td></tr>
- *   <tr><td>{@code fg:GRUPO[:pág]}, {@code fga:GRUPO}, {@code fgr:GRUPO}, {@code fgd:GRUPO}</td><td>grupo: ver, álbum,
- *       renombrar, deshacer</td></tr>
+ *   <tr><td>{@code fg:GRUPO[:pág]}, {@code fga:GRUPO}, {@code fgr:GRUPO}, {@code fgx:GRUPO}, {@code fgxy:GRUPO}
+ *       </td><td>grupo: ver, álbum, renombrar, confirmar y eliminar con sus favoritos</td></tr>
+ *   <tr><td>{@code cg:CÁMARA}</td><td>guardar en un grupo la cámara que se está viendo</td></tr>
  *   <tr><td>{@code alerts}, {@code an}, {@code afp:pág}, {@code at:ID:pág}, {@code ad}, {@code ady:DÍAS}, {@code adt:DÍA},
  *       {@code atime}, {@code atm:HH:MM}, {@code adel:ID}, {@code alalb:ID}</td><td>alertas: lista, nueva (favoritos,
  *       días, hora), eliminar, álbum de una alerta</td></tr>
@@ -102,6 +103,7 @@ import org.slf4j.LoggerFactory;
  */
 public final class BotController implements AutoCloseable {
 
+    /** Registro de la clase. */
     private static final Logger log = LoggerFactory.getLogger(BotController.class);
 
     /** Acciones por usuario y minuto; protege al bot y a los servidores públicos de un uso abusivo. */
@@ -128,10 +130,10 @@ public final class BotController implements AutoCloseable {
     /** Detector de movimiento (modo acompañante). */
     private final MotionGuard motion = new MotionGuard();
     /**
-     * Carriles de procesamiento: cada usuario se asigna siempre al mismo, así sus acciones se procesan en orden y las
-     * de usuarios distintos, en paralelo.
+     * Carriles de procesamiento, uno por usuario: sus acciones se procesan en orden y las de usuarios distintos, en
+     * paralelo, sin que nadie espere a otro.
      */
-    private final ExecutorService[] lanes = new ExecutorService[32];
+    private final UserLanes lanes = new UserLanes();
     /** Estado de la conversación de cada usuario activo. */
     private final ConcurrentMap<Long, Session> sessions = new ConcurrentHashMap<>();
     /** Pantallas del bot, agrupadas por parte del menú. */
@@ -149,7 +151,7 @@ public final class BotController implements AutoCloseable {
     int rateLimit = MAX_ACTIONS_PER_MINUTE;
 
     /**
-     * Crea el controlador con sus pantallas, sus 32 carriles de procesamiento y la limpieza periódica de memoria.
+     * Crea el controlador con sus pantallas, sus carriles de procesamiento y la limpieza periódica de memoria.
      *
      * @param out    envío de mensajes a Telegram
      * @param feeds  datos de tráfico
@@ -167,9 +169,6 @@ public final class BotController implements AutoCloseable {
         this.clock = clock;
         this.screens = new Screens(out, feeds, users, images, clock, motion, sessions);
         this.inline = new InlineSearch(screens, this::throttled);
-        for (int i = 0; i < lanes.length; i++) {
-            lanes[i] = Executors.newSingleThreadExecutor(Thread.ofVirtual().name("lane-" + i).factory());
-        }
         janitor.scheduleWithFixedDelay(this::housekeeping, 10, 10, TimeUnit.MINUTES);
     }
 
@@ -186,7 +185,11 @@ public final class BotController implements AutoCloseable {
         motion.purge(now);
     }
 
-    /** Nombre de usuario del bot, que aparece en la ayuda del modo inline ({@code @vistavialbot A-6 km 20}). */
+    /**
+     * Nombre de usuario del bot, que aparece en la ayuda del modo inline ({@code @vistavialbot A-6 km 20}).
+     *
+     * @param username nombre de usuario sin la arroba
+     */
     public void setBotUsername(String username) {
         if (username != null && !username.isBlank()) {
             screens.botUsername = username;
@@ -195,7 +198,11 @@ public final class BotController implements AutoCloseable {
 
     // ================================================================ Registro en Telegram
 
-    /** Registra los comandos (en español e inglés), las descripciones del bot y el modo inline. */
+    /**
+     * Registra los comandos (en español e inglés), las descripciones del bot y el modo inline.
+     *
+     * @throws Exception si Telegram rechaza alguna de las llamadas o falla la red
+     */
     public void register() throws Exception {
         var api = out.api();
         for (Texts t : List.of(Texts.ES, Texts.EN)) {
@@ -227,7 +234,11 @@ public final class BotController implements AutoCloseable {
 
     // ================================================================ Recepción
 
-    /** Encola una actualización en el carril de su usuario. */
+    /**
+     * Encola una actualización en el carril de su usuario.
+     *
+     * @param update actualización recibida de {@code getUpdates}
+     */
     public void enqueue(JsonNode update) {
         // La ubicación en directo se registra al recibirla, antes de encolar: si el usuario tiene un álbum en
         // preparación, el detector de movimiento ya conoce su velocidad cuando se va a enviar.
@@ -262,12 +273,22 @@ public final class BotController implements AutoCloseable {
         });
     }
 
-    /** Ejecuta una tarea en el carril del usuario: en orden con sus demás acciones y en paralelo con otros usuarios. */
+    /**
+     * Ejecuta una tarea en el carril del usuario: en orden con sus demás acciones y en paralelo con otros usuarios.
+     *
+     * @param user identificador de Telegram del usuario
+     * @param task tarea
+     */
     public void submit(long user, Runnable task) {
-        lanes[Math.floorMod(Long.hashCode(user), lanes.length)].execute(task);
+        lanes.submit(user, task);
     }
 
-    /** Usuario que originó una actualización (0 si no tiene), para asignarla a su carril. */
+    /**
+     * Usuario que originó una actualización (0 si no tiene), para asignarla a su carril.
+     *
+     * @param update actualización recibida
+     * @return el identificador del usuario, o 0
+     */
     private static long userOf(JsonNode update) {
         for (String kind : List.of("message", "edited_message", "callback_query", "inline_query")) {
             if (update.has(kind)) {
@@ -277,7 +298,11 @@ public final class BotController implements AutoCloseable {
         return 0;
     }
 
-    /** Procesa una actualización de forma síncrona (público para las pruebas). */
+    /**
+     * Procesa una actualización de forma síncrona (público para las pruebas).
+     *
+     * @param update actualización recibida
+     */
     public void handle(JsonNode update) {
         try {
             if (update.has("inline_query")) {
@@ -309,6 +334,9 @@ public final class BotController implements AutoCloseable {
     /**
      * Describe un error para el registro sin su mensaje: tipo de excepción y primera línea del código del bot donde se
      * produjo (por ejemplo, {@code NumberFormatException en BotController.action:640}), también de su causa.
+     *
+     * @param e error
+     * @return la descripción, sin datos del usuario
      */
     static String describe(Throwable e) {
         var out = new StringBuilder();
@@ -332,14 +360,24 @@ public final class BotController implements AutoCloseable {
         return out.toString();
     }
 
-    /** Chat privado de una actualización, al que avisar si falla; 0 si no es un chat privado. */
+    /**
+     * Chat privado de una actualización, al que avisar si falla; 0 si no es un chat privado.
+     *
+     * @param update actualización recibida
+     * @return el identificador del chat, o 0
+     */
     private static long chatOf(JsonNode update) {
         JsonNode m = update.has("callback_query") ? update.at("/callback_query/message")
                 : update.has("message") ? update.path("message") : update.path("edited_message");
         return m.path("chat").path("type").asText().equals("private") ? m.at("/chat/id").asLong() : 0;
     }
 
-    /** Cuenta una acción del usuario y devuelve {@code true} si supera {@link #rateLimit} en el minuto actual. */
+    /**
+     * Cuenta una acción del usuario y devuelve {@code true} si supera {@link #rateLimit} en el minuto actual.
+     *
+     * @param user identificador de Telegram del usuario
+     * @return {@code true} si hay que descartar la acción
+     */
     private boolean throttled(long user) {
         long minute = clock.get().getEpochSecond() / 60;
         long[] window = rate.compute(user, (k, w) -> w == null || w[0] != minute ? new long[] {minute, 1}
@@ -350,6 +388,9 @@ public final class BotController implements AutoCloseable {
     /**
      * Si el mensaje es una ubicación en directo (o una actualización de ella), la registra en el detector de
      * movimiento.
+     *
+     * @param user identificador de Telegram del usuario
+     * @param m mensaje recibido
      */
     private void observeLiveLocation(long user, JsonNode m) {
         JsonNode location = m.path("location");
@@ -364,7 +405,9 @@ public final class BotController implements AutoCloseable {
     /**
      * Procesa un mensaje de un chat privado: ubicación, comando, botón de un teclado de respuesta o texto libre.
      *
+     * @param m mensaje recibido
      * @param edited el mensaje es una edición; solo se usa para seguir la ubicación en directo
+     * @throws Exception si Telegram rechaza el envío o falla la red
      */
     private void message(JsonNode m, boolean edited) throws Exception {
         if (!m.at("/chat/type").asText().equals("private")) {
@@ -417,6 +460,9 @@ public final class BotController implements AutoCloseable {
     /**
      * Procesa la pulsación de un botón en línea. Siempre responde a Telegram (aunque sea sin texto) para que el botón
      * deje de mostrar el indicador de carga. Los botones de versiones anteriores del bot llevan al menú.
+     *
+     * @param cb pulsación recibida ({@code callback_query})
+     * @throws Exception si Telegram rechaza el envío o falla la red
      */
     private void callback(JsonNode cb) throws Exception {
         long user = cb.at("/from/id").asLong();
@@ -467,9 +513,37 @@ public final class BotController implements AutoCloseable {
     /**
      * Ejecuta un comando ({@code /camaras}, {@code /cerca}…), en español o en inglés. Los comandos desconocidos
      * muestran la ayuda.
+     *
+     * @param ctx contexto de la acción
+     * @param text texto del mensaje, empezando por «/»
+     * @throws Exception si Telegram rechaza el envío o falla la red
      */
     private void command(Ctx ctx, String text) throws Exception {
-        String command = text.split("\\s+", 2)[0].split("@", 2)[0].toLowerCase();
+        String[] parts = text.split("\\s+", 2);
+        String command = parts[0].split("@", 2)[0].toLowerCase();
+        // Lo escrito tras el comando («/camaras A-6», «/incidencias AP-7», «/cerca Getafe»): se busca directamente.
+        String arg = parts.length > 1 ? parts[1].strip() : "";
+        if (!arg.isEmpty()) {
+            switch (command) {
+                case "/camaras", "/cameras", "/carreteras", "/roads" -> {
+                    search(ctx, arg);
+                    return;
+                }
+                case "/cerca", "/near" -> {
+                    if (!screens.nearby.municipality(ctx, arg)) {
+                        screens.nearby.municipalityNotFound(ctx, arg);
+                    }
+                    return;
+                }
+                case "/incidencias", "/incidents" -> {
+                    screens.incidents.incidentSearch(ctx, arg);
+                    return;
+                }
+                default -> {
+                    // Los demás comandos no usan argumentos.
+                }
+            }
+        }
         switch (command) {
             case "/start" -> {
                 if (text.contains(" ") && ctx.needsConsent()) {
@@ -481,7 +555,7 @@ public final class BotController implements AutoCloseable {
                 }
             }
             case "/menu" -> screens.menu.menu(ctx);
-            case "/camaras", "/cameras" -> screens.cameras.roadGroups(ctx);
+            case "/camaras", "/cameras", "/carreteras", "/roads" -> screens.cameras.roadGroups(ctx);
             case "/cerca", "/near" -> {
                 ctx.s.locationBack = "menu";
                 screens.nearby.askLocation(ctx, "near");
@@ -515,6 +589,10 @@ public final class BotController implements AutoCloseable {
     /**
      * Interpreta un texto libre: primero como respuesta a la pregunta pendiente (nombre de un favorito, hora de una
      * alerta, coordenadas, PK…) y, si no hay ninguna, como búsqueda de carretera y PK.
+     *
+     * @param ctx contexto de la acción
+     * @param text texto escrito por el usuario
+     * @throws Exception si Telegram rechaza el envío o falla la red
      */
     private void input(Ctx ctx, String text) throws Exception {
         String prompt = ctx.s.prompt;
@@ -576,6 +654,18 @@ public final class BotController implements AutoCloseable {
                 // Sin pregunta pendiente: se interpreta como búsqueda.
             }
         }
+        search(ctx, text);
+    }
+
+    /**
+     * Busca cámaras por carretera y PK («A-6 km 20»), solo por carretera («A-6») o, si no es ninguna carretera, por
+     * municipio («Getafe»: lo que hay cerca).
+     *
+     * @param ctx contexto de la acción
+     * @param text texto escrito por el usuario
+     * @throws Exception si Telegram rechaza el envío o falla la red
+     */
+    private void search(Ctx ctx, String text) throws Exception {
         Optional<RoadQuery> query = RoadQuery.parse(text);
         if (query.isPresent()) {
             screens.cameras.searchPk(ctx, query.get().road(), query.get().pk(), query.get().direction());
@@ -585,12 +675,20 @@ public final class BotController implements AutoCloseable {
             screens.cameras.roadRanges(ctx, Roads.key(text));
             return;
         }
+        if (screens.nearby.municipality(ctx, text)) {
+            return;
+        }
         out.text(ctx.target, ctx.t.get("input.unknown", Views.html(Views.shorten(text, 40))),
                 new Keyboard().row(ctx.t.get("btn.cameras"), "types", ctx.t.get("btn.help"), "help")
                         .row(ctx.t.get("btn.home"), "menu"));
     }
 
-    /** Número escrito por el usuario, con coma o punto y con «km» o «pk» delante; {@code NaN} si no lo es. */
+    /**
+     * Número escrito por el usuario, con coma o punto y con «km» o «pk» delante; {@code NaN} si no lo es.
+     *
+     * @param text texto escrito por el usuario
+     * @return el número, o {@code NaN}
+     */
     private static double parseNumber(String text) {
         try {
             return Double.parseDouble(text.strip().replace(',', '.').replaceFirst("(?i)^(km|pk)\\s*", ""));
@@ -602,6 +700,8 @@ public final class BotController implements AutoCloseable {
     /**
      * Coordenada escrita como «lat,lon» o «lat lon».
      *
+     * @param text texto escrito por el usuario
+     * @return el punto
      * @throws IllegalArgumentException si el texto no es una coordenada válida
      */
     private static GeoPoint parsePoint(String text) {
@@ -617,6 +717,10 @@ public final class BotController implements AutoCloseable {
     /**
      * Ejecuta la acción de un botón. Las acciones son textos cortos con argumentos separados por «:» (véase la tabla de
      * la clase); las desconocidas muestran el menú.
+     *
+     * @param ctx contexto de la acción
+     * @param action acción sin prefijo de versión
+     * @throws Exception si Telegram rechaza el envío o falla la red
      */
     private void action(Ctx ctx, String action) throws Exception {
         String[] a = action.split(":", -1);
@@ -641,6 +745,7 @@ public final class BotController implements AutoCloseable {
             case "grp" -> screens.cameras.roads(ctx, Roads.Group.valueOf(a[1]), Integer.parseInt(a[2]));
             case "road" -> screens.cameras.roadRanges(ctx, a[1], a.length > 2 ? Integer.parseInt(a[2]) : 0);
             case "rng" -> screens.cameras.rangeDirections(ctx, a[1], Integer.parseInt(a[2]));
+            case "rnp" -> screens.cameras.roadWithoutPk(ctx, a[1], a.length > 2 ? Integer.parseInt(a[2]) : 0);
             case "rl" -> screens.cameras.rangeList(ctx, a[1], Integer.parseInt(a[2]), Direction.valueOf(a[3]),
                     Integer.parseInt(a[4]));
             case "pk" -> screens.cameras.pkList(ctx, a[1], Double.parseDouble(a[2]), Direction.valueOf(a[3]),
@@ -668,6 +773,7 @@ public final class BotController implements AutoCloseable {
                     screens.nearby.nearby(ctx, ctx.s.location);
                 }
             }
+            case "mun" -> screens.nearby.municipalityByCode(ctx, a[1]);
             case "panels" -> screens.nearby.panels(ctx);
             // Incidencias
             case "inc" -> screens.incidents.incidentMenu(ctx);
@@ -695,6 +801,7 @@ public final class BotController implements AutoCloseable {
                 }
                 ctx.s.groupCameras = List.of();
                 ctx.s.groupFavorite = 0;
+                ctx.s.groupBack = "";
                 screens.favorites.groupPickCameras(ctx);
             }
             case "ngl" -> screens.favorites.groupPickCameras(ctx);
@@ -708,8 +815,10 @@ public final class BotController implements AutoCloseable {
             case "fgm" -> {
                 ctx.s.groupFavorite = Long.parseLong(a[1]);
                 ctx.s.groupCameras = List.of();
+                ctx.s.groupBack = "";
                 screens.favorites.groupChoose(ctx, 0);
             }
+            case "cg" -> screens.favorites.cameraToGroup(ctx, a[1]);
             case "gpk" -> {
                 // Botón de un mensaje anterior: el grupo puede haberse deshecho desde entonces.
                 long id = Long.parseLong(a[1]);
@@ -731,17 +840,16 @@ public final class BotController implements AutoCloseable {
                 screens.cameras.album(ctx, screens.favorites.expand(ctx.user, members), "fga:" + id);
             }
             case "fgr" -> screens.favorites.askGroupName(ctx, "group-rename", Long.parseLong(a[1]));
+            case "fgx" -> screens.favorites.confirmRemoveGroup(ctx, Long.parseLong(a[1]));
+            case "fgxy" -> screens.favorites.removeGroup(ctx, Long.parseLong(a[1]));
             case "fgd" -> {
+                // «Deshacer grupo» de un mensaje anterior a 1.6.0: conserva su comportamiento (no borra favoritos).
                 users.removeGroup(ctx.user, Long.parseLong(a[1]));
                 ctx.toast = ctx.t.get("toast.ungrouped");
                 screens.favorites.favorites(ctx, 0);
             }
             case "fd" -> screens.favorites.confirmRemove(ctx, Long.parseLong(a[1]));
-            case "fdy" -> {
-                users.removeFavorite(ctx.user, Long.parseLong(a[1]));
-                ctx.toast = ctx.t.get("toast.removed");
-                screens.favorites.favorites(ctx, 0);
-            }
+            case "fdy" -> screens.favorites.removeFavorite(ctx, Long.parseLong(a[1]));
             case "fall" -> {
                 ctx.ackNow("");
                 ctx.s.albumBack = "favs:0";
@@ -813,7 +921,12 @@ public final class BotController implements AutoCloseable {
 
     // ================================================================ Modo acompañante y teclados de respuesta
 
-    /** Registra que el usuario viaja como acompañante y repite la acción que había pedido. */
+    /**
+     * Registra que el usuario viaja como acompañante y repite la acción que había pedido.
+     *
+     * @param ctx contexto de la acción
+     * @throws Exception si Telegram rechaza el envío o falla la red
+     */
     private void confirmPassenger(Ctx ctx) throws Exception {
         motion.confirmPassenger(ctx.user);
         ctx.toast = ctx.t.get("toast.passenger");
@@ -827,25 +940,46 @@ public final class BotController implements AutoCloseable {
         }
     }
 
-    /** Texto del botón «Menú» del teclado de respuesta, en cualquier idioma y con o sin emoji. */
+    /**
+     * Texto del botón «Menú» del teclado de respuesta, en cualquier idioma y con o sin emoji.
+     *
+     * @param text texto recibido
+     * @return {@code true} si es el botón «Menú»
+     */
     private static boolean isHomeButton(String text) {
         return isReplyButton(text, "btn.home");
     }
 
-    /** {@code true} si {@code text} es el texto del botón {@code key} en cualquier idioma, con o sin emoji. */
+    /**
+     * {@code true} si {@code text} es el texto del botón {@code key} en cualquier idioma, con o sin emoji.
+     *
+     * @param text texto recibido
+     * @param key clave del texto del botón
+     * @return {@code true} si coincide
+     */
     private static boolean isReplyButton(String text, String key) {
         String typed = replyKey(text);
         return typed.equals(replyKey(Texts.ES.get(key))) || typed.equals(replyKey(Texts.EN.get(key)));
     }
 
-    /** Texto de un botón sin emojis, flechas «‹ ›» ni mayúsculas, para reconocerlo también si se escribe a mano. */
+    /**
+     * Texto de un botón sin emojis, flechas «‹ ›» ni mayúsculas, para reconocerlo también si se escribe a mano.
+     *
+     * @param text texto del botón
+     * @return la forma normalizada
+     */
     private static String replyKey(String text) {
         return Messenger.stripEmoji(text).replaceAll("[‹›]", "").strip().toLowerCase(Locale.ROOT);
     }
 
     // ================================================================ Entregas programadas
 
-    /** Entrega una alerta programada: resumen de incidencias de los favoritos y álbum de cámaras. */
+    /**
+     * Entrega una alerta programada: resumen de incidencias de los favoritos y álbum de cámaras.
+     *
+     * @param alarm alerta que se entrega
+     * @throws Exception si Telegram rechaza el envío o falla la red
+     */
     public void deliverAlarm(Alarm alarm) throws Exception {
         deliverAlarm(alarm, false, () -> { });
     }
@@ -853,21 +987,50 @@ public final class BotController implements AutoCloseable {
     /**
      * Entrega una alerta programada en dos partes, resumen y álbum, para poder reintentar solo la que falle.
      *
+     * @param alarm alerta que se entrega
      * @param summarySent el resumen ya se envió en un intento anterior: solo se envía el álbum
      * @param onSummary   se ejecuta en cuanto Telegram acepta el resumen (para registrarlo)
+     * @throws Exception si Telegram rechaza el envío o falla la red (la entrega se reintentará)
      */
     public void deliverAlarm(Alarm alarm, boolean summarySent, Runnable onSummary) throws Exception {
         screens.alerts.deliverAlarm(alarm, summarySent, onSummary);
     }
 
     /**
-     * Indica si una incidencia afecta a un favorito: dentro del tramo o, si es una cámara, a menos de 5 km de su PK.
+     * Indica si una incidencia afecta a un favorito: dentro del tramo o, si es una cámara, a menos de 5 km de su PK. Las
+     * cámaras sin punto kilométrico (algunas autonómicas y urbanas) se guardan con PK 0, que no es su posición: para
+     * ellas se mide la distancia desde la cámara, con el mismo margen. Si una cámara guardada con PK 0 no está en el
+     * catálogo, no se considera afectada: no se sabe si ese PK es real.
+     *
+     * @param f favorito
+     * @param i incidencia
+     * @param cameras catálogo actual, para saber si la cámara del favorito tiene PK
+     * @return {@code true} si la incidencia le afecta
      */
-    static boolean affects(Favorite f, Incident i) {
+    static boolean affects(Favorite f, Incident i, CameraCatalog cameras) {
+        if (!f.isSegment()) {
+            var known = cameras.get(f.camera());
+            var camera = known.filter(c -> !c.hasPk());
+            if (camera.isPresent()) {
+                GeoPoint point = camera.get().point();
+                return point != null && i.distanceKm(point) <= FAVORITE_MARGIN_KM;
+            }
+            if (known.isEmpty() && f.lo() == 0 && f.hi() == 0) {
+                // Cámara sin PK (se guarda como PK 0) que aún no está en el catálogo (su fuente no ha cargado o la
+                // cámara se ha retirado): no se sabe dónde está, y tomar el PK 0 daría avisos falsos.
+                return false;
+            }
+        }
         return i.affects(f.road(), f.lo(), f.hi(), f.isSegment() ? 0 : FAVORITE_MARGIN_KM);
     }
 
-    /** Envía un aviso de incidencias graves en los favoritos del usuario. */
+    /**
+     * Envía un aviso de incidencias graves en los favoritos del usuario.
+     *
+     * @param user identificador de Telegram del usuario
+     * @param incidents incidencias que se muestran con su ficha
+     * @throws Exception si Telegram rechaza el envío o falla la red
+     */
     public void deliverWarning(long user, List<Incident> incidents) throws Exception {
         deliverWarning(user, incidents, Set.of(), 0);
     }
@@ -875,9 +1038,11 @@ public final class BotController implements AutoCloseable {
     /**
      * Envía un aviso de incidencias graves en los favoritos del usuario.
      *
+     * @param user identificador de Telegram del usuario
      * @param incidents incidencias que se muestran con su ficha
      * @param escalated identificadores de las que ya se habían avisado y han empeorado (se señalan)
      * @param more      incidencias nuevas que no caben en el mensaje y se resumen como «… y N más»
+     * @throws Exception si Telegram rechaza el envío o falla la red (el aviso se reintentará)
      */
     public void deliverWarning(long user, List<Incident> incidents, Set<String> escalated, int more) throws Exception {
         screens.alerts.deliverWarning(user, incidents, escalated, more);
@@ -888,19 +1053,11 @@ public final class BotController implements AutoCloseable {
         janitor.shutdownNow();
         // Se terminan las acciones ya recibidas (por ejemplo, guardar un favorito) antes de cerrar la base de datos,
         // con un plazo para no bloquear el apagado.
-        for (ExecutorService lane : lanes) {
-            lane.shutdown();
-        }
-        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
         try {
-            for (ExecutorService lane : lanes) {
-                lane.awaitTermination(Math.max(0, deadline - System.nanoTime()), TimeUnit.NANOSECONDS);
-            }
+            lanes.shutdown(Duration.ofSeconds(5));
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
         }
-        for (ExecutorService lane : lanes) {
-            lane.shutdownNow();
-        }
+        lanes.close();
     }
 }

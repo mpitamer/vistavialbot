@@ -20,7 +20,7 @@ flowchart LR
         A[application<br/>CameraCatalog, GeoGrid,<br/>Corridor, MotionGuard]
     end
     subgraph Adaptadores de salida
-        TF[TrafficFeeds<br/>DATEX II DGT + SCT]
+        TF[TrafficFeeds<br/>DGT + Cataluña + País Vasco]
         IC[ImageCache]
         DB[SqliteUserRepository]
         TC[TelegramClient]
@@ -39,19 +39,30 @@ flowchart LR
 
 | Paquete | Responsabilidad |
 | --- | --- |
-| `domain` | Modelo inmutable: `Camera`, `Incident`, `Panel`, `Direction`, `IncidentType`, `RoadQuery`, utilidades de carreteras. |
-| `application` | Algoritmos sin dependencias externas: índice de cámaras por carretera y PK, rejilla espacial, corredor de ruta, detector de movimiento y semáforo. |
+| `domain` | Modelo inmutable: `Camera`, `Incident`, `Panel`, `Direction`, `IncidentType`, `RoadQuery`, `Region` (límites de Cataluña y el País Vasco), utilidades de carreteras. |
+| `application` | Algoritmos sin dependencias externas: índice de cámaras por carretera y PK, rejilla espacial, corredor de ruta, detector de movimiento, semáforo y búsqueda de municipios (`Municipalities`, sobre la lista `municipios.tsv` incluida en el JAR). |
 | `ports` | Interfaces entre capas: `TrafficSource`, `ImageProvider`, `UserRepository`, `MessageGateway`, `UpdateSource`. |
-| `adapters.dgt` | Descarga periódica y lectura en streaming (StAX) de las publicaciones DATEX II 3.7; fuentes autonómicas opcionales. |
+| `adapters.dgt` | Descarga periódica y lectura en streaming (StAX) de las publicaciones DATEX II 3.7 de la DGT y de las de Cataluña y el País Vasco (cámaras de sus organismos e incidencias en DATEX II 1.0), combinadas en un solo catálogo y un solo parte. |
 | `adapters.cache` | Caché LRU de imágenes con caducidad, validación y conversión a JPEG. |
-| `adapters.persistence` | SQLite con migraciones automáticas del esquema. |
+| `adapters.persistence` | SQLite con migraciones automáticas del esquema y copias de seguridad diarias (`DatabaseBackups`, con `VACUUM INTO`, sin detener el bot). |
 | `adapters.telegram` | Cliente de la Bot API, long polling, teclados, textos y formato. `BotController` recibe las actualizaciones (carriles por usuario, límites de uso) y las dirige a las pantallas, repartidas en un grupo por parte del menú: `MenuScreens`, `CameraScreens`, `NearbyScreens` (cerca de mí y rutas), `IncidentScreens`, `FavoriteScreens` (favoritos y grupos), `AlertScreens`, `SettingsScreens` e `InlineSearch`. |
 | `bootstrap` | Configuración y arranque. |
 
 ## Decisiones
 
 - **Java 21 y un único JAR.** Hilos virtuales para atender a cada usuario en su propio «carril» (orden garantizado por
-  usuario, paralelismo entre usuarios) sin agotar hilos del sistema.
+  usuario, paralelismo entre usuarios) sin agotar hilos del sistema. `UserLanes` crea el carril solo mientras el
+  usuario tiene algo pendiente.
+- **Prioridad de las respuestas.** `SendLimiter` reparte los envíos para no superar el límite global de Telegram: las
+  respuestas a los usuarios reservan turno por orden de llegada (aunque el cubo de fichas quede en deuda) y los envíos
+  en segundo plano (alertas y avisos, marcados con `SendLimiter.background`) solo salen con las fichas que sobran. Así,
+  un pico de alertas no retrasa a quien está usando el bot. Además, una alerta espera su turno de entrega (como mucho
+  16 a la vez) antes de entrar en el carril de su usuario, para no dejar detrás lo que este pida mientras tanto. La
+  prueba de carga `LoadIT` lo mide con 5.000 usuarios.
+- **Una incidencia, dos fuentes.** La DGT republica algunas incidencias de Cataluña y el País Vasco. El parte muestra
+  una sola copia (la de la DGT), pero conserva la autonómica y la equivalencia entre ambas: si el parte de la DGT se
+  queda sin actualizar, los avisos usan la copia autonómica, y lo ya avisado con un identificador no se repite con el
+  otro.
 - **Sin framework de Telegram.** La Bot API es HTTP + JSON; un cliente propio de unas 150 líneas sobre el `HttpClient`
   del JDK da control total sobre los tiempos de espera, el error 429 (`retry_after`) y la subida de imágenes, y evita
   dependencias que cambian de versión con frecuencia.

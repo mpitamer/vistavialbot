@@ -6,6 +6,7 @@ package es.vistavial.adapters.dgt;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -83,5 +84,11 @@ class HttpFetcherTest {
         var changed = http.getIfChanged(url, first.lastModified(), null, 1000);
         assertArrayEquals(new byte[] {1, 2, 3}, changed.body());
         assertNull(changed.lastModified(), "Un 200 no hereda la fecha de la petición anterior");
+    }
+
+    /** El cortafuegos de Open Data Euskadi rechaza los agentes que contienen «bot». */
+    @Test
+    void identifiesItselfWithoutTheWordBot() {
+        assertFalse(HttpFetcher.USER_AGENT.toLowerCase(java.util.Locale.ROOT).contains("bot"), HttpFetcher.USER_AGENT);
     }
 }

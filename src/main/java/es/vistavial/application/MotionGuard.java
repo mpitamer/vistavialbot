@@ -34,7 +34,12 @@ public final class MotionGuard {
             boolean passenger) {
     }
 
+    /** Última muestra de cada usuario con la ubicación en directo activa. */
     private final ConcurrentHashMap<Long, Sample> samples = new ConcurrentHashMap<>();
+
+    /** Crea el detector sin ninguna muestra. */
+    public MotionGuard() {
+    }
 
     /**
      * Registra una muestra de ubicación en directo.
@@ -60,12 +65,25 @@ public final class MotionGuard {
         });
     }
 
-    /** Velocidad media entre dos posiciones separadas {@code seconds} segundos, en km/h. */
+    /**
+     * Velocidad media entre dos posiciones separadas {@code seconds} segundos, en km/h.
+     *
+     * @param a posición inicial
+     * @param b posición final
+     * @param seconds tiempo transcurrido en segundos
+     * @return la velocidad en km/h (0 si no ha pasado tiempo)
+     */
     static double speedKmh(GeoPoint a, GeoPoint b, long seconds) {
         return seconds <= 0 ? 0 : a.distanceKm(b) * 3600 / seconds;
     }
 
-    /** Muestra vigente del usuario; si su ubicación en directo ya terminó, la olvida y devuelve {@code null}. */
+    /**
+     * Muestra vigente del usuario; si su ubicación en directo ya terminó, la olvida y devuelve {@code null}.
+     *
+     * @param user identificador del usuario
+     * @param now instante actual, en segundos Unix
+     * @return la muestra, o {@code null} si no hay
+     */
     private Sample current(long user, long now) {
         Sample s = samples.get(user);
         if (s != null && now >= s.expires) {
@@ -75,30 +93,56 @@ public final class MotionGuard {
         return s;
     }
 
-    /** Indica si el usuario parece desplazarse en el instante {@code now} (segundos Unix). */
+    /**
+     * Indica si el usuario parece desplazarse en el instante {@code now} (segundos Unix).
+     *
+     * @param user identificador del usuario
+     * @param now instante actual, en segundos Unix
+     * @return {@code true} si está en movimiento
+     */
     public boolean isMoving(long user, long now) {
         Sample s = current(user, now);
         return s != null && s.moving;
     }
 
-    /** Indica si el usuario confirmó que viaja como acompañante en la ubicación en directo actual. */
+    /**
+     * Indica si el usuario confirmó que viaja como acompañante en la ubicación en directo actual.
+     *
+     * @param user identificador del usuario
+     * @param now instante actual, en segundos Unix
+     * @return {@code true} si lo confirmó
+     */
     public boolean isPassenger(long user, long now) {
         Sample s = current(user, now);
         return s != null && s.passenger;
     }
 
-    /** {@code true} si el usuario se desplaza y aún no ha confirmado que viaja como acompañante. */
+    /**
+     * {@code true} si el usuario se desplaza y aún no ha confirmado que viaja como acompañante.
+     *
+     * @param user identificador del usuario
+     * @param now instante actual, en segundos Unix
+     * @return {@code true} si hay que pedirle confirmación antes de mostrar imágenes
+     */
     public boolean needsConsent(long user, long now) {
         Sample s = current(user, now);
         return s != null && s.moving && !s.passenger;
     }
 
-    /** Olvida las ubicaciones en directo que ya terminaron. */
+    /**
+     * Olvida las ubicaciones en directo que ya terminaron.
+     *
+     * @param now instante actual, en segundos Unix
+     */
     public void purge(long now) {
         samples.values().removeIf(s -> now >= s.expires);
     }
 
-    /** Registra que el usuario viaja como acompañante hasta que termine la ubicación en directo actual. */
+    /**
+     * Registra que el usuario viaja como acompañante hasta que termine la ubicación en directo actual.
+     *
+     * @param user identificador del usuario
+     */
     public void confirmPassenger(long user) {
         samples.computeIfPresent(user, (k, s) ->
                 new Sample(s.messageId, s.point, s.time, s.expires, s.moving, true));

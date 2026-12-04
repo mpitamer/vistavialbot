@@ -11,17 +11,31 @@ import java.util.ArrayList;
 /** Pantallas generales: bienvenida, menú principal, ayuda, estadísticas y confirmación del modo acompañante. */
 final class MenuScreens extends ScreenGroup {
 
-    /** Crea el grupo de pantallas sobre los servicios compartidos del bot. */
+    /**
+     * Crea el grupo de pantallas sobre los servicios compartidos del bot.
+     *
+     * @param screens servicios compartidos y demás grupos de pantallas
+     */
     MenuScreens(Screens screens) {
         super(screens);
     }
 
-    /** Bienvenida con el aviso de uso responsable, que hay que aceptar antes de usar el bot. */
+    /**
+     * Bienvenida con el aviso de uso responsable, que hay que aceptar antes de usar el bot.
+     *
+     * @param ctx contexto de la acción
+     * @throws Exception si Telegram rechaza el envío o falla la red
+     */
     void welcome(Ctx ctx) throws Exception {
         out.text(ctx.target, ctx.t.get("welcome"), new Keyboard().row(ctx.t.get("btn.accept"), "accept"));
     }
 
-    /** Menú principal con el estado de los datos. */
+    /**
+     * Menú principal con el estado de los datos.
+     *
+     * @param ctx contexto de la acción
+     * @throws Exception si Telegram rechaza el envío o falla la red
+     */
     void menu(Ctx ctx) throws Exception {
         var t = ctx.t;
         var text = new StringBuilder(t.get("menu.title"));
@@ -42,12 +56,22 @@ final class MenuScreens extends ScreenGroup {
         out.text(ctx.target, text.toString(), keyboard);
     }
 
-    /** Pantalla de ayuda. */
+    /**
+     * Pantalla de ayuda.
+     *
+     * @param ctx contexto de la acción
+     * @throws Exception si Telegram rechaza el envío o falla la red
+     */
     void help(Ctx ctx) throws Exception {
         out.text(ctx.target, ctx.t.get("help", screens.botUsername), home(ctx));
     }
 
-    /** Estadísticas de uso y estado de cada fuente (solo administradores). */
+    /**
+     * Estadísticas de uso y estado de cada fuente (solo administradores).
+     *
+     * @param ctx contexto de la acción
+     * @throws Exception si Telegram rechaza el envío o falla la red
+     */
     void stats(Ctx ctx) throws Exception {
         long[] totals = users.totals();
         var lines = new ArrayList<String>();
@@ -63,6 +87,10 @@ final class MenuScreens extends ScreenGroup {
     /**
      * El usuario se desplaza: antes de enviar imágenes se le pide que confirme que viaja como acompañante. Si lo
      * confirma, se ejecuta {@code pendingAction} (la acción que había pedido).
+     *
+     * @param ctx contexto de la acción
+     * @param pendingAction acción que se ejecuta si confirma
+     * @throws Exception si Telegram rechaza el envío o falla la red
      */
     void askPassenger(Ctx ctx, String pendingAction) throws Exception {
         ctx.s.pending = pendingAction;

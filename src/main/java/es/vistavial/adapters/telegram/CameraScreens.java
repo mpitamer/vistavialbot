@@ -8,9 +8,9 @@ import es.vistavial.adapters.telegram.Keyboard.Button;
 import es.vistavial.adapters.telegram.Messenger.AlbumItem;
 import es.vistavial.domain.Camera;
 import es.vistavial.domain.Direction;
+import es.vistavial.domain.Region;
 import es.vistavial.domain.Roads;
 import es.vistavial.ports.ImageProvider.Snapshot;
-import es.vistavial.ports.TrafficSource;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -33,14 +33,23 @@ final class CameraScreens extends ScreenGroup {
     /** Longitud, en km, de los tramos en que se divide una carretera. */
     private static final int RANGE_SIZE = 50;
 
-    /** Crea el grupo de pantallas sobre los servicios compartidos del bot. */
+    /**
+     * Crea el grupo de pantallas sobre los servicios compartidos del bot.
+     *
+     * @param screens servicios compartidos y demás grupos de pantallas
+     */
     CameraScreens(Screens screens) {
         super(screens);
     }
 
     // ================================================================ Cámaras por carretera
 
-    /** Primer paso de «Cámaras»: tipos de vía. */
+    /**
+     * Primer paso de «Cámaras»: tipos de vía.
+     *
+     * @param ctx contexto de la acción
+     * @throws Exception si Telegram rechaza el envío o falla la red
+     */
     void roadGroups(Ctx ctx) throws Exception {
         if (!catalogReady(ctx)) {
             return;
@@ -55,7 +64,14 @@ final class CameraScreens extends ScreenGroup {
                 back(ctx, "menu").rows().getFirst()));
     }
 
-    /** Carreteras de un tipo de vía, con el número de cámaras de cada una. */
+    /**
+     * Carreteras de un tipo de vía, con el número de cámaras de cada una.
+     *
+     * @param ctx contexto de la acción
+     * @param group tipo de vía
+     * @param page página, desde 0
+     * @throws Exception si Telegram rechaza el envío o falla la red
+     */
     void roads(Ctx ctx, Roads.Group group, int page) throws Exception {
         var catalog = feeds.cameras();
         var names = catalog.roadNames().stream().filter(r -> Roads.group(r) == group).toList();
@@ -68,7 +84,13 @@ final class CameraScreens extends ScreenGroup {
         out.text(ctx.target, ctx.t.get("cameras.roads", ctx.t.get("group." + group.name()), names.size()), keyboard);
     }
 
-    /** Tramos de 50 km de una carretera; véase {@link #roadRanges(Ctx, String, int)}. */
+    /**
+     * Tramos de 50 km de una carretera; véase {@link #roadRanges(Ctx, String, int)}.
+     *
+     * @param ctx contexto de la acción
+     * @param roadKey clave de la carretera en el catálogo
+     * @throws Exception si Telegram rechaza el envío o falla la red
+     */
     void roadRanges(Ctx ctx, String roadKey) throws Exception {
         roadRanges(ctx, roadKey, 0);
     }
@@ -76,6 +98,11 @@ final class CameraScreens extends ScreenGroup {
     /**
      * Tramos de 50 km de una carretera con su número de cámaras; deja pendiente la pregunta «escribe un PK». Las
      * carreteras sin PK (cámaras urbanas) muestran la lista de cámaras paginada.
+     *
+     * @param ctx contexto de la acción
+     * @param roadKey clave de la carretera en el catálogo
+     * @param page página, desde 0
+     * @throws Exception si Telegram rechaza el envío o falla la red
      */
     void roadRanges(Ctx ctx, String roadKey, int page) throws Exception {
         var t = ctx.t;
@@ -101,11 +128,41 @@ final class CameraScreens extends ScreenGroup {
                         "rng:" + roadKey + ":" + e.getKey()))
                 .toList();
         var keyboard = new Keyboard().grid(buttons, 2);
+        long withoutPk = cameras.stream().filter(c -> !c.hasPk()).count();
+        if (withoutPk > 0) {
+            // Si no, las cámaras sin PK de una carretera que también tiene otras con PK no se podrían elegir.
+            keyboard.row(t.get("range.noPk", withoutPk), "rnp:" + roadKey + ":0");
+        }
         keyboard.add(back(ctx, "grp:" + Roads.group(name).name() + ":0").rows().getFirst());
         out.text(ctx.target, t.get("road.ranges", Views.html(name), cameras.size()), keyboard);
     }
 
-    /** Elección del sentido dentro de un tramo, o la lista directa si la fuente no publica sentidos. */
+    /**
+     * Cámaras sin punto kilométrico de una carretera que también tiene otras con PK, en una lista paginada.
+     *
+     * @param ctx contexto de la acción
+     * @param roadKey clave de la carretera en el catálogo
+     * @param page página, desde 0
+     * @throws Exception si Telegram rechaza el envío o falla la red
+     */
+    void roadWithoutPk(Ctx ctx, String roadKey, int page) throws Exception {
+        var cameras = feeds.cameras().road(roadKey).stream().filter(c -> !c.hasPk()).toList();
+        if (cameras.isEmpty()) {
+            roadRanges(ctx, roadKey, 0);
+            return;
+        }
+        chooseCamera(ctx, cameras, "rnp:" + roadKey + ":", page, "road:" + roadKey,
+                ctx.t.get("cameras.noPk", Views.html(cameras.getFirst().road()), cameras.size()));
+    }
+
+    /**
+     * Elección del sentido dentro de un tramo, o la lista directa si la fuente no publica sentidos.
+     *
+     * @param ctx contexto de la acción
+     * @param roadKey clave de la carretera en el catálogo
+     * @param lo PK inicial del tramo
+     * @throws Exception si Telegram rechaza el envío o falla la red
+     */
     void rangeDirections(Ctx ctx, String roadKey, int lo) throws Exception {
         var t = ctx.t;
         var catalog = feeds.cameras();
@@ -134,7 +191,16 @@ final class CameraScreens extends ScreenGroup {
         out.text(ctx.target, t.get("range.directions", Views.html(name), lo, lo + RANGE_SIZE), keyboard);
     }
 
-    /** Cámaras de un tramo en el sentido elegido. */
+    /**
+     * Cámaras de un tramo en el sentido elegido.
+     *
+     * @param ctx contexto de la acción
+     * @param roadKey clave de la carretera en el catálogo
+     * @param lo PK inicial del tramo
+     * @param d sentido elegido
+     * @param page página, desde 0
+     * @throws Exception si Telegram rechaza el envío o falla la red
+     */
     void rangeList(Ctx ctx, String roadKey, int lo, Direction d, int page) throws Exception {
         var list = feeds.cameras().range(roadKey, lo, lo + RANGE_SIZE, d);
         if (list.isEmpty()) {
@@ -155,7 +221,11 @@ final class CameraScreens extends ScreenGroup {
      * Busca la cámara más próxima a un PK. Si no hay en el sentido preferido, busca en ambos; si hay cámara en ambos
      * sentidos del mismo punto, deja elegir.
      *
+     * @param ctx contexto de la acción
+     * @param roadKey clave de la carretera en el catálogo
+     * @param pk punto kilométrico buscado
      * @param requested sentido indicado por el usuario, o {@code null} para usar su sentido preferido
+     * @throws Exception si Telegram rechaza el envío o falla la red
      */
     void searchPk(Ctx ctx, String roadKey, double pk, Direction requested) throws Exception {
         if (!catalogReady(ctx)) {
@@ -200,12 +270,31 @@ final class CameraScreens extends ScreenGroup {
         pkList(ctx, roadKey, pk, direction, 0, found);
     }
 
-    /** Cámaras empatadas en el PK más próximo (para la paginación). */
+    /**
+     * Cámaras empatadas en el PK más próximo (para la paginación).
+     *
+     * @param ctx contexto de la acción
+     * @param roadKey clave de la carretera en el catálogo
+     * @param pk punto kilométrico buscado
+     * @param d sentido
+     * @param page página, desde 0
+     * @throws Exception si Telegram rechaza el envío o falla la red
+     */
     void pkList(Ctx ctx, String roadKey, double pk, Direction d, int page) throws Exception {
         pkList(ctx, roadKey, pk, d, page, feeds.cameras().closestByPk(roadKey, pk, d));
     }
 
-    /** Lista de cámaras de un mismo PK entre las que elegir. */
+    /**
+     * Lista de cámaras de un mismo PK entre las que elegir.
+     *
+     * @param ctx contexto de la acción
+     * @param roadKey clave de la carretera en el catálogo
+     * @param pk punto kilométrico buscado
+     * @param d sentido
+     * @param page página, desde 0
+     * @param list cámaras empatadas
+     * @throws Exception si Telegram rechaza el envío o falla la red
+     */
     void pkList(Ctx ctx, String roadKey, double pk, Direction d, int page, List<Camera> list) throws Exception {
         if (list.isEmpty()) {
             roadRanges(ctx, roadKey);
@@ -219,9 +308,13 @@ final class CameraScreens extends ScreenGroup {
     /**
      * Lista paginada de cámaras con el botón de álbum; con una sola cámara, la muestra directamente.
      *
+     * @param ctx contexto de la acción
+     * @param list cámaras
      * @param pagePrefix acción de las páginas (también es el destino de «Atrás» tras el álbum)
+     * @param page página, desde 0
      * @param backAction destino de «Atrás»
      * @param title      texto del mensaje
+     * @throws Exception si Telegram rechaza el envío o falla la red
      */
     void chooseCamera(Ctx ctx, List<Camera> list, String pagePrefix, int page, String backAction, String title)
             throws Exception {
@@ -247,6 +340,10 @@ final class CameraScreens extends ScreenGroup {
      * Teclado de una cámara: PK anterior y siguiente, imagen (actualizar, otro sentido), herramientas (mapa,
      * incidencias) y navegación general. Como mucho dos botones de texto largo por fila, para que ninguno se recorte en
      * un móvil, y solo los botones que llevan a algún sitio.
+     *
+     * @param ctx contexto de la acción
+     * @param c cámara
+     * @return el teclado
      */
     Keyboard cameraKeyboard(Ctx ctx, Camera c) {
         var t = ctx.t;
@@ -267,27 +364,47 @@ final class CameraScreens extends ScreenGroup {
                 ? "rng:" + Roads.key(c.road()) + ":" + (int) Math.floor(c.pk() / RANGE_SIZE) * RANGE_SIZE
                 : "types";
         return new Keyboard().add(navigation).add(view).add(tools)
-                .row(t.get(saved ? "btn.saved" : "btn.save"), "fav+:" + c.id())
+                .row(t.get(saved ? "btn.saved" : "btn.save"), "fav+:" + c.id(),
+                        t.get("btn.cameraToGroup"), "cg:" + c.id())
                 .row(t.get("btn.back"), back, t.get("btn.home"), "menu");
     }
 
     /**
      * Pie de foto de una cámara con las incidencias que la afectan (a menos de 5 km de su tramo o en su mismo tramo de
      * PK) y la nota pendiente del contexto.
+     *
+     * @param ctx contexto de la acción
+     * @param c cámara
+     * @param snapshot imagen con su hora de captura
+     * @return el pie de foto en HTML de Telegram
      */
     String caption(Ctx ctx, Camera c, Snapshot snapshot) {
         var near = feeds.incidentsAround(c, CAMERA_INCIDENT_RADIUS_KM);
         String caption = ctx.v.caption(c, snapshot.capturedAt(), snapshot.fallback(), near,
-                feeds.updated(TrafficSource.INCIDENTS), ctx.passenger());
+                feeds.incidentsUpdated(Region.of(c.point()).orElse(null)), ctx.passenger());
         return ctx.note.isEmpty() ? caption : ctx.note + "\n" + caption;
     }
 
-    /** Muestra una cámara usando la imagen en caché. */
+    /**
+     * Muestra una cámara usando la imagen en caché.
+     *
+     * @param ctx contexto de la acción
+     * @param c cámara
+     * @throws Exception si Telegram rechaza el envío o falla la red
+     */
     void showCamera(Ctx ctx, Camera c) throws Exception {
         showCamera(ctx, c, false);
     }
 
-    /** @param refresh el usuario pulsó «Actualizar»: se pregunta al servidor si hay una imagen más reciente */
+    /**
+     * Muestra una cámara con su pie de foto y su teclado; si el usuario se desplaza y no ha confirmado que viaja como
+     * acompañante, primero se lo pregunta.
+     *
+     * @param ctx contexto de la acción
+     * @param c cámara
+     * @param refresh el usuario pulsó «Actualizar»: se pregunta al servidor si hay una imagen más reciente
+     * @throws Exception si Telegram rechaza el envío o falla la red
+     */
     void showCamera(Ctx ctx, Camera c, boolean refresh) throws Exception {
         if (ctx.needsConsent()) {
             screens.menu.askPassenger(ctx, "cam:" + c.id());
@@ -322,8 +439,10 @@ final class CameraScreens extends ScreenGroup {
     /**
      * Acciones sobre una cámara: verla, anterior o siguiente, sentido contrario, mapa, guardar e incidencias cercanas.
      *
+     * @param ctx contexto de la acción
      * @param kind acción ({@code cam}, {@code nx}, {@code pv}, {@code op}, {@code map}, {@code fav+} o {@code inc5})
      * @param id   identificador de la cámara
+     * @throws Exception si Telegram rechaza el envío o falla la red
      */
     void cameraAction(Ctx ctx, String kind, String id) throws Exception {
         Optional<Camera> found = feeds.cameras().get(id);
@@ -377,6 +496,7 @@ final class CameraScreens extends ScreenGroup {
             }
             case "inc5" -> {
                 ctx.s.location = c.point();
+                ctx.s.locationName = null;
                 ctx.s.nearBack = "cam:" + c.id();
                 screens.incidents.incidents(new Ctx(screens, ctx.user, ctx.target.asNew(), ctx.prefs, null), "n", "", 0);
             }
@@ -384,7 +504,13 @@ final class CameraScreens extends ScreenGroup {
         }
     }
 
-    /** Texto de la «dirección» del mapa de una cámara: sentido y provincia, sin emojis ni HTML. */
+    /**
+     * Texto de la «dirección» del mapa de una cámara: sentido y provincia, sin emojis ni HTML.
+     *
+     * @param ctx contexto de la acción
+     * @param c cámara
+     * @return el texto
+     */
     static String venueAddress(Ctx ctx, Camera c) {
         String address = Messenger.stripEmoji(ctx.v.cameraDirection(c) + " · " + Roads.titleCase(c.province()))
                 .replaceAll("<[^>]+>", "").replaceAll("^\\s*·\\s*|\\s*·\\s*$", "").strip();
@@ -394,6 +520,11 @@ final class CameraScreens extends ScreenGroup {
     /**
      * Guarda la lista de cámaras de la pantalla actual para el botón de álbum y devuelve la acción de ese botón, con la
      * versión de la lista. Si la lista no ha cambiado, conserva la versión (los botones ya enviados siguen valiendo).
+     *
+     * @param ctx contexto de la acción
+     * @param cameras cámaras de la pantalla
+     * @param offset primera cámara del álbum
+     * @return la acción del botón de álbum
      */
     String albumAction(Ctx ctx, List<Camera> cameras, int offset) {
         if (!cameras.equals(ctx.s.album)) {
@@ -406,6 +537,11 @@ final class CameraScreens extends ScreenGroup {
     /**
      * Envía hasta 10 cámaras como álbum. Telegram no admite botones en los álbumes, así que después se envía un
      * mensaje breve con «Atrás» y «Menú» para no obligar a volver a mensajes anteriores.
+     *
+     * @param ctx contexto de la acción
+     * @param cameras cámaras
+     * @param pendingAction acción que se repite si hay que confirmar antes el modo acompañante
+     * @throws Exception si Telegram rechaza el envío o falla la red
      */
     void album(Ctx ctx, List<Camera> cameras, String pendingAction) throws Exception {
         album(ctx, cameras, pendingAction, 0);
@@ -415,8 +551,11 @@ final class CameraScreens extends ScreenGroup {
      * Envía las cámaras {@code offset … offset + 9} de la lista como álbum (Telegram admite 10 fotos por álbum). Si
      * quedan más, el mensaje de navegación ofrece «Siguientes», que envía el bloque siguiente.
      *
+     * @param ctx contexto de la acción
+     * @param cameras cámaras
      * @param pendingAction acción que se repite si hay que confirmar antes el modo acompañante
      * @param offset        posición de la primera cámara de este bloque
+     * @throws Exception si Telegram rechaza el envío o falla la red
      */
     void album(Ctx ctx, List<Camera> cameras, String pendingAction, int offset) throws Exception {
         String nextAction = albumAction(ctx, cameras, offset + 10); // Para «Siguientes», venga de donde venga.
@@ -465,7 +604,14 @@ final class CameraScreens extends ScreenGroup {
         out.text(ctx.target.asNew(), String.join("\n", note), navigation);
     }
 
-    /** Guarda en favoritos el tramo de 50 km que empieza en el PK {@code lo}. */
+    /**
+     * Guarda en favoritos el tramo de 50 km que empieza en el PK {@code lo}.
+     *
+     * @param ctx contexto de la acción
+     * @param roadKey clave de la carretera en el catálogo
+     * @param lo PK inicial del tramo
+     * @throws Exception si Telegram rechaza el envío o falla la red
+     */
     void saveSegment(Ctx ctx, String roadKey, int lo) throws Exception {
         var cameras = feeds.cameras().road(roadKey);
         String name = cameras.isEmpty() ? roadKey : cameras.getFirst().road();

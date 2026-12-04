@@ -4,10 +4,12 @@
  */
 package es.vistavial.adapters.telegram;
 
+import es.vistavial.application.CameraCatalog;
 import es.vistavial.domain.Incident;
 import es.vistavial.domain.Roads;
 import es.vistavial.ports.TrafficSource;
 import es.vistavial.ports.UserRepository.Alarm;
+import es.vistavial.ports.UserRepository.Favorite;
 import es.vistavial.ports.UserRepository;
 import java.time.Duration;
 import java.time.Instant;
@@ -16,17 +18,22 @@ import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
+import java.util.stream.Stream;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -41,8 +48,8 @@ import org.slf4j.LoggerFactory;
  *       {@link #MAX_CATCH_UP_MINUTES}).</li>
  *   <li>Cada envío se registra como hecho <b>después</b> de que Telegram lo acepte. Si falla (red, límites de
  *       Telegram), se reintenta en las comprobaciones siguientes hasta {@link #MAX_ATTEMPTS} veces; una alerta pendiente
- *       desde hace más de {@link #PENDING_TTL} ya no se envía. Antes de cada intento se comprueba que la alerta siga
- *       existiendo.</li>
+ *       desde hace más de {@link #PENDING_TTL} ya no se envía. Justo antes de cada envío (después de esperar turno) se
+ *       comprueba otra vez que la alerta siga existiendo y no haya caducado.</li>
  *   <li>Una alerta consta de un resumen y de un álbum, y cada parte se registra por separado: si falla el álbum, el
  *       reintento no repite el resumen.</li>
  *   <li>Si Telegram recibe un envío pero la respuesta se pierde por la red, el bot no puede saber si llegó y lo trata
@@ -56,6 +63,7 @@ import org.slf4j.LoggerFactory;
  */
 public final class AlertScheduler implements AutoCloseable {
 
+    /** Registro de la clase. */
     private static final Logger log = LoggerFactory.getLogger(AlertScheduler.class);
     /** Formato de las horas de las alertas. */
     private static final DateTimeFormatter HH_MM = DateTimeFormatter.ofPattern("HH:mm");
@@ -75,9 +83,13 @@ public final class AlertScheduler implements AutoCloseable {
     /** Intervalo de la limpieza del registro de envíos. */
     private static final Duration PURGE_EVERY = Duration.ofHours(6);
 
+    /** Alertas, avisos enviados y entregas pendientes. */
     private final UserRepository users;
+    /** Parte de incidencias y catálogo de cámaras. */
     private final TrafficSource feeds;
+    /** Bot que compone y envía cada alerta y aviso. */
     private final BotController bot;
+    /** Reloj real, para comprobar la vigencia de una alerta justo antes de enviarla. */
     private final Supplier<Instant> clock;
     /** Ejecuta cada entrega en el carril de su usuario. */
     private final BiConsumer<Long, Runnable> dispatcher;
@@ -86,8 +98,8 @@ public final class AlertScheduler implements AutoCloseable {
             Executors.newSingleThreadScheduledExecutor(Thread.ofVirtual().name("alerts").factory());
     /** Último minuto cuyas alertas ya se revisaron. */
     private LocalDateTime lastMinute;
-    /** Parte de incidencias con el que se calcularon los últimos avisos (solo se repite cuando llega uno nuevo). */
-    private Instant lastWarnings;
+    /** Revisión del parte con la que se calcularon los últimos avisos (solo se repite cuando cambia), o -1. */
+    private long lastWarnings = -1;
     /** Última limpieza del registro de envíos. */
     private Instant lastPurge;
     /** Entregas en cola o en curso («usuario|clave»), para no encolar dos veces la misma. */
@@ -96,6 +108,10 @@ public final class AlertScheduler implements AutoCloseable {
     private final Map<String, Integer> attempts = new ConcurrentHashMap<>();
     /** Usuarios con un aviso de incidencias fallido, que se reintenta en la comprobación siguiente. */
     private final Set<Long> retryWarnings = ConcurrentHashMap.newKeySet();
+    /** Entregas de alertas y avisos que se preparan y envían a la vez, como máximo. */
+    static final int MAX_PARALLEL_DELIVERIES = 16;
+    /** Turnos de entrega: un permiso por entrega en curso, repartidos por orden de llegada. */
+    private final Semaphore deliveries = new Semaphore(MAX_PARALLEL_DELIVERIES, true);
 
     /** Resultado de un intento de entrega. */
     private enum Outcome {
@@ -104,15 +120,39 @@ public final class AlertScheduler implements AutoCloseable {
         /** Falló, pero se volverá a intentar. */
         RETRY,
         /** Falló definitivamente (usuario que bloqueó el bot o intentos agotados). */
-        GIVE_UP
+        GIVE_UP,
+        /** Ya no procedía al llegarle el turno (alerta borrada o caducada): no se envió ni se reintenta. */
+        CANCELLED
     }
 
-    /** Crea el programador; cada entrega se ejecuta en el carril de su usuario del {@link BotController}. */
+    /** Lo lanza un envío que, al llegarle el turno, ya no procede. */
+    private static final class Cancelled extends Exception {
+        /** Crea la excepción sin traza: es un aviso de control, no un error. */
+        Cancelled() {
+            super(null, null, false, false);
+        }
+    }
+
+    /**
+     * Crea el programador; cada entrega se ejecuta en el carril de su usuario del {@link BotController}.
+     *
+     * @param users repositorio de usuarios
+     * @param feeds fuentes de tráfico
+     * @param bot bot que compone y envía los mensajes
+     * @param clock reloj
+     */
     public AlertScheduler(UserRepository users, TrafficSource feeds, BotController bot, Supplier<Instant> clock) {
         this(users, feeds, bot, clock, bot::submit);
     }
 
     /**
+     * Crea el programador con un repartidor de entregas propio (las pruebas ejecutan cada entrega en el acto o la
+     * retienen).
+     *
+     * @param users repositorio de usuarios
+     * @param feeds fuentes de tráfico
+     * @param bot bot que compone y envía los mensajes
+     * @param clock reloj
      * @param dispatcher ejecuta cada entrega en el carril de su usuario, para que muchas alertas a la misma hora se
      *                   envíen en paralelo sin retrasar la revisión del minuto siguiente
      */
@@ -142,6 +182,8 @@ public final class AlertScheduler implements AutoCloseable {
      * <p>Se revisa cada minuto una sola vez, aunque la comprobación se ejecute cada 15 s, y se recuperan los minutos
      * que se hayan saltado (equipo ocupado, suspendido o bot reiniciado). Después se envían las entregas pendientes y
      * los avisos de incidencias.
+     *
+     * @param now instante de la comprobación, en hora de Madrid
      */
     public synchronized void tick(ZonedDateTime now) {
         LocalDateTime minute = now.toLocalDateTime().truncatedTo(ChronoUnit.MINUTES);
@@ -170,6 +212,10 @@ public final class AlertScheduler implements AutoCloseable {
     /**
      * Registra como pendientes las alertas programadas en los minutos de {@code (from, to]} y guarda {@code to} como
      * último minuto revisado, todo en una transacción.
+     *
+     * @param from último minuto ya revisado (excluido)
+     * @param to minuto actual (incluido)
+     * @param now instante actual, en segundos Unix (fecha de creación de las entregas)
      */
     private void scanAlarms(LocalDateTime from, LocalDateTime to, long now) {
         var due = new HashSet<String>();
@@ -193,10 +239,15 @@ public final class AlertScheduler implements AutoCloseable {
     /**
      * Encola las entregas pendientes que no estén ya en curso. Descarta las ya enviadas, las demasiado antiguas y las de
      * alertas que el usuario ha borrado mientras esperaban.
+     *
+     * @param now instante actual, en segundos Unix
      */
     private void deliverPending(long now) {
         for (var p : users.pendingAlarms()) {
             String id = p.user() + "|" + p.key();
+            if (inFlight.contains(id)) {
+                continue; // Ya está en cola o enviándose: no hace falta volver a consultar nada.
+            }
             var alarm = users.alarms(p.user()).stream().filter(a -> a.id() == p.alarm()).findFirst();
             if (users.wasSent(p.user(), p.key()) || now - p.created() > PENDING_TTL.toSeconds() || alarm.isEmpty()) {
                 users.removePendingAlarm(p.user(), p.key());
@@ -204,61 +255,140 @@ public final class AlertScheduler implements AutoCloseable {
                 continue;
             }
             String summary = p.key() + ":summary";
-            boolean summarySent = users.wasSent(p.user(), summary);
-            deliver(p.user(), List.of(p.key()),
-                    () -> bot.deliverAlarm(alarm.get(), summarySent, () -> users.markSent(p.user(), summary)),
-                    outcome -> {
-                        if (outcome != Outcome.RETRY) {
-                            users.removePendingAlarm(p.user(), p.key());
-                        }
-                    });
+            deliver(p.user(), List.of(p.key()), () -> {
+                // Se vuelve a comprobar con el turno ya conseguido: el usuario pudo borrarla mientras esperaba.
+                var current = users.alarms(p.user()).stream().filter(a -> a.id() == p.alarm()).findFirst();
+                if (current.isEmpty() || clock.get().getEpochSecond() - p.created() > PENDING_TTL.toSeconds()) {
+                    throw new Cancelled();
+                }
+                bot.deliverAlarm(current.get(), users.wasSent(p.user(), summary),
+                        () -> users.markSent(p.user(), summary));
+            }, outcome -> {
+                if (outcome != Outcome.RETRY) {
+                    users.removePendingAlarm(p.user(), p.key());
+                }
+            });
         }
     }
 
     /**
      * Envía avisos de nuevas incidencias graves (cortes, accidentes) en los favoritos de los usuarios suscritos.
      *
-     * <p>Se calcula para todos cuando llega un parte nuevo que no tenga más de {@link #MAX_INCIDENT_AGE}, y en cada
-     * comprobación para los usuarios cuyo último aviso falló. Cada incidencia se avisa una vez por nivel
-     * ({@link Incident#warningLevel()}): si empeora, se vuelve a avisar. Cada mensaje muestra hasta
+     * <p>Se calcula para todos cada vez que cambia el parte (de cualquier fuente: {@link TrafficSource#incidentsRevision()})
+     * y, en cada comprobación, para los usuarios cuyo último aviso falló. Solo cuentan las incidencias de datos actuales
+     * ({@link TrafficSource#currentIncidents}, con {@link #MAX_INCIDENT_AGE}): no se avisa con información caducada. Cada
+     * incidencia se avisa una vez por nivel ({@link Incident#warningLevel()}), también si la publican dos fuentes
+     * ({@link TrafficSource#sameAs}): si empeora, se vuelve a avisar. Cada mensaje muestra hasta
      * {@link #MAX_WARNINGS_PER_MESSAGE} fichas y resume el resto («… y N más»), que se dan igualmente por avisadas.
+     *
+     * @param now instante actual
      */
     private void warnings(Instant now) {
-        Instant updated = feeds.updated(TrafficSource.INCIDENTS);
-        if (updated == null || updated.isBefore(now.minus(MAX_INCIDENT_AGE))) {
-            return; // Sin parte reciente: no se avisa con información caducada.
+        long revision = feeds.incidentsRevision();
+        boolean newReport = revision != lastWarnings;
+        if (!newReport && retryWarnings.isEmpty()) {
+            return;
         }
-        List<Long> targets;
-        if (updated.equals(lastWarnings)) {
-            if (retryWarnings.isEmpty()) {
-                return;
-            }
-            targets = List.copyOf(retryWarnings); // Mismo parte: solo los que fallaron.
+        // Una sola consulta con los favoritos de todos los suscritos (los que no están ya no reciben avisos).
+        var favorites = users.warningFavorites();
+        Collection<Long> targets;
+        if (newReport) {
+            retryWarnings.clear(); // Se revisa a todos.
+            targets = favorites.keySet();
         } else {
-            targets = users.warningSubscribers();
+            targets = List.copyOf(retryWarnings); // Mismo parte: solo los que fallaron.
+            retryWarnings.removeAll(targets);
         }
-        retryWarnings.removeAll(targets);
-        var severe = feeds.incidents().stream().filter(Incident::severe).toList();
-        var subscribed = new HashSet<>(users.warningSubscribers());
-        for (long user : targets) {
-            if (subscribed.contains(user)) {
-                warnUser(user, severe);
+        var severe = new SevereIncidents(feeds.currentIncidents(now, MAX_INCIDENT_AGE).stream()
+                .filter(Incident::severe).toList());
+        if (!severe.isEmpty()) {
+            var cameras = feeds.cameras();
+            for (long user : targets) {
+                var own = favorites.get(user);
+                if (own != null) {
+                    warnUser(user, own, severe, cameras);
+                }
             }
         }
         // Solo se da el parte por revisado cuando se recorrieron todos los usuarios sin error.
-        lastWarnings = updated;
+        lastWarnings = revision;
     }
 
-    /** Calcula y encola el aviso de un usuario con las incidencias graves que afectan a sus favoritos. */
-    private void warnUser(long user, List<Incident> severe) {
-        var favorites = users.favorites(user);
+    /**
+     * Incidencias graves agrupadas por carretera, para comprobar cada favorito solo con las de su carretera. Las cámaras
+     * sin PK se comprueban por distancia con todas.
+     */
+    private static final class SevereIncidents {
+        /** Incidencias graves de datos actuales, en el orden del parte. */
+        final List<Incident> all;
+        /** Posiciones en {@link #all} de las incidencias de cada carretera. */
+        final Map<String, List<Integer>> byRoad = new HashMap<>();
+
+        /**
+         * Agrupa las incidencias por carretera.
+         *
+         * @param all incidencias graves de datos actuales
+         */
+        SevereIncidents(List<Incident> all) {
+            this.all = all;
+            for (int n = 0; n < all.size(); n++) {
+                byRoad.computeIfAbsent(Roads.key(all.get(n).road()), k -> new ArrayList<>()).add(n);
+            }
+        }
+
+        /**
+         * Indica si no hay ninguna incidencia grave.
+         *
+         * @return {@code true} si no hay ninguna
+         */
+        boolean isEmpty() {
+            return all.isEmpty();
+        }
+
+        /**
+         * Las que pueden afectar a alguno de los favoritos, en el orden del parte.
+         *
+         * @param favorites favoritos del usuario
+         * @param cameras catálogo, para saber qué cámaras no tienen PK
+         * @return las incidencias candidatas
+         */
+        List<Incident> candidates(List<Favorite> favorites, CameraCatalog cameras) {
+            var positions = new TreeSet<Integer>();
+            for (Favorite f : favorites) {
+                boolean withoutPk = !f.isSegment() && cameras.get(f.camera()).filter(c -> !c.hasPk()).isPresent();
+                if (withoutPk) {
+                    return all;
+                }
+                positions.addAll(byRoad.getOrDefault(Roads.key(f.road()), List.of()));
+            }
+            return positions.stream().map(all::get).toList();
+        }
+    }
+
+    /**
+     * Calcula y encola el aviso de un usuario con las incidencias graves que afectan a sus favoritos.
+     *
+     * @param user identificador de Telegram del usuario
+     * @param favorites sus favoritos
+     * @param severe incidencias graves de datos actuales
+     * @param cameras catálogo de cámaras
+     */
+    private void warnUser(long user, List<Favorite> favorites, SevereIncidents severe, CameraCatalog cameras) {
         var fresh = new ArrayList<Incident>();
         var escalated = new HashSet<String>();
-        for (Incident i : severe) {
-            if (favorites.stream().noneMatch(f -> BotController.affects(f, i))) {
+        Set<String> sent = null;
+        for (Incident i : severe.candidates(favorites, cameras)) {
+            if (favorites.stream().noneMatch(f -> BotController.affects(f, i, cameras))) {
                 continue;
             }
-            int notified = notifiedLevel(user, i);
+            if (sent == null) {
+                sent = users.sentKeys(user, "event:"); // Una consulta por usuario afectado, no una por incidencia.
+            }
+            var twins = feeds.sameAs(i);
+            int notified = notifiedLevel(sent, i.id(), i.road());
+            for (String twin : twins) {
+                notified = Math.max(notified, notifiedLevel(sent, twin, i.road()));
+            }
             if (i.warningLevel() > notified && attempts.getOrDefault(user + "|" + warningKey(i), 0) < MAX_ATTEMPTS) {
                 fresh.add(i);
                 if (notified > 0) {
@@ -272,7 +402,9 @@ public final class AlertScheduler implements AutoCloseable {
         // Todas se registran como avisadas, también las que solo se resumen como «… y N más».
         var shown = List.copyOf(fresh.subList(0, Math.min(fresh.size(), MAX_WARNINGS_PER_MESSAGE)));
         int more = fresh.size() - shown.size();
-        var keys = fresh.stream().map(AlertScheduler::warningKey).toList();
+        // También con los identificadores de la otra fuente, por si después solo queda aquella versión.
+        var keys = fresh.stream().flatMap(i -> Stream.concat(Stream.of(i.id()), feeds.sameAs(i).stream())
+                .map(id -> "event:" + id + ":" + i.warningLevel())).distinct().toList();
         boolean queued = deliver(user, keys, () -> bot.deliverWarning(user, shown, escalated, more), outcome -> {
             switch (outcome) {
                 case RETRY -> retryWarnings.add(user);
@@ -294,7 +426,12 @@ public final class AlertScheduler implements AutoCloseable {
         }
     }
 
-    /** Clave de envío del aviso de una incidencia en su nivel actual: {@code event:<id>:<nivel>}. */
+    /**
+     * Clave de envío del aviso de una incidencia en su nivel actual: {@code event:<id>:<nivel>}.
+     *
+     * @param i incidencia
+     * @return la clave
+     */
     static String warningKey(Incident i) {
         return "event:" + i.id() + ":" + i.warningLevel();
     }
@@ -303,42 +440,45 @@ public final class AlertScheduler implements AutoCloseable {
      * Nivel más alto de la incidencia del que ya se avisó al usuario (0 si nunca). Reconoce también las claves de
      * versiones anteriores, para no repetir avisos al actualizar el bot: {@code event:<situación>} (sin nivel, cuenta
      * como el máximo), {@code event:<situación>:<nivel>} y {@code event:<situación>:<carretera>:<nivel>}.
+     *
+     * @param sent claves {@code event:} ya enviadas al usuario
+     * @param id identificador de la incidencia (o de su equivalente en otra fuente)
+     * @param roadName carretera de la incidencia
+     * @return el nivel, de 0 a 3
      */
-    private int notifiedLevel(long user, Incident i) {
-        String situation = i.id().contains("/") ? i.id().substring(0, i.id().indexOf('/')) : i.id();
-        if (users.wasSent(user, "event:" + i.id()) || users.wasSent(user, "event:" + situation)) {
+    private static int notifiedLevel(Set<String> sent, String id, String roadName) {
+        String situation = id.contains("/") ? id.substring(0, id.indexOf('/')) : id;
+        if (sent.contains("event:" + id) || sent.contains("event:" + situation)) {
             return 3;
         }
-        String road = Roads.key(i.road());
+        String road = Roads.key(roadName);
         for (int level = 3; level >= 1; level--) {
-            if (users.wasSent(user, "event:" + i.id() + ":" + level)
-                    || users.wasSent(user, "event:" + situation + ":" + level)
-                    || users.wasSent(user, "event:" + situation + ":" + road + ":" + level)) {
+            if (sent.contains("event:" + id + ":" + level)
+                    || sent.contains("event:" + situation + ":" + level)
+                    || sent.contains("event:" + situation + ":" + road + ":" + level)) {
                 return level;
             }
         }
         return 0;
     }
 
-    /** Envío que puede fallar. */
-    @FunctionalInterface
-    private interface Send {
-        void run() throws Exception;
-    }
-
     /**
      * Encola una entrega en el carril del usuario y la registra como enviada solo si Telegram la acepta.
+     *
+     * <p>Primero espera uno de los {@link #MAX_PARALLEL_DELIVERIES} turnos de entrega y solo después entra en el carril
+     * del usuario: mientras espera turno no ocupa el carril, y lo que el usuario pida entretanto no queda detrás.
      *
      * <p>Se reservan <b>todas</b> sus claves mientras está en cola o enviándose: si alguna ya pertenece a otra entrega
      * en curso, esta no se encola (evita dos mensajes con la misma incidencia cuando dos partes la seleccionan en
      * distinto orden).
      *
+     * @param user identificador de Telegram del usuario
      * @param keys    claves de envío que se registran al terminar (una por alerta o por incidencia avisada)
      * @param send    el envío
      * @param outcome recibe el resultado del intento
      * @return {@code false} si no se encoló porque alguna clave ya está en otra entrega en curso
      */
-    private boolean deliver(long user, List<String> keys, Send send, Consumer<Outcome> outcome) {
+    private boolean deliver(long user, List<String> keys, SendLimiter.Sending send, Consumer<Outcome> outcome) {
         var ids = keys.stream().map(k -> user + "|" + k).toList();
         synchronized (inFlight) {
             if (ids.stream().anyMatch(inFlight::contains)) {
@@ -346,12 +486,20 @@ public final class AlertScheduler implements AutoCloseable {
             }
             inFlight.addAll(ids);
         }
-        dispatcher.accept(user, () -> {
+        Runnable task = () -> {
             try {
-                send.run();
+                try {
+                    // En segundo plano: cede el turno de envío a quien está usando el bot.
+                    SendLimiter.background(send);
+                } finally {
+                    deliveries.release();
+                }
                 keys.forEach(k -> users.markSent(user, k));
                 ids.forEach(attempts::remove);
                 outcome.accept(Outcome.DELIVERED);
+            } catch (Cancelled e) {
+                ids.forEach(attempts::remove);
+                outcome.accept(Outcome.CANCELLED);
             } catch (Exception e) {
                 boolean blocked = failed(user, e);
                 int n = 0;
@@ -369,8 +517,51 @@ public final class AlertScheduler implements AutoCloseable {
                     ids.forEach(inFlight::remove);
                 }
             }
-        });
+        };
+        // Como mucho unas cuantas entregas a la vez (no cientos de descargas de golpe). Si hay turno libre se encola ya;
+        // si no, un hilo virtual lo espera (por orden de llegada) sin detener la revisión de las alertas.
+        if (freePermit()) {
+            dispatch(user, task, ids);
+        } else {
+            Thread.ofVirtual().name("delivery-wait").start(() -> {
+                deliveries.acquireUninterruptibly();
+                dispatch(user, task, ids);
+            });
+        }
         return true;
+    }
+
+    /**
+     * Toma un turno de entrega si hay uno libre, respetando a los que ya esperan.
+     *
+     * @return {@code true} si se ha tomado un turno
+     */
+    private boolean freePermit() {
+        try {
+            return deliveries.tryAcquire(0, TimeUnit.SECONDS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return false;
+        }
+    }
+
+    /**
+     * Pasa al carril del usuario una entrega que ya tiene turno; si no se puede, libera el turno y sus claves.
+     *
+     * @param user identificador de Telegram del usuario
+     * @param task entrega
+     * @param ids claves reservadas por la entrega («usuario|clave»)
+     */
+    private void dispatch(long user, Runnable task, List<String> ids) {
+        try {
+            dispatcher.accept(user, task);
+        } catch (RuntimeException e) {
+            deliveries.release();
+            synchronized (inFlight) {
+                ids.forEach(inFlight::remove);
+            }
+            log.warn("No se pudo encolar una alerta o aviso: {}", e.toString());
+        }
     }
 
     /**
@@ -378,6 +569,8 @@ public final class AlertScheduler implements AutoCloseable {
      * alertas y avisos sin borrarlos: se reanudan cuando vuelva a escribir al bot. El resto de errores (red, límites de
      * Telegram) se registran y se reintentan.
      *
+     * @param user identificador de Telegram del usuario
+     * @param e error del envío
      * @return {@code true} si el usuario bloqueó el bot (no tiene sentido reintentar)
      */
     private boolean failed(long user, Exception e) {

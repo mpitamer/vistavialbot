@@ -47,15 +47,18 @@ public final class SqliteUserRepository implements UserRepository, AutoCloseable
     /** Preferencias ya leídas; se invalidan al cambiar un ajuste. */
     private final Map<Long, Preferences> preferences = new ConcurrentHashMap<>();
     /** Preferencias en memoria como máximo; al superarlo se vacía la caché (SQLite sigue siendo la fuente). */
-    private static final int MAX_CACHED_PREFERENCES = 10_000;
+    private static final int MAX_CACHED_PREFERENCES = 50_000; // Unos pocos MB: cabe holgadamente en cualquier PC.
     /** Usuarios que bloquearon el bot (copia en memoria de la columna {@code blocked}). */
     private final Set<Long> blocked = ConcurrentHashMap.newKeySet();
     /** Consultas acumuladas por usuario pendientes de escribir. */
     private final Map<Long, Integer> pendingVisits = new ConcurrentHashMap<>();
     /** Momento de la última escritura de las consultas. */
     private volatile long lastFlush = System.nanoTime();
+    /** Radio de «Cerca de mí» de los usuarios nuevos, en km. */
     private final int defaultRadius;
+    /** Número de cámaras cercanas de los usuarios nuevos. */
     private final int defaultCount;
+    /** Idioma de los usuarios nuevos. */
     private final String defaultLanguage;
 
     /**
@@ -65,6 +68,7 @@ public final class SqliteUserRepository implements UserRepository, AutoCloseable
      * @param defaultRadius   radio de búsqueda de los usuarios nuevos, en km
      * @param defaultCount    número de cámaras cercanas de los usuarios nuevos
      * @param defaultLanguage idioma de los usuarios nuevos ({@code es} o {@code en})
+     * @throws Exception si no se puede crear la carpeta, abrir la base de datos o migrar el esquema
      */
     public SqliteUserRepository(Path file, int defaultRadius, int defaultCount, String defaultLanguage)
             throws Exception {
@@ -98,6 +102,7 @@ public final class SqliteUserRepository implements UserRepository, AutoCloseable
      *
      * @throws IllegalStateException si la base de datos es de una versión más nueva del bot: abrirla con esta podría
      *                               estropearla
+     * @throws SQLException si falla una migración (la transacción se deshace)
      */
     private void migrate() throws SQLException {
         try (var s = db.createStatement()) {
@@ -152,7 +157,12 @@ public final class SqliteUserRepository implements UserRepository, AutoCloseable
         transaction(this::repairGroups);
     }
 
-    /** Crea las tablas con el esquema actual si todavía no existen (base de datos nueva). */
+    /**
+     * Crea las tablas con el esquema actual si todavía no existen (base de datos nueva).
+     *
+     * @param s sentencia de la conexión, dentro de la transacción de migración
+     * @throws SQLException si falla la creación
+     */
     private static void createTables(java.sql.Statement s) throws SQLException {
         s.execute("""
                 create table if not exists users(
@@ -208,6 +218,9 @@ public final class SqliteUserRepository implements UserRepository, AutoCloseable
      * cuando se borra esa fila: una alerta nueva podía heredar el identificador de una borrada y quedar silenciada si
      * aquella ya se había enviado ese día. Se reconstruye la tabla con {@code AUTOINCREMENT}, empezando por encima de
      * cualquier identificador usado antes (también los que solo quedan en el registro de envíos).
+     *
+     * @param s sentencia de la conexión, dentro de la transacción de migración
+     * @throws SQLException si falla la reconstrucción
      */
     private void migrateToVersion3(java.sql.Statement s) throws SQLException {
         if (!hasColumn("users", "blocked")) {
@@ -241,7 +254,14 @@ public final class SqliteUserRepository implements UserRepository, AutoCloseable
         s.execute("insert into sqlite_sequence(name, seq) values('alarms', " + used + ")");
     }
 
-    /** Indica si una tabla tiene la columna, para que las migraciones puedan repetirse sin error. */
+    /**
+     * Indica si una tabla tiene la columna, para que las migraciones puedan repetirse sin error.
+     *
+     * @param table nombre de la tabla
+     * @param column nombre de la columna
+     * @return {@code true} si la tiene
+     * @throws SQLException si falla la consulta
+     */
     private boolean hasColumn(String table, String column) throws SQLException {
         try (var s = db.createStatement(); ResultSet r = s.executeQuery("pragma table_info(" + table + ")")) {
             while (r.next()) {
@@ -253,14 +273,30 @@ public final class SqliteUserRepository implements UserRepository, AutoCloseable
         }
     }
 
-    /** Convierte la fila actual de un {@link ResultSet} en un objeto. */
+    /**
+     * Convierte la fila actual de un {@link ResultSet} en un objeto.
+     *
+     * @param <T> tipo del objeto
+     */
     @FunctionalInterface
     private interface RowMapper<T> {
+        /**
+         * Convierte la fila actual.
+         *
+         * @param r resultado, situado en la fila
+         * @return el objeto
+         * @throws SQLException si falla la lectura de una columna
+         */
         T map(ResultSet r) throws SQLException;
     }
 
     /**
      * Prepara una sentencia con sus parámetros. Los valores siempre van como parámetros, nunca concatenados en el SQL.
+     *
+     * @param sql sentencia con marcadores {@code ?}
+     * @param args valores de los marcadores, en orden
+     * @return la sentencia preparada (quien llama debe cerrarla)
+     * @throws SQLException si la sentencia no es válida
      */
     private PreparedStatement prepare(String sql, Object... args) throws SQLException {
         var statement = db.prepareStatement(sql);
@@ -273,6 +309,9 @@ public final class SqliteUserRepository implements UserRepository, AutoCloseable
     /**
      * Ejecuta una sentencia de modificación y devuelve las filas afectadas.
      *
+     * @param sql sentencia con marcadores {@code ?}
+     * @param args valores de los marcadores, en orden
+     * @return el número de filas afectadas
      * @throws IllegalStateException si falla la base de datos
      */
     private synchronized int execute(String sql, Object... args) {
@@ -286,6 +325,11 @@ public final class SqliteUserRepository implements UserRepository, AutoCloseable
     /**
      * Ejecuta una consulta y convierte cada fila con {@code mapper}.
      *
+     * @param <T> tipo de los objetos
+     * @param sql consulta con marcadores {@code ?}
+     * @param mapper conversión de cada fila
+     * @param args valores de los marcadores, en orden
+     * @return los objetos, en el orden de la consulta
      * @throws IllegalStateException si falla la base de datos
      */
     private synchronized <T> List<T> query(String sql, RowMapper<T> mapper, Object... args) {
@@ -300,7 +344,11 @@ public final class SqliteUserRepository implements UserRepository, AutoCloseable
         }
     }
 
-    /** Crea el usuario con los valores por defecto si todavía no existe. */
+    /**
+     * Crea el usuario con los valores por defecto si todavía no existe.
+     *
+     * @param id identificador de Telegram del usuario
+     */
     private void ensureUser(long id) {
         execute("insert or ignore into users(id, radius, count, language, created) values(?, ?, ?, ?, unixepoch())",
                 id, defaultRadius, defaultCount, defaultLanguage);
@@ -328,7 +376,12 @@ public final class SqliteUserRepository implements UserRepository, AutoCloseable
         return loaded;
     }
 
-    /** Sentido guardado; si el valor no es válido (base de datos antigua o editada), ambos sentidos. */
+    /**
+     * Sentido guardado; si el valor no es válido (base de datos antigua o editada), ambos sentidos.
+     *
+     * @param name nombre del sentido guardado
+     * @return el sentido
+     */
     private static Direction parseDirection(String name) {
         try {
             return Direction.valueOf(name);
@@ -396,7 +449,13 @@ public final class SqliteUserRepository implements UserRepository, AutoCloseable
         }
     }
 
-    /** Convierte una fila de {@code favorites}. */
+    /**
+     * Convierte una fila de {@code favorites}.
+     *
+     * @param r resultado, situado en la fila
+     * @return el favorito
+     * @throws SQLException si falla la lectura de una columna
+     */
     private static Favorite favorite(ResultSet r) throws SQLException {
         return new Favorite(r.getLong("id"), r.getString("label"), r.getString("camera"), r.getString("road"),
                 r.getDouble("lo"), r.getDouble("hi"), r.getLong("grp"));
@@ -428,6 +487,11 @@ public final class SqliteUserRepository implements UserRepository, AutoCloseable
     /**
      * Grupo del usuario (distinto de {@code except}) cuyo nombre es equivalente a {@code name}: sin distinguir
      * mayúsculas ni tildes. SQLite solo compara sin mayúsculas en ASCII, así que la comparación se hace aquí.
+     *
+     * @param user identificador de Telegram del usuario
+     * @param name nombre buscado
+     * @param except grupo que no se tiene en cuenta (0 para ninguno)
+     * @return el identificador del grupo, o vacío si no hay
      */
     private Optional<Long> equivalentGroup(long user, String name, long except) {
         String key = Roads.fold(name);
@@ -462,6 +526,18 @@ public final class SqliteUserRepository implements UserRepository, AutoCloseable
     }
 
     @Override
+    public synchronized int deleteGroup(long user, long id) {
+        int[] removed = {0};
+        transaction(() -> {
+            var ids = query("select id from favorites where grp = ? and user = ?", r -> r.getLong(1), id, user);
+            ids.forEach(f -> deleteFavorite(user, f));
+            execute("delete from fav_groups where id = ? and user = ?", id, user);
+            removed[0] = ids.size();
+        });
+        return removed[0];
+    }
+
+    @Override
     public synchronized boolean setFavoriteGroup(long user, long favorite, long group) {
         boolean[] changed = {false};
         transaction(() -> {
@@ -475,7 +551,13 @@ public final class SqliteUserRepository implements UserRepository, AutoCloseable
         return changed[0];
     }
 
-    /** {@code true} si el grupo existe y es del usuario. */
+    /**
+     * {@code true} si el grupo existe y es del usuario.
+     *
+     * @param user identificador de Telegram del usuario
+     * @param group identificador del grupo
+     * @return {@code true} si es suyo
+     */
     private boolean ownsGroup(long user, long group) {
         return !query("select 1 from fav_groups where id = ? and user = ?", r -> 1, group, user).isEmpty();
     }
@@ -529,7 +611,11 @@ public final class SqliteUserRepository implements UserRepository, AutoCloseable
         }
     }
 
-    /** Elimina los grupos del usuario que se han quedado sin favoritos. */
+    /**
+     * Elimina los grupos del usuario que se han quedado sin favoritos.
+     *
+     * @param user identificador de Telegram del usuario
+     */
     private void deleteEmptyGroups(long user) {
         execute("delete from fav_groups where user = ? and id not in "
                 + "(select grp from favorites where user = ? and grp is not null)", user, user);
@@ -563,25 +649,36 @@ public final class SqliteUserRepository implements UserRepository, AutoCloseable
     public synchronized void removeFavorite(long user, long id) {
         // Una sola transacción: un cierre a mitad no puede dejar alertas que apunten a un favorito borrado.
         transaction(() -> {
-            execute("delete from favorites where id = ? and user = ?", id, user);
+            deleteFavorite(user, id);
             deleteEmptyGroups(user);
-            // Las alertas que solo contenían este favorito dejan de tener sentido.
-            for (Alarm alarm : alarms(user)) {
-                if (alarm.favorites().contains(id)) {
-                    var remaining = alarm.favorites().stream().filter(f -> f != id).toList();
-                    if (remaining.isEmpty()) {
-                        removeAlarm(user, alarm.id());
-                    } else {
-                        execute("update alarms set favorites = ? where id = ?", join(remaining), alarm.id());
-                    }
+        });
+    }
+
+    /**
+     * Borra un favorito y lo quita de las alertas que lo incluían; las que se quedan vacías dejan de tener sentido y
+     * se eliminan. Se llama dentro de una transacción.
+     *
+     * @param user identificador de Telegram del usuario
+     * @param id identificador del favorito
+     */
+    private void deleteFavorite(long user, long id) {
+        execute("delete from favorites where id = ? and user = ?", id, user);
+        for (Alarm alarm : alarms(user)) {
+            if (alarm.favorites().contains(id)) {
+                var remaining = alarm.favorites().stream().filter(f -> f != id).toList();
+                if (remaining.isEmpty()) {
+                    removeAlarm(user, alarm.id());
+                } else {
+                    execute("update alarms set favorites = ? where id = ?", join(remaining), alarm.id());
                 }
             }
-        });
+        }
     }
 
     /**
      * Ejecuta varias operaciones en una transacción: o se aplican todas o ninguna.
      *
+     * @param work operaciones
      * @throws IllegalStateException si falla la base de datos (tras deshacer los cambios)
      */
     private synchronized void transaction(Runnable work) {
@@ -601,12 +698,23 @@ public final class SqliteUserRepository implements UserRepository, AutoCloseable
         }
     }
 
-    /** Serializa una lista de identificadores como texto separado por comas. */
+    /**
+     * Serializa una lista de identificadores como texto separado por comas.
+     *
+     * @param ids identificadores
+     * @return el texto, p. ej. {@code "3,7,12"}
+     */
     private static String join(List<Long> ids) {
         return ids.stream().map(String::valueOf).collect(Collectors.joining(","));
     }
 
-    /** Convierte una fila de {@code alarms}. */
+    /**
+     * Convierte una fila de {@code alarms}.
+     *
+     * @param r resultado, situado en la fila
+     * @return la alerta
+     * @throws SQLException si falla la lectura de una columna
+     */
     private static Alarm alarm(ResultSet r) throws SQLException {
         String favorites = r.getString("favorites");
         return new Alarm(r.getLong("id"), r.getLong("user"), r.getString("clock"), r.getString("days"),
@@ -663,6 +771,29 @@ public final class SqliteUserRepository implements UserRepository, AutoCloseable
     }
 
     @Override
+    public Set<String> sentKeys(long user, String prefix) {
+        if (prefix.isEmpty()) {
+            return Set.copyOf(query("select k from sent where user = ?", r -> r.getString(1), user));
+        }
+        // Rango de claves en lugar de LIKE: aprovecha la clave primaria (user, k).
+        String end = prefix.substring(0, prefix.length() - 1) + (char) (prefix.charAt(prefix.length() - 1) + 1);
+        return Set.copyOf(query("select k from sent where user = ? and k >= ? and k < ?", r -> r.getString(1), user,
+                prefix, end));
+    }
+
+    @Override
+    public Map<Long, List<Favorite>> warningFavorites() {
+        var result = new HashMap<Long, List<Favorite>>();
+        query("""
+                select f.* from favorites f join users u on u.id = f.user
+                where u.warnings = 1 and u.accepted = 1 and u.blocked = 0 order by f.user, f.id""", r -> {
+                    result.computeIfAbsent(r.getLong("user"), k -> new ArrayList<>()).add(favorite(r));
+                    return 1;
+                });
+        return result;
+    }
+
+    @Override
     public void markSent(long user, String key) {
         execute("insert or ignore into sent(user, k) values(?, ?)", user, key);
     }
@@ -702,6 +833,22 @@ public final class SqliteUserRepository implements UserRepository, AutoCloseable
                 select (select count(*) from users), (select coalesce(sum(visits), 0) from users),
                        (select count(*) from favorites), (select count(*) from alarms)""",
                 r -> new long[] {r.getLong(1), r.getLong(2), r.getLong(3), r.getLong(4)}).getFirst();
+    }
+
+    /**
+     * Copia completa y coherente de la base de datos en {@code target}, sin detener el bot: SQLite la escribe a partir
+     * de una lectura consistente ({@code VACUUM INTO}), incluido lo que aún está en el registro WAL. Antes se guardan
+     * las consultas acumuladas en memoria.
+     *
+     * @param target fichero de destino, que no debe existir
+     * @throws SQLException si no se puede escribir la copia
+     */
+    public synchronized void backup(Path target) throws SQLException {
+        flushVisits();
+        try (PreparedStatement s = db.prepareStatement("vacuum into ?")) {
+            s.setString(1, target.toAbsolutePath().toString());
+            s.execute();
+        }
     }
 
     @Override

@@ -16,13 +16,23 @@ import java.util.List;
  *
  * <p>Usa una proyección equirrectangular local, precisa para trayectos de cientos de kilómetros. Los elementos
  * encontrados se ordenan según su avance desde el origen.
+ *
+ * @param origin punto de partida
+ * @param destination punto de llegada
+ * @param widthKm anchura de la franja a cada lado del recorrido, en kilómetros
  */
 public record Corridor(GeoPoint origin, GeoPoint destination, double widthKm) {
 
     /** Kilómetros por grado de latitud. */
     private static final double KM_PER_DEGREE = 111.195;
 
-    /** Interpreta {@code "40.42,-3.70 / 40.49,-3.87"}. */
+    /**
+     * Interpreta {@code "40.42,-3.70 / 40.49,-3.87"}.
+     *
+     * @param text dos puntos «lat,lon» separados por una barra
+     * @param widthKm anchura de la franja a cada lado, en kilómetros
+     * @return el corredor
+     */
     public static Corridor parse(String text, double widthKm) {
         String[] ends = text.split("[/;→>]|\\s+a\\s+", -1);
         if (ends.length != 2) {
@@ -31,7 +41,12 @@ public record Corridor(GeoPoint origin, GeoPoint destination, double widthKm) {
         return new Corridor(point(ends[0]), point(ends[1]), widthKm);
     }
 
-    /** Interpreta «lat,lon» o «lat lon». */
+    /**
+     * Interpreta «lat,lon» o «lat lon».
+     *
+     * @param text coordenadas en grados decimales
+     * @return el punto
+     */
     static GeoPoint point(String text) {
         String[] latLon = text.strip().split("\\s*,\\s*|\\s+", -1);
         if (latLon.length != 2) {
@@ -40,22 +55,41 @@ public record Corridor(GeoPoint origin, GeoPoint destination, double widthKm) {
         return new GeoPoint(Double.parseDouble(latLon[0]), Double.parseDouble(latLon[1]));
     }
 
-    /** Distancia en línea recta entre origen y destino. */
+    /**
+     * Distancia en línea recta entre origen y destino.
+     *
+     * @return la longitud en kilómetros
+     */
     public double lengthKm() {
         return origin.distanceKm(destination);
     }
 
-    /** Coordenada este-oeste de {@code p} en km respecto al origen. */
+    /**
+     * Coordenada este-oeste de {@code p} en km respecto al origen.
+     *
+     * @param p punto
+     * @return la coordenada x en kilómetros
+     */
     private double x(GeoPoint p) {
         return (p.lon() - origin.lon()) * KM_PER_DEGREE * Math.cos(Math.toRadians((origin.lat() + destination.lat()) / 2));
     }
 
-    /** Coordenada norte-sur de {@code p} en km respecto al origen. */
+    /**
+     * Coordenada norte-sur de {@code p} en km respecto al origen.
+     *
+     * @param p punto
+     * @return la coordenada y en kilómetros
+     */
     private double y(GeoPoint p) {
         return (p.lat() - origin.lat()) * KM_PER_DEGREE;
     }
 
-    /** Avance relativo (0 = origen, 1 = destino) de la proyección de {@code p} sobre el segmento. */
+    /**
+     * Avance relativo (0 = origen, 1 = destino) de la proyección de {@code p} sobre el segmento.
+     *
+     * @param p punto
+     * @return el avance, entre 0 y 1
+     */
     double progress(GeoPoint p) {
         double dx = x(destination);
         double dy = y(destination);
@@ -63,7 +97,12 @@ public record Corridor(GeoPoint origin, GeoPoint destination, double widthKm) {
         return squared == 0 ? 0 : Math.clamp((x(p) * dx + y(p) * dy) / squared, 0, 1);
     }
 
-    /** {@code true} si {@code p} está dentro de la franja. */
+    /**
+     * {@code true} si {@code p} está dentro de la franja.
+     *
+     * @param p punto
+     * @return {@code true} si está a {@link #widthKm()} o menos del segmento
+     */
     public boolean contains(GeoPoint p) {
         double t = progress(p);
         return Math.hypot(x(p) - t * x(destination), y(p) - t * y(destination)) <= widthKm;
@@ -72,6 +111,10 @@ public record Corridor(GeoPoint origin, GeoPoint destination, double widthKm) {
     /**
      * {@code true} si el tramo {@code a}–{@code b} pasa a {@link #widthKm()} o menos del recorrido: lo cruza o se
      * acerca lo suficiente, aunque sus dos extremos queden fuera de la franja.
+     *
+     * @param a un extremo del tramo
+     * @param b el otro extremo
+     * @return {@code true} si el tramo alcanza la franja
      */
     public boolean reaches(GeoPoint a, GeoPoint b) {
         double ax = x(a);
@@ -91,6 +134,9 @@ public record Corridor(GeoPoint origin, GeoPoint destination, double widthKm) {
     /**
      * Incidencias que afectan al recorrido, ordenadas del origen al destino: las puntuales dentro de la franja y las
      * que ocupan un tramo que la cruza o se le acerca.
+     *
+     * @param incidents incidencias candidatas
+     * @return las que afectan al recorrido
      */
     public List<Incident> incidents(Collection<Incident> incidents) {
         return incidents.stream()
@@ -99,7 +145,17 @@ public record Corridor(GeoPoint origin, GeoPoint destination, double widthKm) {
                 .toList();
     }
 
-    /** Distancia del punto (px, py) al segmento (ax, ay)–(bx, by), en el plano proyectado. */
+    /**
+     * Distancia del punto (px, py) al segmento (ax, ay)–(bx, by), en el plano proyectado.
+     *
+     * @param px coordenada x del punto
+     * @param py coordenada y del punto
+     * @param ax coordenada x de un extremo del segmento
+     * @param ay coordenada y de un extremo del segmento
+     * @param bx coordenada x del otro extremo
+     * @param by coordenada y del otro extremo
+     * @return la distancia en kilómetros
+     */
     private static double segmentDistance(double px, double py, double ax, double ay, double bx, double by) {
         double vx = bx - ax;
         double vy = by - ay;
@@ -108,7 +164,19 @@ public record Corridor(GeoPoint origin, GeoPoint destination, double widthKm) {
         return Math.hypot(px - (ax + t * vx), py - (ay + t * vy));
     }
 
-    /** {@code true} si los segmentos p1–p2 y q1–q2 se cortan. */
+    /**
+     * {@code true} si los segmentos p1–p2 y q1–q2 se cortan.
+     *
+     * @param p1x coordenada x del primer extremo de p
+     * @param p1y coordenada y del primer extremo de p
+     * @param p2x coordenada x del segundo extremo de p
+     * @param p2y coordenada y del segundo extremo de p
+     * @param q1x coordenada x del primer extremo de q
+     * @param q1y coordenada y del primer extremo de q
+     * @param q2x coordenada x del segundo extremo de q
+     * @param q2y coordenada y del segundo extremo de q
+     * @return {@code true} si se cortan
+     */
     private static boolean crosses(double p1x, double p1y, double p2x, double p2y, double q1x, double q1y, double q2x,
             double q2y) {
         double d1 = cross(q2x - q1x, q2y - q1y, p1x - q1x, p1y - q1y);
@@ -118,12 +186,26 @@ public record Corridor(GeoPoint origin, GeoPoint destination, double widthKm) {
         return d1 * d2 < 0 && d3 * d4 < 0;
     }
 
-    /** Producto vectorial en el plano. */
+    /**
+     * Producto vectorial en el plano.
+     *
+     * @param ax componente x del primer vector
+     * @param ay componente y del primer vector
+     * @param bx componente x del segundo vector
+     * @param by componente y del segundo vector
+     * @return el producto vectorial (positivo si b gira a la izquierda de a)
+     */
     private static double cross(double ax, double ay, double bx, double by) {
         return ax * by - ay * bx;
     }
 
-    /** Elementos dentro de la franja, ordenados del origen al destino; los que no tienen posición se descartan. */
+    /**
+     * Elementos dentro de la franja, ordenados del origen al destino; los que no tienen posición se descartan.
+     *
+     * @param <T> tipo de los elementos
+     * @param items elementos candidatos
+     * @return los que están dentro de la franja
+     */
     public <T extends Located> List<T> filter(Collection<T> items) {
         return items.stream()
                 .filter(i -> i.point() != null && contains(i.point()))

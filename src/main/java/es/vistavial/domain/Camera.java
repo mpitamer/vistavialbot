@@ -20,12 +20,17 @@ package es.vistavial.domain;
 public record Camera(String id, String road, double pk, Direction direction, GeoPoint point, String destination,
         String province, String imageUrl, String source) implements Located {
 
+    /** Normaliza los textos opcionales: el destino y la provincia ausentes se guardan como cadena vacía. */
     public Camera {
         destination = destination == null ? "" : destination;
         province = province == null ? "" : province;
     }
 
-    /** {@code true} si la fuente publica el punto kilométrico de la cámara. */
+    /**
+     * {@code true} si la fuente publica el punto kilométrico de la cámara.
+     *
+     * @return {@code true} si tiene PK
+     */
     public boolean hasPk() {
         return Double.isFinite(pk);
     }

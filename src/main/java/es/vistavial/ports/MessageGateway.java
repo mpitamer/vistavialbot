@@ -17,10 +17,18 @@ public interface MessageGateway {
      * @param fields  parámetros; los valores no textuales se serializan como JSON
      * @param uploads ficheros que se envían como multipart, referenciados con {@code attach://nombre}
      * @return el campo {@code result} de la respuesta
+     * @throws Exception si Telegram rechaza la petición o falla la red
      */
     JsonNode call(String method, Map<String, Object> fields, Map<String, byte[]> uploads) throws Exception;
 
-    /** Invoca un método sin ficheros adjuntos. */
+    /**
+     * Invoca un método sin ficheros adjuntos.
+     *
+     * @param method nombre del método, p. ej. {@code sendMessage}
+     * @param fields parámetros; los valores no textuales se serializan como JSON
+     * @return el campo {@code result} de la respuesta
+     * @throws Exception si Telegram rechaza la petición o falla la red
+     */
     default JsonNode call(String method, Map<String, Object> fields) throws Exception {
         return call(method, fields, Map.of());
     }

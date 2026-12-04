@@ -6,15 +6,19 @@ package es.vistavial.adapters.telegram;
 
 import es.vistavial.adapters.telegram.Keyboard.Button;
 import es.vistavial.adapters.telegram.Messenger.Target;
+import es.vistavial.domain.Camera;
 import es.vistavial.domain.Incident;
+import es.vistavial.domain.Region;
 import es.vistavial.ports.TrafficSource;
 import es.vistavial.ports.UserRepository.Alarm;
 import es.vistavial.ports.UserRepository.Favorite;
 import es.vistavial.ports.UserRepository.Preferences;
+import java.time.Instant;
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.regex.Pattern;
@@ -29,17 +33,32 @@ final class AlertScreens extends ScreenGroup {
     /** Hora escrita por el usuario: {@code 7:40}, {@code 07.40}, {@code 7h40}. */
     private static final Pattern CLOCK = Pattern.compile("^\\s*(\\d{1,2})[:.h]?(\\d{2})\\s*$");
 
-    /** Crea el grupo de pantallas sobre los servicios compartidos del bot. */
+    /**
+     * Crea el grupo de pantallas sobre los servicios compartidos del bot.
+     *
+     * @param screens servicios compartidos y demás grupos de pantallas
+     */
     AlertScreens(Screens screens) {
         super(screens);
     }
 
-    /** Lista de alertas programadas. */
+    /**
+     * Lista de alertas programadas.
+     *
+     * @param ctx contexto de la acción
+     * @throws Exception si Telegram rechaza el envío o falla la red
+     */
     void alerts(Ctx ctx) throws Exception {
         alerts(ctx, "");
     }
 
-    /** Lista de alertas; {@code notice} es una línea de confirmación opcional al principio. */
+    /**
+     * Lista de alertas; {@code notice} es una línea de confirmación opcional al principio.
+     *
+     * @param ctx contexto de la acción
+     * @param notice línea de confirmación, o {@code null}
+     * @throws Exception si Telegram rechaza el envío o falla la red
+     */
     void alerts(Ctx ctx, String notice) throws Exception {
         var t = ctx.t;
         var alarms = users.alarms(ctx.user);
@@ -66,12 +85,23 @@ final class AlertScreens extends ScreenGroup {
         out.text(ctx.target, String.join("\n", lines), keyboard);
     }
 
-    /** Paso 1 de una alerta nueva: elegir los favoritos (como mucho los 20 primeros). */
+    /**
+     * Paso 1 de una alerta nueva: elegir los favoritos (como mucho los 20 primeros).
+     *
+     * @param ctx contexto de la acción
+     * @throws Exception si Telegram rechaza el envío o falla la red
+     */
     void alarmFavorites(Ctx ctx) throws Exception {
         alarmFavorites(ctx, 0);
     }
 
-    /** Paso 1 de una alerta nueva, en páginas de 10 favoritos (las marcas se conservan al cambiar de página). */
+    /**
+     * Paso 1 de una alerta nueva, en páginas de 10 favoritos (las marcas se conservan al cambiar de página).
+     *
+     * @param ctx contexto de la acción
+     * @param page página, desde 0
+     * @throws Exception si Telegram rechaza el envío o falla la red
+     */
     void alarmFavorites(Ctx ctx, int page) throws Exception {
         var t = ctx.t;
         var list = users.favorites(ctx.user);
@@ -93,7 +123,14 @@ final class AlertScreens extends ScreenGroup {
         out.text(ctx.target, t.get("alerts.step1"), keyboard);
     }
 
-    /** Marca o desmarca un favorito para la alerta en preparación. */
+    /**
+     * Marca o desmarca un favorito para la alerta en preparación.
+     *
+     * @param ctx contexto de la acción
+     * @param id identificador del favorito
+     * @param page página que se está mostrando
+     * @throws Exception si Telegram rechaza el envío o falla la red
+     */
     void toggleAlarmFavorite(Ctx ctx, long id, int page) throws Exception {
         var selected = new ArrayList<>(ctx.s.alarmFavorites);
         if (!selected.remove(id)) {
@@ -103,7 +140,12 @@ final class AlertScreens extends ScreenGroup {
         alarmFavorites(ctx, page);
     }
 
-    /** Paso 2: elegir los días, con opciones rápidas o días sueltos. */
+    /**
+     * Paso 2: elegir los días, con opciones rápidas o días sueltos.
+     *
+     * @param ctx contexto de la acción
+     * @throws Exception si Telegram rechaza el envío o falla la red
+     */
     void alarmDays(Ctx ctx) throws Exception {
         var t = ctx.t;
         if (ctx.s.alarmFavorites.isEmpty()) {
@@ -126,7 +168,13 @@ final class AlertScreens extends ScreenGroup {
         out.text(ctx.target, t.get("alerts.step2"), keyboard);
     }
 
-    /** Marca o desmarca un día (1 = lunes … 7 = domingo). */
+    /**
+     * Marca o desmarca un día (1 = lunes … 7 = domingo).
+     *
+     * @param ctx contexto de la acción
+     * @param day día ISO, de {@code "1"} a {@code "7"}
+     * @throws Exception si Telegram rechaza el envío o falla la red
+     */
     void toggleAlarmDay(Ctx ctx, String day) throws Exception {
         var days = new TreeSet<Character>();
         ctx.s.alarmDays.chars().forEach(c -> days.add((char) c));
@@ -138,7 +186,12 @@ final class AlertScreens extends ScreenGroup {
         alarmDays(ctx);
     }
 
-    /** Horas frecuentes para elegir con un toque. */
+    /**
+     * Horas frecuentes para elegir con un toque.
+     *
+     * @param ctx contexto de la acción
+     * @return el teclado
+     */
     Keyboard alarmTimeKeyboard(Ctx ctx) {
         var buttons = new ArrayList<Button>();
         for (String time : List.of("06:30", "07:00", "07:30", "08:00", "08:30", "09:00", "14:00", "18:00")) {
@@ -147,7 +200,12 @@ final class AlertScreens extends ScreenGroup {
         return new Keyboard().grid(buttons, 4).add(back(ctx, "ad").rows().getFirst());
     }
 
-    /** Paso 3: elegir la hora con un botón o escribirla. */
+    /**
+     * Paso 3: elegir la hora con un botón o escribirla.
+     *
+     * @param ctx contexto de la acción
+     * @throws Exception si Telegram rechaza el envío o falla la red
+     */
     void alarmTime(Ctx ctx) throws Exception {
         if (ctx.s.alarmFavorites.isEmpty() || ctx.s.alarmDays.isEmpty()) {
             alarmDays(ctx);
@@ -160,8 +218,10 @@ final class AlertScreens extends ScreenGroup {
     /**
      * Crea la alerta en preparación a la hora indicada.
      *
+     * @param ctx contexto de la acción
      * @param text hora en formato de 24 horas ({@code 7:40}, {@code 07.40}, {@code 7h40})
      * @return {@code false} si la hora no es válida o falta algún paso
+     * @throws Exception si Telegram rechaza el envío o falla la red
      */
     boolean createAlarm(Ctx ctx, String text) throws Exception {
         var m = CLOCK.matcher(text);
@@ -188,19 +248,23 @@ final class AlertScreens extends ScreenGroup {
     /**
      * Entrega una alerta programada en dos partes, resumen y álbum, para poder reintentar solo la que falle.
      *
+     * @param alarm alerta que se entrega
      * @param summarySent el resumen ya se envió en un intento anterior: solo se envía el álbum
      * @param onSummary   se ejecuta en cuanto Telegram acepta el resumen (para registrarlo)
+     * @throws Exception si Telegram rechaza el envío o falla la red (la entrega se reintentará)
      */
     void deliverAlarm(Alarm alarm, boolean summarySent, Runnable onSummary) throws Exception {
         Preferences prefs = users.preferences(alarm.user());
         var ctx = new Ctx(screens, alarm.user(), Target.fresh(alarm.user(), prefs.plainText()), prefs, null);
         var favorites = users.favorites(alarm.user()).stream().filter(f -> alarm.favorites().contains(f.id())).toList();
+        var cameras = feeds.cameras();
         var affecting = feeds.incidents().stream()
-                .filter(i -> favorites.stream().anyMatch(f -> BotController.affects(f, i)))
+                .filter(i -> favorites.stream().anyMatch(f -> BotController.affects(f, i, cameras)))
                 .sorted(IncidentScreens.byImpact()).toList();
+        var tripCameras = screens.favorites.expand(alarm.user(), alarm.favorites());
         var lines = new ArrayList<String>();
         lines.add(ctx.t.get("alerts.delivery", alarm.clock()));
-        lines.add(ctx.v.levelLine(affecting, feeds.updated(TrafficSource.INCIDENTS), "scope.trip"));
+        lines.add(ctx.v.levelLine(affecting, tripUpdated(tripCameras), "scope.trip"));
         affecting.stream().limit(5).forEach(i -> lines.add(ctx.v.incidentShort(i)));
         if (ctx.needsConsent()) {
             // En movimiento: se envía el resumen y las imágenes quedan a la espera de confirmar el modo acompañante.
@@ -219,22 +283,50 @@ final class AlertScreens extends ScreenGroup {
             onSummary.run();
         }
         ctx.s.albumBack = "alerts";
-        screens.cameras.album(ctx, screens.favorites.expand(alarm.user(), alarm.favorites()), "alalb:" + alarm.id());
+        screens.cameras.album(ctx, tripCameras, "alalb:" + alarm.id());
+    }
+
+    /**
+     * Fecha de los datos de incidencias de un trayecto: la más antigua de las zonas que recorre (la DGT y, si pasa por
+     * Cataluña o el País Vasco, la de su organismo), o {@code null} si de alguna no hay datos.
+     *
+     * @param cameras cámaras del trayecto
+     * @return el instante, o {@code null}
+     */
+    private Instant tripUpdated(List<Camera> cameras) {
+        var regions = new java.util.HashSet<Optional<Region>>();
+        cameras.forEach(c -> regions.add(c.point() == null ? Optional.empty() : Region.of(c.point())));
+        if (regions.isEmpty()) {
+            regions.add(Optional.empty());
+        }
+        Instant oldest = null;
+        for (Optional<Region> region : regions) {
+            Instant updated = feeds.incidentsUpdated(region.orElse(null));
+            if (updated == null) {
+                return null;
+            }
+            oldest = oldest == null || updated.isBefore(oldest) ? updated : oldest;
+        }
+        return oldest;
     }
 
     /**
      * Envía un aviso de incidencias graves en los favoritos del usuario.
      *
+     * @param user identificador de Telegram del usuario
      * @param incidents incidencias que se muestran con su ficha
      * @param escalated identificadores de las que ya se habían avisado y han empeorado (se señalan)
      * @param more      incidencias nuevas que no caben en el mensaje y se resumen como «… y N más»
+     * @throws Exception si Telegram rechaza el envío o falla la red (el aviso se reintentará)
      */
     void deliverWarning(long user, List<Incident> incidents, Set<String> escalated, int more) throws Exception {
         Preferences prefs = users.preferences(user);
         var ctx = new Ctx(screens, user, Target.fresh(user, prefs.plainText()), prefs, null);
         var lines = new ArrayList<String>();
-        lines.add(ctx.t.get("warning.title") + " · "
-                + ctx.t.get("data.updated", ctx.v.age(feeds.updated(TrafficSource.INCIDENTS))));
+        // La antigüedad de la fuente más antigua de las incidencias avisadas (la DGT o la autonómica).
+        Instant published = incidents.stream().map(feeds::incidentPublished).filter(java.util.Objects::nonNull)
+                .min(Instant::compareTo).orElse(feeds.updated(TrafficSource.INCIDENTS));
+        lines.add(ctx.t.get("warning.title") + " · " + ctx.t.get("data.updated", ctx.v.age(published)));
         incidents.forEach(i -> {
             lines.add("");
             if (escalated.contains(i.id())) {

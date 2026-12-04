@@ -12,6 +12,7 @@ import es.vistavial.domain.Incident;
 import es.vistavial.domain.IncidentType;
 import es.vistavial.domain.Roads;
 import es.vistavial.domain.Severity;
+import es.vistavial.ports.TrafficSource;
 import es.vistavial.ports.TrafficSource.PanelMessage;
 import java.time.Duration;
 import java.time.Instant;
@@ -39,16 +40,28 @@ public final class Views {
     /** Antigüedad a partir de la cual se avisa de que una imagen puede estar congelada. */
     static final Duration STALE_IMAGE = Duration.ofMinutes(30);
 
+    /** Textos del idioma. */
     private final Texts t;
+    /** Instante de referencia para las antigüedades y el semáforo. */
     private final Instant now;
+    /** {@code true} si el usuario usa lectura simplificada. */
     private final boolean plain;
 
-    /** Vistas sin lectura simplificada. */
+    /**
+     * Vistas sin lectura simplificada.
+     *
+     * @param texts textos del idioma
+     * @param now instante de referencia
+     */
     public Views(Texts texts, Instant now) {
         this(texts, now, false);
     }
 
     /**
+     * Crea las vistas de un usuario.
+     *
+     * @param texts textos del idioma
+     * @param now instante de referencia
      * @param plain lectura simplificada: como los emojis se eliminan, el sentido de los botones de cámara se escribe
      *              con palabras («creciente») en lugar de con una flecha
      */
@@ -58,12 +71,21 @@ public final class Views {
         this.plain = plain;
     }
 
-    /** Textos del idioma de estas vistas. */
+    /**
+     * Textos del idioma de estas vistas.
+     *
+     * @return los textos
+     */
     public Texts texts() {
         return t;
     }
 
-    /** Escapa {@code &}, {@code <} y {@code >} para incluir un texto de la fuente o del usuario en un mensaje HTML. */
+    /**
+     * Escapa {@code &}, {@code <} y {@code >} para incluir un texto de la fuente o del usuario en un mensaje HTML.
+     *
+     * @param text texto; puede ser {@code null}
+     * @return el texto escapado (cadena vacía si es {@code null})
+     */
     public static String html(String text) {
         return text == null ? "" : text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
     }
@@ -74,6 +96,7 @@ public final class Views {
      *
      * @param text texto sin etiquetas HTML (para HTML, véase {@link #shortenHtml(String, int)})
      * @param max  longitud máxima, incluido el «…»
+     * @return el texto recortado, o el original si ya cabía
      */
     public static String shorten(String text, int max) {
         if (text.length() <= max) {
@@ -90,6 +113,10 @@ public final class Views {
      * Recorta un mensaje HTML a {@code max} caracteres quitando líneas completas del final. Cada línea de los mensajes
      * del bot abre y cierra sus propias etiquetas, así que el resultado sigue siendo HTML válido. Si la primera línea
      * ya es demasiado larga, se recorta como texto plano tras quitar sus etiquetas.
+     *
+     * @param html mensaje en HTML de Telegram
+     * @param max longitud máxima, incluidas las etiquetas
+     * @return el mensaje recortado, o el original si ya cabía
      */
     public static String shortenHtml(String html, int max) {
         if (html.length() <= max) {
@@ -111,7 +138,12 @@ public final class Views {
         return out.toString().strip() + "\n…";
     }
 
-    /** Convierte «VELOCIDAD CONTROLADA POR RADAR» en «Velocidad controlada por radar», respetando «A-6» o «KM 20». */
+    /**
+     * Convierte «VELOCIDAD CONTROLADA POR RADAR» en «Velocidad controlada por radar», respetando «A-6» o «KM 20».
+     *
+     * @param text texto de la fuente
+     * @return el texto en formato de frase
+     */
     static String sentenceCase(String text) {
         if (text == null || text.isBlank() || !text.equals(text.toUpperCase(Locale.ROOT))) {
             return text == null ? "" : text.strip();
@@ -136,17 +168,32 @@ public final class Views {
 
     // ---------------------------------------------------------------- Cámaras
 
-    /** Sentido con icono y texto: «⬆️ Creciente». */
+    /**
+     * Sentido con icono y texto: «⬆️ Creciente».
+     *
+     * @param d sentido
+     * @return el texto
+     */
     public String direction(Direction d) {
         return t.get("direction." + d.name());
     }
 
-    /** Nombre del sentido sin icono («Creciente», «Ambos»), para usarlo dentro de otra etiqueta. */
+    /**
+     * Nombre del sentido sin icono («Creciente», «Ambos»), para usarlo dentro de otra etiqueta.
+     *
+     * @param d sentido
+     * @return el nombre
+     */
     public String directionName(Direction d) {
         return t.get("directionName." + d.name());
     }
 
-    /** Etiqueta compacta para botones: «A-62 · PK 25,3 ⬇️». */
+    /**
+     * Etiqueta compacta para botones: «A-62 · PK 25,3 ⬇️».
+     *
+     * @param c cámara
+     * @return la etiqueta
+     */
     public String cameraButton(Camera c) {
         if (!c.hasPk()) {
             return shorten(c.road() + (c.destination().isBlank() ? "" : " · " + Roads.titleCase(c.destination())), 48);
@@ -156,7 +203,12 @@ public final class Views {
         return c.road() + " · PK " + t.pk(c.pk()) + icon;
     }
 
-    /** Título de una cámara: «A-62 · PK 25,3». */
+    /**
+     * Título de una cámara: «A-62 · PK 25,3».
+     *
+     * @param c cámara
+     * @return el título
+     */
     public String cameraTitle(Camera c) {
         return c.hasPk() ? t.get("camera.title", html(c.road()), t.pk(c.pk())) : html(c.road());
     }
@@ -164,6 +216,9 @@ public final class Views {
     /**
      * Sentido de circulación: «⬇️ Decreciente». El destino de la señalización («hacia Bailén») no se muestra: con el PK
      * y el sentido ya se identifica la cámara, y el destino lejano confunde más que orienta.
+     *
+     * @param c cámara
+     * @return el sentido con icono
      */
     public String cameraDirection(Camera c) {
         return c.direction() == Direction.UNKNOWN ? "" : direction(c.direction());
@@ -181,7 +236,12 @@ public final class Views {
      * Fuente: DGT · 🚗 Consulta con el vehículo detenido
      * </pre>
      *
+     * @param c cámara
+     * @param capturedAt hora de captura de la imagen, o {@code null} si no se conoce
+     * @param nearby incidencias que afectan a la cámara
+     * @param incidentsUpdated hora de descarga del parte, o {@code null}
      * @param passenger el usuario confirmó que viaja como acompañante (se indica en el pie)
+     * @return el pie de foto en HTML de Telegram
      */
     public String caption(Camera c, Instant capturedAt, List<Incident> nearby, Instant incidentsUpdated,
             boolean passenger) {
@@ -191,8 +251,14 @@ public final class Views {
     /**
      * Pie de foto de una cámara, indicando si la imagen es de respaldo.
      *
+     * @param c cámara
+     * @param capturedAt hora de captura de la imagen, o {@code null} si no se conoce
      * @param fallback no se pudo comprobar si había una imagen más reciente: se muestra la última disponible y se
      *                 indica así, en lugar de la hora de consulta, para no presentarla como actual
+     * @param nearby incidencias que afectan a la cámara
+     * @param incidentsUpdated hora de descarga del parte, o {@code null}
+     * @param passenger el usuario confirmó que viaja como acompañante (se indica en el pie)
+     * @return el pie de foto en HTML de Telegram
      */
     public String caption(Camera c, Instant capturedAt, boolean fallback, List<Incident> nearby,
             Instant incidentsUpdated, boolean passenger) {
@@ -202,6 +268,9 @@ public final class Views {
         String direction = cameraDirection(c);
         if (!direction.isEmpty()) {
             lines.add(direction);
+        } else if (c.hasPk()) {
+            // Cámaras de Cataluña y del País Vasco: sin sentido publicado, no se puede ofrecer el contrario.
+            lines.add(t.get("caption.noDirection"));
         }
         if (fallback) {
             lines.add(capturedAt == null ? t.get("caption.fallback")
@@ -222,19 +291,41 @@ public final class Views {
         return shortenHtml(String.join("\n", lines), CAPTION_LIMIT);
     }
 
-    /** Pie de foto sin modo acompañante; véase {@link #caption(Camera, Instant, List, Instant, boolean)}. */
+    /**
+     * Pie de foto sin modo acompañante; véase {@link #caption(Camera, Instant, List, Instant, boolean)}.
+     *
+     * @param c cámara
+     * @param capturedAt hora de captura de la imagen, o {@code null} si no se conoce
+     * @param nearby incidencias que afectan a la cámara
+     * @param incidentsUpdated hora de descarga del parte, o {@code null}
+     * @return el pie de foto en HTML de Telegram
+     */
     public String caption(Camera c, Instant capturedAt, List<Incident> nearby, Instant incidentsUpdated) {
         return caption(c, capturedAt, nearby, incidentsUpdated, false);
     }
 
     // ---------------------------------------------------------------- Semáforo e incidencias
 
-    /** Nivel del semáforo para las incidencias de una zona. */
+    /**
+     * Nivel del semáforo para las incidencias de una zona.
+     *
+     * @param incidents incidencias de la zona
+     * @param updated hora de descarga del parte, o {@code null}
+     * @return el nivel
+     */
     public TrafficLevel level(Collection<Incident> incidents, Instant updated) {
         return TrafficLevel.of(incidents, updated, now);
     }
 
-    /** «🟠 Retenciones · 3 incidencias a menos de 5 km» (o el estado sin datos / desactualizado). */
+    /**
+     * «🟠 Retenciones · 3 incidencias a menos de 5 km» (o el estado sin datos / desactualizado).
+     *
+     * @param incidents incidencias de la zona
+     * @param updated hora de descarga del parte, o {@code null}
+     * @param scopeKey clave del texto que describe la zona («a menos de 5 km»)
+     * @param scopeArgs argumentos de ese texto
+     * @return la línea
+     */
     public String levelLine(Collection<Incident> incidents, Instant updated, String scopeKey, Object... scopeArgs) {
         TrafficLevel level = level(incidents, updated);
         String label = level.icon() + " " + t.get("level." + level.name());
@@ -250,12 +341,23 @@ public final class Views {
         return line.strip();
     }
 
-    /** «1 incidencia» / «3 incidencias». */
+    /**
+     * «1 incidencia» / «3 incidencias».
+     *
+     * @param n cantidad
+     * @param key prefijo de la clave del texto (se completa con {@code .one} o {@code .many})
+     * @return el texto
+     */
     public String count(long n, String key) {
         return t.get(key + (n == 1 ? ".one" : ".many"), t.integer(n));
     }
 
-    /** Recuento por tipo: «⛔ 2 cortes · 🚧 5 obras». */
+    /**
+     * Recuento por tipo: «⛔ 2 cortes · 🚧 5 obras».
+     *
+     * @param incidents incidencias
+     * @return el recuento
+     */
     public String breakdown(Collection<Incident> incidents) {
         Map<IncidentType, Long> counts = new EnumMap<>(IncidentType.class);
         incidents.forEach(i -> counts.merge(i.type(), 1L, Long::sum));
@@ -264,12 +366,22 @@ public final class Views {
                 .collect(Collectors.joining(" · "));
     }
 
-    /** Nombre de una categoría de incidencia: «Corte de tráfico». */
+    /**
+     * Nombre de una categoría de incidencia: «Corte de tráfico».
+     *
+     * @param type categoría
+     * @return el nombre
+     */
     public String typeName(IncidentType type) {
         return t.get("type." + type.name());
     }
 
-    /** Traducción de un código DATEX II; si no hay traducción, el código separado en palabras. */
+    /**
+     * Traducción de un código DATEX II; si no hay traducción, el código separado en palabras.
+     *
+     * @param code código DATEX II («roadClosed»)
+     * @return el texto legible
+     */
     public String datex(String code) {
         String key = "datex." + code;
         if (t.has(key)) {
@@ -278,7 +390,12 @@ public final class Views {
         return code.replaceAll("([a-z])([A-Z])", "$1 $2").toLowerCase(Locale.ROOT);
     }
 
-    /** Tramo afectado: « PK 12–14», « PK 12» o vacío si no se publica. */
+    /**
+     * Tramo afectado: « PK 12–14», « PK 12» o vacío si no se publica.
+     *
+     * @param i incidencia
+     * @return el tramo, con espacio inicial, o cadena vacía
+     */
     private String pkRange(Incident i) {
         if (!Double.isFinite(i.fromPk())) {
             return "";
@@ -288,12 +405,23 @@ public final class Views {
         return lo.equals(hi) ? " PK " + lo : " PK " + lo + "–" + hi;
     }
 
-    /** Línea resumida para pies de foto y avisos: «⛔ Corte de tráfico · A-6 PK 12–14». */
+    /**
+     * Línea resumida para pies de foto y avisos: «⛔ Corte de tráfico · A-6 PK 12–14».
+     *
+     * @param i incidencia
+     * @return la línea en HTML de Telegram
+     */
     public String incidentShort(Incident i) {
         return i.type().icon() + " " + typeName(i.type()) + " · " + html(i.road()) + pkRange(i);
     }
 
-    /** Ficha completa de una incidencia. */
+    /**
+     * Ficha completa de una incidencia.
+     *
+     * @param i incidencia
+     * @param from punto desde el que se mide la distancia, o {@code null} para no mostrarla
+     * @return la ficha en HTML de Telegram
+     */
     public String incidentCard(Incident i, GeoPoint from) {
         var lines = new ArrayList<String>();
         lines.add(i.type().icon() + " <b>" + typeName(i.type()) + "</b> · <b>" + html(i.road()) + pkRange(i) + "</b>");
@@ -343,17 +471,30 @@ public final class Views {
         if (!time.isEmpty()) {
             lines.add("🕒 " + time);
         }
+        if (!i.source().equals(TrafficSource.DGT)) {
+            lines.add(t.get("incident.source", html(i.source())));
+        }
         return String.join("\n", lines);
     }
 
-    /** El texto con la primera letra en mayúscula. */
+    /**
+     * El texto con la primera letra en mayúscula.
+     *
+     * @param s texto
+     * @return el texto con la primera letra en mayúscula
+     */
     private static String capitalise(String s) {
         return s.isEmpty() ? s : Character.toUpperCase(s.charAt(0)) + s.substring(1);
     }
 
     // ---------------------------------------------------------------- Paneles
 
-    /** Ficha de un panel: ubicación, sentido, distancia y mensaje (en formato de frase). */
+    /**
+     * Ficha de un panel: ubicación, sentido, distancia y mensaje (en formato de frase).
+     *
+     * @param p panel
+     * @return la ficha en HTML de Telegram
+     */
     public String panel(PanelMessage p) {
         String where = html(p.road()) + (Double.isFinite(p.pk()) ? " PK " + t.pk(p.pk()) : "");
         String dir = p.direction().isEmpty() ? "" : " · " + direction(Direction.valueOf(p.direction()));
@@ -363,7 +504,12 @@ public final class Views {
 
     // ---------------------------------------------------------------- Alertas
 
-    /** Describe los días de una alerta: «lunes a viernes», «todos los días», «L, X, V». */
+    /**
+     * Describe los días de una alerta: «lunes a viernes», «todos los días», «L, X, V».
+     *
+     * @param days días ISO concatenados, de {@code 1} (lunes) a {@code 7} (domingo)
+     * @return la descripción
+     */
     public String days(String days) {
         return switch (days) {
             case "12345" -> t.get("days.work");
@@ -373,25 +519,21 @@ public final class Views {
         };
     }
 
-    // ---------------------------------------------------------------- Cobertura
-
     /**
-     * Indica si un punto cae (aproximadamente) en Cataluña o el País Vasco, donde la DGT no gestiona el tráfico.
-     * Se usan rectángulos envolventes: puede haber falsos positivos cerca de los límites, por eso el aviso es
-     * orientativo.
+     * Antigüedad de un dato («4 min»), o «—» si no hay fecha.
+     *
+     * @param updated instante del dato, o {@code null}
+     * @return la antigüedad
      */
-    public static boolean outsideDgtCoverage(GeoPoint p) {
-        boolean catalonia = p.lat() >= 40.52 && p.lat() <= 42.86 && p.lon() >= 0.16 && p.lon() <= 3.33;
-        boolean basqueCountry = p.lat() >= 42.47 && p.lat() <= 43.46 && p.lon() >= -3.45 && p.lon() <= -1.73;
-        return catalonia || basqueCountry;
-    }
-
-    /** Antigüedad de un dato («4 min»), o «—» si no hay fecha. */
     public String age(Instant updated) {
         return updated == null ? t.get("age.unknown") : t.age(updated, now);
     }
 
-    /** Instante de referencia de estas vistas. */
+    /**
+     * Instante de referencia de estas vistas.
+     *
+     * @return el instante
+     */
     public Instant now() {
         return now;
     }

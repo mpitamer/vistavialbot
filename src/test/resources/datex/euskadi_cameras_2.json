@@ -1,0 +1,43 @@
+{
+ "totalItems": 7,
+ "totalPages": 2,
+ "currentPage": 2,
+ "cameras": [
+  {
+   "cameraId": "1",
+   "sourceId": "1",
+   "cameraName": "Iurreta",
+   "urlImage": "https://www.trafikoa.eus/static/files/tr/camaras/819.jpg",
+   "latitude": "43.18725",
+   "longitude": "-2.673754",
+   "road": "A-8",
+   "kilometer": "91.000"
+  },
+  {
+   "cameraId": "9",
+   "sourceId": "7",
+   "cameraName": "Ondarreta - Tunel",
+   "urlImage": "/imagenes/trafico/TunelAntiguo/snap_c1.jpg",
+   "latitude": "43.31546",
+   "longitude": "-2.00082"
+  },
+  {
+   "cameraId": "30",
+   "sourceId": "6",
+   "cameraName": "Antonia Fija 1 - Avenida Zabalgana",
+   "urlImage": "https://www.vitoria-gasteiz.org/c11-01w/cameras?action=get&id=CAM30",
+   "latitude": "42.838785",
+   "longitude": "-2.696882"
+  },
+  {
+   "cameraId": "99",
+   "sourceId": "7",
+   "cameraName": "Iurreta",
+   "urlImage": "http://www.trafikoa.net/static/files/tr/camaras/819.jpg",
+   "latitude": "43.18725",
+   "longitude": "-2.673754",
+   "road": "A-8",
+   "kilometer": "91.000"
+  }
+ ]
+}

@@ -42,6 +42,8 @@ public final class DatexReader {
     /**
      * Crea el analizador StAX con las entidades externas y los DTD desactivados, para que un documento malicioso no
      * pueda leer ficheros locales ni hacer peticiones (ataques XXE).
+     *
+     * @return el analizador configurado
      */
     private static XMLInputFactory createFactory() {
         var factory = XMLInputFactory.newFactory();
@@ -51,7 +53,13 @@ public final class DatexReader {
         return factory;
     }
 
-    /** Resultado de una lectura: filas interpretadas y fecha de publicación del documento. */
+    /**
+     * Resultado de una lectura: filas interpretadas y fecha de publicación del documento.
+     *
+     * @param <T> tipo de las filas interpretadas
+     * @param rows filas interpretadas, en el orden del documento
+     * @param published fecha de publicación del documento, o {@code null} si no la indica
+     */
     public record Batch<T>(List<T> rows, Instant published) {
     }
 
@@ -66,22 +74,38 @@ public final class DatexReader {
         /** Subfilas (p. ej. cada {@code situationRecord} de una {@code situation}), con sus propios valores. */
         private final List<Row> parts = new ArrayList<>();
 
+        /** Crea una fila vacía; la rellena el lector. */
+        Row() {
+        }
+
         /**
          * Subfilas de la fila, en orden de aparición. Cada valor de una subfila también figura en la fila completa,
          * así que quien no necesite distinguirlas puede ignorarlas.
+         *
+         * @return las subfilas (lista vacía si no se pidieron o no hay)
          */
         public List<Row> parts() {
             return parts;
         }
 
-        /** Añade un valor a la clave; los textos vacíos se ignoran. */
+        /**
+         * Añade un valor a la clave; los textos vacíos se ignoran.
+         *
+         * @param key clave
+         * @param value texto del elemento
+         */
         void add(String key, String value) {
             if (value != null && !value.isBlank()) {
                 values.computeIfAbsent(key, k -> new ArrayList<>()).add(value.strip());
             }
         }
 
-        /** Primer valor de la primera clave presente, o cadena vacía. */
+        /**
+         * Primer valor de la primera clave presente, o cadena vacía.
+         *
+         * @param keys claves, por orden de preferencia
+         * @return el valor, o cadena vacía
+         */
         public String first(String... keys) {
             for (String key : keys) {
                 List<String> list = values.get(key);
@@ -92,12 +116,22 @@ public final class DatexReader {
             return "";
         }
 
-        /** Todos los valores de la clave, en orden de aparición (lista vacía si no hay). */
+        /**
+         * Todos los valores de la clave, en orden de aparición (lista vacía si no hay).
+         *
+         * @param key clave
+         * @return los valores
+         */
         public List<String> all(String key) {
             return values.getOrDefault(key, List.of());
         }
 
-        /** Primer valor numérico de las claves indicadas, o {@code NaN} si no hay ninguno o no es un número. */
+        /**
+         * Primer valor numérico de las claves indicadas, o {@code NaN} si no hay ninguno o no es un número.
+         *
+         * @param keys claves, por orden de preferencia
+         * @return el número, o {@code NaN}
+         */
         public double number(String... keys) {
             return parseNumber(first(keys));
         }
@@ -108,7 +142,12 @@ public final class DatexReader {
         }
     }
 
-    /** Convierte un número con punto o coma decimal; devuelve {@code NaN} si el texto está vacío o no es válido. */
+    /**
+     * Convierte un número con punto o coma decimal; devuelve {@code NaN} si el texto está vacío o no es válido.
+     *
+     * @param text texto; puede ser {@code null}
+     * @return el número, o {@code NaN}
+     */
     public static double parseNumber(String text) {
         if (text == null || text.isBlank()) {
             return Double.NaN;
@@ -120,7 +159,12 @@ public final class DatexReader {
         }
     }
 
-    /** Interpreta una fecha ISO 8601 con o sin desfase horario; devuelve {@code null} si no es válida. */
+    /**
+     * Interpreta una fecha ISO 8601 con o sin desfase horario; devuelve {@code null} si no es válida.
+     *
+     * @param text texto; puede ser {@code null}
+     * @return el instante, o {@code null}
+     */
     public static Instant parseInstant(String text) {
         if (text == null || text.isBlank()) {
             return null;
@@ -139,10 +183,12 @@ public final class DatexReader {
     /**
      * Lee el documento.
      *
+     * @param <T> tipo de las filas interpretadas
      * @param in          contenido XML
      * @param rowElement  nombre local del elemento que delimita cada fila
      * @param publication nombre local o {@code xsi:type} que debe aparecer para aceptar el documento
      * @param mapper      transforma una fila; devuelve {@code null} para descartarla
+     * @return las filas interpretadas y la fecha de publicación
      * @throws XMLStreamException si el documento no es del tipo esperado o ninguna fila es interpretable
      */
     public static <T> Batch<T> read(InputStream in, String rowElement, String publication, Function<Row, T> mapper)
@@ -155,7 +201,14 @@ public final class DatexReader {
      * {@link Row#parts()}). Así se pueden evaluar por separado, por ejemplo, la vigencia de cada registro de una
      * situación.
      *
+     * @param <T> tipo de las filas interpretadas
+     * @param in contenido XML
+     * @param rowElement nombre local del elemento que delimita cada fila
      * @param partElement nombre local del elemento que delimita cada subfila, o {@code null} para no distinguirlas
+     * @param publication nombre local o {@code xsi:type} que debe aparecer para aceptar el documento
+     * @param mapper transforma una fila; devuelve {@code null} para descartarla
+     * @return las filas interpretadas y la fecha de publicación
+     * @throws XMLStreamException si el documento no es del tipo esperado o ninguna fila es interpretable
      */
     public static <T> Batch<T> read(InputStream in, String rowElement, String partElement, String publication,
             Function<Row, T> mapper) throws XMLStreamException {
@@ -244,8 +297,11 @@ public final class DatexReader {
      * Registra el texto de un elemento en la fila con sus claves: nombre local, «padre/nombre» y, si está dentro de un
      * ámbito de {@link #SCOPES}, «ámbito.nombre».
      *
+     * @param row fila en la que se registra
      * @param path     elementos abiertos, del más interno al más externo
      * @param rowDepth profundidad del elemento fila, para no buscar ámbitos fuera de ella
+     * @param tag nombre local del elemento
+     * @param value texto del elemento
      */
     private static void record(Row row, Deque<String> path, int rowDepth, String tag, String value) {
         if (value.isEmpty()) {
@@ -271,6 +327,11 @@ public final class DatexReader {
     /**
      * Transforma una fila y la añade al resultado. Las filas con datos incoherentes se descartan sin interrumpir la
      * lectura del resto del documento.
+     *
+     * @param <T> tipo de las filas interpretadas
+     * @param result lista de resultados
+     * @param mapper transformación de la fila
+     * @param row fila leída
      */
     private static <T> void addMapped(List<T> result, Function<Row, T> mapper, Row row) {
         try {

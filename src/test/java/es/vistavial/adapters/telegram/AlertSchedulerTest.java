@@ -161,6 +161,106 @@ class AlertSchedulerTest {
         }
     }
 
+    /**
+     * Un corte nuevo del Gobierno Vasco se avisa aunque el parte de la DGT no haya cambiado (ni sea reciente), y una
+     * sola vez; una incidencia de la DGT con su parte caducado no se avisa.
+     */
+    @Test
+    void warnsAboutRegionalIncidentsWithoutANewDgtReport() throws Exception {
+        var traffic = traffic();
+        var p = camera("a", 10, Direction.UP).point();
+        try (var users = repository();
+                var bot = new BotController(new Messenger(api), traffic, users, traffic, Set.of(), now::get);
+                var alerts = new AlertScheduler(users, traffic, bot, now::get, (user, task) -> task.run())) {
+            users.addFavorite(USER, "A-6 · PK 0–50", "", "A6", 0, 50);
+            users.update(USER, Setting.WARNINGS, true);
+            var dgt = es.vistavial.TestData.incident("dgt", "A-6", 30, 30, IncidentType.CLOSURE, p);
+            traffic.updated = now.get().minusSeconds(3600); // El parte de la DGT lleva una hora sin actualizarse.
+            traffic.incidents = List.of(dgt);
+            traffic.revision = 1;
+            alerts.tick(MONDAY);
+            assertEquals(0, warnings(), "Con el parte de la DGT caducado no se avisa de sus incidencias");
+
+            var basque = new es.vistavial.domain.Incident("eus", "A-6", 12, 12, Direction.UNKNOWN, p, "", "",
+                    IncidentType.CLOSURE, List.of("roadClosed"), es.vistavial.domain.Severity.UNKNOWN, null, null, "",
+                    "Gobierno Vasco");
+            traffic.incidents = List.of(dgt, basque);
+            traffic.revision = 2; // Solo ha cambiado la fuente vasca.
+            alerts.tick(MONDAY.plusMinutes(1));
+            assertEquals(1, warnings(), "El corte vasco se avisa sin esperar a la DGT");
+            assertFalse(lastWarning().contains("PK 30"), "Pero no el de la DGT caducada");
+
+            traffic.revision = 3;
+            alerts.tick(MONDAY.plusMinutes(2));
+            assertEquals(1, warnings(), "Cada incidencia se avisa una sola vez");
+        }
+    }
+
+    /**
+     * Secuencia DGT caducada → parte autonómico vigente con la misma incidencia → la DGT se recupera: el corte se avisa
+     * con la versión autonómica (la de la DGT, que lo ocultaba en el parte, está caducada) y una sola vez.
+     */
+    @Test
+    void warnsOnceAboutAnIncidentPublishedByBothSources() throws Exception {
+        var traffic = traffic();
+        var p = camera("a", 10, Direction.UP).point();
+        try (var users = repository();
+                var bot = new BotController(new Messenger(api), traffic, users, traffic, Set.of(), now::get);
+                var alerts = new AlertScheduler(users, traffic, bot, now::get, (user, task) -> task.run())) {
+            users.addFavorite(USER, "A-6 · PK 0–50", "", "A6", 0, 50);
+            users.update(USER, Setting.WARNINGS, true);
+            var dgt = es.vistavial.TestData.incident("dgt", "A-6", 12, 12, IncidentType.CLOSURE, p);
+            var basque = new es.vistavial.domain.Incident("eus", "A-6", 12, 12, Direction.UNKNOWN, p, "", "",
+                    IncidentType.CLOSURE, List.of("roadClosed"), es.vistavial.domain.Severity.UNKNOWN, null, null, "",
+                    "Gobierno Vasco");
+            traffic.updated = now.get().minusSeconds(7200); // La DGT lleva dos horas sin actualizarse.
+            traffic.incidents = List.of(dgt);
+            traffic.revision = 1;
+            alerts.tick(MONDAY);
+            assertEquals(0, warnings(), "Solo la DGT caducada: no se avisa");
+
+            traffic.regional = List.of(basque); // Llega la misma incidencia de la fuente vasca: el parte no cambia.
+            traffic.twins = Map.of("dgt", Set.of("eus"), "eus", Set.of("dgt"));
+            traffic.revision = 2;
+            alerts.tick(MONDAY.plusMinutes(1));
+            assertEquals(1, warnings(), "Se avisa con la versión vasca, vigente");
+
+            traffic.updated = now.get(); // La DGT se recupera: su versión vuelve a ser la del parte.
+            traffic.revision = 3;
+            alerts.tick(MONDAY.plusMinutes(2));
+            assertEquals(1, warnings(), "No se repite con el identificador de la DGT");
+
+            traffic.twins = Map.of(); // Aunque la fuente vasca deje de publicarla.
+            traffic.regional = List.of();
+            traffic.revision = 4;
+            alerts.tick(MONDAY.plusMinutes(3));
+            assertEquals(1, warnings(), "Ya constaba como avisada también con el identificador de la DGT");
+        }
+    }
+
+    /**
+     * El resumen de una alerta juzga los datos de todas las zonas del trayecto: con la DGT al día pero la fuente vasca
+     * sin actualizar, un trayecto por Gipuzkoa no se da por despejado.
+     */
+    @Test
+    void judgesATripWithTheDataOfEveryRegionItCrosses() throws Exception {
+        var basque = new es.vistavial.domain.Camera("eus-9", "GI-20", Double.NaN, Direction.UNKNOWN,
+                new es.vistavial.domain.GeoPoint(43.30, -2.00), "", "", "u", "Gobierno Vasco");
+        var traffic = new FakeTraffic(List.of(camera("a", 10, Direction.UP), basque), List.of(), now.get());
+        traffic.regionalUpdated = now.get().minusSeconds(3600);
+        try (var users = repository();
+                var bot = new BotController(new Messenger(api), traffic, users, traffic, Set.of(), now::get);
+                var alerts = new AlertScheduler(users, traffic, bot, now::get, (user, task) -> task.run())) {
+            users.removeAlarm(USER, users.alarms(USER).getFirst().id());
+            users.addAlarm(USER, "07:40", "12345", List.of(users.addFavorite(USER, "GI-20", "eus-9", "GI20", 0, 0)));
+            alerts.tick(MONDAY);
+            alerts.tick(MONDAY.plusMinutes(2));
+            String summary = api.recorded.calls.stream().filter(c -> c.text().contains("Mi trayecto · 07:40"))
+                    .findFirst().orElseThrow().text();
+            assertTrue(summary.contains("Datos de incidencias desactualizados"), summary);
+        }
+    }
+
     /** Si el bot se detiene tras programar una alerta y antes de enviarla, al volver a arrancar se envía. */
     @Test
     void deliversAlarmsThatWerePendingWhenTheBotStopped() throws Exception {
@@ -196,6 +296,35 @@ class AlertSchedulerTest {
             users.removeAlarm(USER, users.alarms(USER).getFirst().id());
             alerts.tick(MONDAY.plusMinutes(2).plusSeconds(15));
             assertEquals(0, delivered());
+            assertTrue(users.pendingAlarms().isEmpty());
+        }
+    }
+
+    /**
+     * Una alerta borrada, o que caduca, mientras su envío espera en la cola ya no se envía: se comprueba otra vez justo
+     * antes de enviarla.
+     */
+    @Test
+    void doesNotDeliverAlarmsDeletedOrExpiredWhileQueued() throws Exception {
+        var traffic = traffic();
+        var held = new java.util.ArrayList<Runnable>(); // Cola del carril: los envíos esperan hasta liberarla.
+        try (var users = repository();
+                var bot = new BotController(new Messenger(api), traffic, users, traffic, Set.of(), now::get);
+                var alerts = new AlertScheduler(users, traffic, bot, now::get, (user, task) -> held.add(task))) {
+            alerts.tick(MONDAY);
+            alerts.tick(MONDAY.plusMinutes(2)); // 07:40: queda en cola.
+            assertEquals(1, held.size());
+            users.removeAlarm(USER, users.alarms(USER).getFirst().id());
+            held.removeFirst().run();
+            assertEquals(0, delivered(), "Borrada mientras esperaba");
+            assertTrue(users.pendingAlarms().isEmpty());
+
+            users.addAlarm(USER, "07:45", "12345", List.of(users.favorites(USER).getFirst().id()));
+            alerts.tick(MONDAY.plusMinutes(7)); // 07:45: queda en cola.
+            assertEquals(1, held.size());
+            now.set(MONDAY.plusMinutes(8).plus(AlertScheduler.PENDING_TTL).toInstant());
+            held.removeFirst().run();
+            assertEquals(0, sentAt("07:45"), "Caducada mientras esperaba");
             assertTrue(users.pendingAlarms().isEmpty());
         }
     }

@@ -12,9 +12,13 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import es.vistavial.adapters.persistence.SqliteUserRepository;
+import es.vistavial.application.CameraCatalog;
+import es.vistavial.domain.Camera;
 import es.vistavial.domain.Direction;
 import es.vistavial.domain.GeoPoint;
+import es.vistavial.domain.Incident;
 import es.vistavial.domain.IncidentType;
+import es.vistavial.domain.Severity;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.time.ZonedDateTime;
@@ -266,6 +270,13 @@ class BotControllerTest {
         assertTrue(screen().contains("No encuentro cámaras"));
         send("qué tal");
         assertTrue(screen().contains("No he entendido"));
+
+        send("/camaras A-6");
+        assertTrue(screen().contains("Elige un tramo"), "El comando con carretera va directo a ella");
+        send("/camaras a6 km 59");
+        assertArrayEquals("e".getBytes(), api.lastScreen().uploads().get("p0"), "Y con PK, a la cámara");
+        send("/camaras@vistavialbot  A-6 ");
+        assertTrue(screen().contains("Elige un tramo"), "También con el nombre del bot y espacios de más");
     }
 
     /**
@@ -311,9 +322,70 @@ class BotControllerTest {
         assertTrue(screen().contains("<b>Trabajo</b> · 2 cámaras"), "Grupos unidos");
         assertEquals(1, users.groups(USER).size());
 
-        pressLabel("Deshacer grupo");
+        // «Deshacer grupo» de un mensaje antiguo conserva su comportamiento: los favoritos se quedan, sin grupo.
+        long id = users.groups(USER).getFirst().id();
+        press("fgd:" + id);
         assertTrue(users.groups(USER).isEmpty());
         assertEquals(2, users.favorites(USER).size(), "Deshacer el grupo conserva los favoritos");
+    }
+
+    /**
+     * Dentro de un grupo se puede borrar una sola cámara (el grupo sigue) o el grupo entero con sus favoritos, siempre
+     * con confirmación; «Cancelar» vuelve al grupo.
+     */
+    @Test
+    void removesOneFavoriteOrAWholeGroup() {
+        accept();
+        send("/cerca");
+        location(40.42, -3.70);
+        pressLabel("Guardar en un grupo");
+        pressLabel("PK 10");
+        pressLabel("PK 20 ⬆️");
+        pressLabel("Continuar");
+        pressLabel("Trabajo");
+        long group = users.groups(USER).getFirst().id();
+        press("fd:" + users.favorites(USER).getFirst().id());
+        assertTrue(screen().contains("¿Eliminar"));
+        assertEquals("fg:" + group, api.lastScreen().action("Cancelar"), "Cancelar vuelve al grupo");
+
+        pressLabel("🗑 Sí");
+        assertEquals(1, users.favorites(USER).size());
+        assertTrue(screen().contains("<b>Trabajo</b> · 1 cámara"), "Se borra una cámara y el grupo sigue");
+        assertTrue(api.lastScreen().buttons().stream().anyMatch(b -> b.contains("🗑") && b.contains("fd:")),
+                "Cada cámara del grupo tiene su botón de borrar");
+
+        users.addAlarm(USER, "07:30", "12345", users.favorites(USER).stream().map(f -> f.id()).toList());
+        pressLabel("Eliminar grupo");
+        assertTrue(screen().contains("¿Eliminar el grupo «Trabajo» (1 favorito)?"),
+                "Confirmación con el número de favoritos");
+        assertEquals("fg:" + group, api.lastScreen().action("Cancelar"));
+        pressLabel("🗑 Sí");
+        assertTrue(users.groups(USER).isEmpty() && users.favorites(USER).isEmpty(), "Grupo y favoritos eliminados");
+        assertTrue(users.alarms(USER).isEmpty(), "La alerta que solo tenía esos favoritos se elimina");
+        assertTrue(api.toasts().getLast().contains("Grupo «Trabajo» eliminado (1 favorito)"));
+    }
+
+    /**
+     * Desde la ficha de una cámara se puede guardar en un grupo (nuevo o existente); «Atrás» vuelve a la cámara y, si
+     * ya era favorita de otro grupo, se mueve.
+     */
+    @Test
+    void savesTheViewedCameraInAGroup() {
+        accept();
+        press("cam:b");
+        pressLabel("Guardar en un grupo");
+        assertTrue(screen().contains("<b>Guardar en un grupo</b>") && screen().contains("Cámara:"));
+        assertEquals("cam:b", api.lastScreen().action("Atrás"), "Atrás vuelve a la cámara");
+        pressLabel("Casa");
+        assertTrue(api.toasts().getLast().contains("Guardado en «Casa»"));
+        assertTrue(screen().contains("<b>Casa</b> · 1 cámara"));
+
+        press("cam:b");
+        pressLabel("Guardar en un grupo");
+        assertTrue(screen().contains("Ya está en otro grupo"), "Avisa de que se moverá");
+        pressLabel("Trabajo");
+        assertEquals(1, users.favorites(USER).size(), "No se duplica el favorito");
+        assertEquals("Trabajo", users.groups(USER).getFirst().name(), "Se movió (y «Casa», vacío, desaparece)");
     }
 
     /** Guarda, renombra y elimina favoritos (con confirmación). */
@@ -426,6 +498,44 @@ class BotControllerTest {
     }
 
     /**
+     * Un municipio, escrito sin más o tras {@code /cerca}, muestra lo que hay a su alrededor; si varios se llaman igual,
+     * se elige. La ubicación enviada después vuelve a ser «Cerca de ti».
+     */
+    @Test
+    void showsWhatIsNearAMunicipality() {
+        accept();
+        send("Madrid");
+        assertTrue(screen().contains("Cerca de Madrid"), screen());
+        assertTrue(screen().contains("Incidencias graves"), "Accidente en la M-30 dentro del radio");
+        pressLabel("Paneles");
+        pressLabel("Atrás");
+        assertTrue(screen().contains("Cerca de Madrid"), "«Atrás» vuelve al mismo municipio");
+
+        send("/cerca mieres");
+        assertTrue(screen().contains("Hay 2 municipios llamados «mieres»"));
+        pressLabel("Mieres (Asturias)");
+        assertTrue(screen().contains("Cerca de Mieres (Asturias)"));
+
+        send("/cerca alcala");
+        assertTrue(screen().contains("Estos son los 8 con más habitantes"));
+        assertTrue(api.lastScreen().buttons().getFirst().startsWith("Alcalá de Henares (Madrid) => "),
+                "El más poblado primero");
+        assertEquals(9, api.lastScreen().buttons().size(), "8 municipios y «Menú»");
+
+        send("/cerca xyzzy");
+        assertTrue(screen().contains("No encuentro ningún municipio llamado «xyzzy»"));
+        send("/carreteras getafe");
+        assertTrue(screen().contains("Cerca de Getafe (Madrid)"), "Lo que no es carretera se busca como municipio");
+        send("/carreteras A-6");
+        assertTrue(screen().contains("Elige un tramo"), "Las carreteras, primero");
+
+        send("/cerca");
+        location(40.43, -3.71);
+        assertTrue(screen().contains("Cerca de ti"));
+        assertTrue(!screen().contains("Cerca de Getafe"));
+    }
+
+    /**
      * En movimiento se pide confirmar el modo acompañante; tras confirmarlo se envía lo pedido y no se vuelve a
      * preguntar en la misma ubicación en directo.
      */
@@ -497,6 +607,10 @@ class BotControllerTest {
         pressLabel("Buscar");
         send("m30");
         assertTrue(screen().contains("Incidencias en la M-30"));
+        send("/incidencias A-6");
+        assertTrue(screen().contains("PK 12–14"), "El comando con carretera va directo a sus incidencias");
+        send("/incidencias madrid");
+        assertTrue(screen().contains("Incidencias en Madrid"), "O a las de la provincia");
     }
 
     /** Avisa de las incidencias graves nuevas en los favoritos, no de las que ya existían. */
@@ -735,5 +849,105 @@ class BotControllerTest {
         send(ADMIN, "/stats");
         assertTrue(screen().contains("Estadísticas"));
         assertTrue(screen().contains("incidents"));
+    }
+
+    /**
+     * Una cámara sin punto kilométrico se guarda con PK 0, que no es su posición: sus avisos se buscan alrededor de la
+     * cámara, no junto al origen de la carretera. Las cámaras con PK siguen buscándose por carretera y PK.
+     */
+    @Test
+    void favoriteCamerasWithoutKilometrePointUseTheirPosition() {
+        var where = new GeoPoint(43.30, -2.00);
+        var noPk = new Camera("eus-9", "GI-20", Double.NaN, Direction.UNKNOWN, where, "", "", "u", "Gobierno Vasco");
+        var catalog = new CameraCatalog(List.of(noPk, camera("a", 10, Direction.UP)));
+        var favorite = new es.vistavial.ports.UserRepository.Favorite(1, "GI-20", "eus-9", "GI20", 0, 0);
+        var nearby = new Incident("n", "GI-20", Double.NaN, Double.NaN, Direction.UNKNOWN, new GeoPoint(43.31, -2.01),
+                "", "", IncidentType.CLOSURE, List.of("roadClosed"), Severity.UNKNOWN, null, null, "", "Gobierno Vasco");
+        var atOrigin = new Incident("o", "GI-20", 0, 1, Direction.UNKNOWN, new GeoPoint(43.10, -2.40), "", "",
+                IncidentType.CLOSURE, List.of("roadClosed"), Severity.UNKNOWN, null, null, "", "Gobierno Vasco");
+        assertTrue(BotController.affects(favorite, nearby, catalog), "Corte a 1,4 km de la cámara");
+        assertFalse(BotController.affects(favorite, atOrigin, catalog), "El PK 0 de la carretera no es la cámara");
+
+        var withPk = new es.vistavial.ports.UserRepository.Favorite(2, "A-6", "a", "A6", 10, 10);
+        assertTrue(BotController.affects(withPk, incident("x", "A-6", 12, 12, IncidentType.CLOSURE, null), catalog));
+
+        var notLoaded = CameraCatalog.empty(); // Arranque con el catálogo vasco aún sin cargar.
+        assertFalse(BotController.affects(favorite, atOrigin, notLoaded), "Sin la cámara no se toma el PK 0 como real");
+        assertTrue(BotController.affects(withPk, incident("x", "A-6", 12, 12, IncidentType.CLOSURE, null), notLoaded),
+                "Un favorito con PK sigue funcionando por carretera y PK");
+    }
+
+    /**
+     * La antigüedad de los datos es la de la fuente de cada zona: si la del Servei Català de Trànsit lleva 40 minutos
+     * sin leerse, Barcelona aparece desactualizada aunque el parte de la DGT sea reciente, y Madrid no.
+     */
+    @Test
+    void showsTheAgeOfEachRegionsOwnSource() {
+        traffic.regionalUpdated = NOW.minusSeconds(40 * 60);
+        accept();
+        send("/cerca");
+        location(41.39, 2.17);
+        assertTrue(screen().contains("datos de hace 40 min") && screen().contains("desactualizados"), screen());
+        send("/cerca");
+        location(40.42, -3.70);
+        assertTrue(screen().contains("datos de hace 2 min") && !screen().contains("desactualizados"), screen());
+    }
+
+    /** En una carretera con cámaras con y sin PK, las que no lo tienen se eligen con su propio botón. */
+    @Test
+    void offersCamerasWithoutKilometrePointOnMixedRoads() {
+        var noPk = new Camera("x", "A-6", Double.NaN, Direction.UNKNOWN, new GeoPoint(40.45, -3.75), "Puente", "",
+                "https://example.test/x.jpg", "DGT");
+        var other = new Camera("y", "A-6", Double.NaN, Direction.UNKNOWN, new GeoPoint(40.46, -3.76), "Túnel", "",
+                "https://example.test/y.jpg", "DGT");
+        traffic.catalog = new CameraCatalog(List.of(camera("a", 10, Direction.UP), noPk, other));
+        accept();
+        send("A-6");
+        assertTrue(screen().contains("3 cámaras"), screen());
+        pressLabel("Sin punto kilométrico · 2");
+        assertTrue(screen().contains("2 cámaras sin punto kilométrico"), screen());
+        assertEquals(2, api.lastScreen().buttons().stream().filter(b -> b.contains("cam:")).count(),
+                api.lastScreen().buttons().toString());
+        press("cam:x");
+        assertTrue(api.lastScreen().method().matches("sendPhoto|editMessageMedia"), "Se abre la cámara elegida");
+    }
+
+    /**
+     * En Cataluña y el País Vasco los datos son de sus organismos: «Cerca de mí», sus incidencias, los paneles y las
+     * cámaras explican qué funciona distinto del resto de España; en el resto de España no se muestra ningún aviso.
+     */
+    @Test
+    void explainsCataloniaAndTheBasqueCountry() {
+        var sctCamera = new Camera("sct-1", "C-31", 5, Direction.UNKNOWN, new GeoPoint(41.39, 2.17), "", "",
+                "https://example.test/sct.jpg", "Servei Català de Trànsit");
+        traffic.catalog = new CameraCatalog(List.of(sctCamera, camera("a", 10, Direction.UP)));
+        traffic.incidents = List.of(new Incident("s1", "C-31", 5, 6, Direction.UNKNOWN, new GeoPoint(41.395, 2.175),
+                "BARCELONA", "Barcelona", IncidentType.CONGESTION, List.of("abnormalTraffic"), Severity.UNKNOWN, null,
+                null, "", "Servei Català de Trànsit"));
+        accept();
+        send("/cerca");
+        location(41.39, 2.17);
+        assertTrue(screen().contains("<b>Cataluña</b>") && screen().contains("no indican la gravedad"), screen());
+        pressLabel("Incidencias (1)");
+        assertTrue(screen().contains("Fuente: Servei Català de Trànsit"), screen());
+        assertTrue(screen().contains("<b>Cataluña</b>"), "El aviso también acompaña a la lista");
+
+        send("/cerca");
+        location(41.39, 2.17);
+        pressLabel("Paneles");
+        assertTrue(screen().contains("no publica los mensajes de sus paneles"), screen());
+
+        send("/cerca");
+        location(41.39, 2.17);
+        pressLabel("C-31");
+        assertTrue(screen().contains("no indica hacia qué sentido"), screen());
+
+        send("/cerca");
+        location(43.26, -2.93);
+        assertTrue(screen().contains("<b>País Vasco</b>") && screen().contains("Bilbao"), screen());
+
+        send("/cerca");
+        location(40.42, -3.70);
+        assertFalse(screen().contains("Diferencias con el resto de España"), "Ningún aviso en el resto de España");
     }
 }

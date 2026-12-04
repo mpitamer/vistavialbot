@@ -16,6 +16,10 @@ admin.chat.ids=
 
 # Base de datos SQLite (ruta relativa a la carpeta del JAR).
 db.path=data/vistavial.db
+# Copia de seguridad diaria de la base de datos (data/backups/vistavial-AAAA-MM-DD.db). Se conservan las
+# backup.keep más recientes; con 0 no se hace ninguna.
+#backup.dir=data/backups
+#backup.keep=14
 
 # Valores por defecto para usuarios nuevos.
 language=es
@@ -32,9 +36,11 @@ incidents.refresh.seconds=180
 panels.refresh.seconds=180
 panel.locations.refresh.seconds=10800
 
-# Fuentes opcionales de cámaras que la DGT no publica.
-# Servei Català de Trànsit (Cataluña).
+# Cataluña y el País Vasco, donde la DGT no gestiona el tráfico.
+# Servei Català de Trànsit: cámaras e incidencias de Cataluña.
 sct.enabled=true
+# Gobierno Vasco y Diputación Foral de Bizkaia: cámaras e incidencias del País Vasco.
+euskadi.enabled=true
 # Ayuntamiento de Vitoria-Gasteiz. Su certificado HTTPS no siempre es
 # reconocido por Java; si falla, el bot sigue funcionando sin estas cámaras.
 vitoria.enabled=false

@@ -3,6 +3,142 @@
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versiones según
 [SemVer](https://semver.org/lang/es/).
 
+## [1.7.0] - 2026-12-04
+
+Cataluña y el País Vasco funcionan como el resto de España, en todo lo que permiten sus datos.
+
+### Añadido
+- **Búsqueda por municipio**: escribir el nombre de un municipio (`Getafe`), o `/cerca Getafe`, muestra lo mismo que
+  «Cerca de mí» alrededor de él. Incluye los 8.132 municipios de la relación del INE a 1 de enero de 2026, con su
+  posición, habitantes y nombres en otras lenguas de Wikidata (dominio público). No distingue tildes, admite los nombres
+  en catalán, euskera y gallego («Donostia», «Gasteiz», «Girona») y el artículo opcional («Coruña», «Hospitalet»), y
+  basta con el principio del nombre; si varios coinciden, se elige entre los más poblados. `/carreteras` es otro nombre
+  de `/camaras`. La lista se regenera con `tools\municipios\descargar.ps1`.
+- **Incidencias de Cataluña y del País Vasco**: las del Servei Català de Trànsit y las del Gobierno Vasco, que la DGT
+  republica en DATEX II 1.0, se combinan con las de la DGT cada 3 minutos (sin repetir las que la DGT también
+  publica). Aparecen en «Cerca de mí», en las listas por provincia y carretera, en los pies de foto, en los favoritos,
+  en las alertas programadas y en los avisos de cortes y accidentes. Su ficha indica el organismo que las publica.
+- **Cámaras del País Vasco**: las del Gobierno Vasco (A-8, AP-68, AP-1, N-I…) y las de la Diputación Foral de Bizkaia,
+  del catálogo de Open Data Euskadi (`euskadi.enabled`, activado). Se convierten sus coordenadas UTM y se corrige el
+  dominio antiguo de las imágenes del Gobierno Vasco, que el catálogo aún publica.
+- **Avisos informativos** en «Cerca de mí», en las listas de incidencias, en los paneles y en el pie de las cámaras
+  cuando la zona está en Cataluña o el País Vasco, explicando qué funciona distinto: cámaras sin sentido, incidencias
+  sin gravedad ni (en Cataluña) sentido, algunas sin posición exacta, y sin mensajes de paneles.
+- Las incidencias autonómicas publicadas sin coordenadas se sitúan junto a la cámara de su carretera con el PK más
+  próximo, si está a 2 km o menos; si no, se encuentran por carretera y PK.
+- Las descargas confían también en la autoridad de certificación Izenpe (incluida en el programa), que usan los
+  servidores del Gobierno Vasco y que Java no trae de serie.
+- Las descargas se identifican como `VistaVial/1.7`: el cortafuegos de Open Data Euskadi rechaza los agentes que
+  contienen «bot».
+- **Funcionamiento permanente en Windows 10/11** (`windows\servicio.ps1 instalar`): una tarea programada arranca el
+  bot sin ventana al encender el equipo, aunque nadie inicie sesión, lo vuelve a arrancar a los 30 segundos si se
+  detiene y comprueba cada 5 minutos que sigue en marcha. `servicio.ps1` también indica su estado, lo detiene, lo
+  reanuda y lo desinstala; cada arranque y parada queda en `logs\vigilante.log`.
+- **Copias de seguridad automáticas** de la base de datos de usuarios: una al día en `data/backups`
+  (`vistavial-AAAA-MM-DD.db`), sin detener el bot, conservando las 14 más recientes (`backup.dir`, `backup.keep`).
+
+- **Preparado para muchos usuarios en un PC**, medido con una prueba de carga de 5.000 usuarios simulados (`LoadIT`):
+  - Las respuestas a quien usa el bot tienen prioridad sobre las alertas y los avisos, que usan el ritmo de envío que
+    sobra: mientras salen 600 alertas a la vez, una consulta se responde en 0,14 s (antes, hasta 1,5 minutos).
+  - Cada usuario tiene su propio carril, en lugar de repartirse entre 32: la descarga lenta de uno no retrasa a otros.
+  - Los avisos de incidencias se calculan 3 veces más rápido (0,7 s para 5.000 usuarios): una consulta para los
+    favoritos de todos y otra por usuario afectado (antes, una por usuario más hasta 11 por incidencia), comparando
+    cada favorito solo con las incidencias de su carretera.
+  - Como mucho 16 alertas se preparan a la vez, en lugar de cientos de descargas de imágenes de golpe.
+  - Las listas de incidencias de una carretera usan el índice por carretera, sin recorrer todo el parte.
+
+### Corregido
+- Las imágenes de las cámaras del Servei Català de Trànsit no se mostraban: su catálogo las publica con `http://`,
+  pero ese servidor ya solo responde por HTTPS. Se piden por HTTPS (los favoritos guardados se conservan).
+- Escribir una carretera de dos o más cifras sin PK (`C-32`, `A-62`, `AP-68`) se interpretaba como la carretera de
+  una cifra y un PK («C-3, km 2»): ahora muestra sus tramos.
+- Una incidencia autonómica en el sentido contrario a otra de la DGT en el mismo PK se descartaba como repetida:
+  ahora solo se descarta si los sentidos no se contradicen.
+- Dos incidencias autonómicas sin PK en la misma carretera se contaban como una aunque estuvieran a decenas de
+  kilómetros: ahora se distinguen por su posición, y las que no tienen ni PK ni posición se conservan todas.
+- Los avisos de cortes y accidentes solo se calculaban cuando llegaba un parte nuevo de la DGT: un corte nuevo de
+  Cataluña o del País Vasco esperaba a la siguiente actualización de la DGT, y si la DGT dejaba de responder no se
+  avisaba. Ahora se calculan cuando cambia cualquier fuente, y cada incidencia cuenta solo si su fuente está al día.
+- Las incidencias autonómicas sin actualizar durante 30 minutos solo se retiraban si llegaba otra actualización: ahora
+  se retiran cada minuto, y también si el servidor sirve una y otra vez un documento de más de 2 horas.
+- Las cámaras sin punto kilométrico guardadas en favoritos recibían los avisos del PK 0 de su carretera: ahora se
+  usan las incidencias de alrededor de la cámara (5 km).
+- En una carretera con cámaras con y sin PK, las que no lo tienen no se podían elegir: ahora tienen su botón
+  «Sin punto kilométrico».
+- El catálogo del Servei Català de Trànsit incluye una cámara del Ayuntamiento de Terrassa y otra del Govern
+  d'Andorra: ya no se atribuyen al Servei Català de Trànsit, la de Andorra aparece en su carretera (CG-2) con su PK
+  exacto y la de Terrassa con el nombre de su calle.
+- La antigüedad de las incidencias que se muestra en «Cerca de mí», en las listas de incidencias y en los pies de foto
+  de Cataluña y del País Vasco era la de los datos de la DGT: ahora es la de su propia fuente, y avisa si están
+  desactualizados.
+- `/camaras A-6` mostraba el menú general de carreteras en lugar de la A-6: ahora los comandos `/camaras` e
+  `/incidencias` seguidos de una carretera (o de carretera y PK, o de una provincia) van directos a ella.
+- Se han eliminado los avisos del compilador.
+- Un catálogo de cámaras del País Vasco incompleto (menos elementos de los anunciados, una página repetida o más de
+  100 páginas) se rechaza entero y se conserva el anterior, en lugar de publicarse a medias.
+- El identificador de las cámaras del Servei Català de Trànsit no cambiará si su catálogo empieza a publicar los
+  enlaces con HTTPS: los favoritos seguirán funcionando.
+- `.dockerignore` excluye `dist/` y los `.zip`: el paquete portable lleva el token y nunca debe llegar a una imagen.
+- Una incidencia de Cataluña o del País Vasco que la DGT también publica no se avisaba si el parte de la DGT estaba
+  desactualizado (se conservaba la copia de la DGT, que ya no contaba): ahora se avisa con la del organismo
+  autonómico, y una sola vez aunque después vuelva la de la DGT.
+- Una alerta borrada (o pasada de plazo) mientras su envío esperaba turno se enviaba igualmente: ahora se comprueba
+  justo antes de enviarla.
+- Mientras una alerta esperaba turno de envío ocupaba el carril de su usuario, y lo que este pidiera entretanto quedaba
+  detrás: ahora solo entra en el carril cuando le toca.
+- Un fichero vacío o dañado con el nombre de la copia de seguridad de hoy se daba por bueno y podía desplazar a las
+  copias válidas: ahora cada copia se comprueba (base SQLite íntegra con las tablas del bot), una no válida se aparta
+  (`.invalid`) y se rehace, y las antiguas solo se borran cuando la de hoy es válida.
+- Una cámara sin PK guardada en favoritos, cuya fuente aún no se había cargado (o que se ha retirado), volvía a recibir
+  avisos del PK 0 de su carretera: ahora no recibe ninguno hasta saber dónde está.
+- Las incidencias autonómicas sin identificador de registro recibían uno según su orden en el documento, que cambiaba
+  si la fuente los reordenaba: ahora se calcula con sus datos (carretera, PK, posición, sentido, tipo e inicio).
+- Un catálogo de cámaras del País Vasco que cambiaba mientras se descargaba (una página que anuncia otro número de
+  páginas o de elementos que la primera) se aceptaba a medias: ahora se rechaza y se conserva el anterior.
+- La antigüedad de las incidencias de Cataluña y el País Vasco era la de su descarga, aunque el documento fuera de
+  hacía una hora: ahora se muestra la de su publicación (para decidir si están al día sigue contando la descarga). El
+  resumen de las alertas programadas tiene en cuenta los datos de todas las zonas del trayecto, y los avisos de cortes
+  y accidentes muestran la antigüedad de la fuente de sus incidencias.
+- `tools\municipios\descargar.ps1` usa una carpeta nueva en cada ejecución, se detiene si falla un paso y solo
+  sustituye la lista si está completa.
+
+### Cambiado
+- El total del menú de incidencias ya no dice «en la red de la DGT», porque incluye Cataluña y el País Vasco.
+- Los límites de Cataluña y del País Vasco son polígonos simplificados en lugar de rectángulos: Perpiñán, Fraga,
+  Andorra, Castro Urdiales o Miranda de Ebro ya no reciben el aviso por error.
+- `sct.enabled` está activado por defecto y también incluye las incidencias de Cataluña. `euskadi.enabled` ya no
+  activa las cámaras municipales de Vitoria-Gasteiz (para eso está `vitoria.enabled`).
+- Las incidencias autonómicas que no se pueden actualizar durante 30 minutos se retiran, para no mostrar como vigentes
+  accidentes que quizá ya se resolvieron.
+- 172 pruebas automáticas, más la prueba de carga (`LoadIT`, bajo demanda). La prueba con datos reales recorre
+  también las cámaras de Cataluña y del País Vasco y comprueba que todas sus fuentes funcionan.
+- **Documentación para colaboradores**: todo el código, también el privado, tiene Javadoc completo (parámetros,
+  valores devueltos, excepciones y campos). `mvn clean javadoc:javadoc` lo comprueba sin admitir ningún aviso y la
+  integración continua lo ejecuta en cada cambio. Cada paquete describe sus dependencias permitidas, y
+  `CONTRIBUTING.md` indica por dónde empezar según el tipo de cambio.
+
+## [1.6.0] - 2026-12-04
+
+Grupos de favoritos más prácticos y paquete portable. Se publicó junto con la 1.7.0, sin etiqueta propia.
+
+### Añadido
+- **Guardar en un grupo desde la ficha de una cámara**: el botón «📁 Guardar en un grupo» permite elegir un grupo
+  existente, uno sugerido o uno nuevo para la cámara que se está viendo (si ya era favorita de otro grupo, se mueve).
+  «Atrás» vuelve a la cámara.
+- **Borrar una cámara sin salir del grupo**: cada cámara de un grupo tiene su botón 🗑; tras confirmar, se vuelve al
+  grupo (que desaparece si se queda vacío).
+- **Eliminar un grupo entero**: «🗑 Eliminar grupo» sustituye a «Deshacer grupo» y borra el grupo con sus favoritos,
+  que también se quitan de las alertas, tras una confirmación que indica cuántos son. Los botones «Deshacer grupo» de
+  mensajes anteriores siguen funcionando como antes.
+- `run.bat` usa el Java de una carpeta `runtime` si existe, para poder llevar el bot a otro PC con Java incluido.
+
+### Cambiado
+- Si la carpeta del bot tiene una ruta muy larga, las conexiones internas del cliente HTTP usan una carpeta corta en
+  `%LOCALAPPDATA%\VistaVial\tmp`.
+- La pantalla de elegir grupo para una sola cámara o un favorito ya no muestra «paso 2 de 2», y al guardar una sola
+  cámara la confirmación dice «Guardado en «Grupo»».
+- 114 pruebas automáticas.
+
 ## [1.5.2] - 2026-12-02
 
 Correcciones de la verificación de la versión 1.5.1 y reorganización del código de las pantallas.
