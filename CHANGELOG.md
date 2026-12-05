@@ -3,6 +3,26 @@
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versiones según
 [SemVer](https://semver.org/lang/es/).
 
+## [1.7.1] - 2026-12-05
+
+### Corregido
+- En el modo inline (`@vistavialbot A-4 km 26` en cualquier chat) la foto podía ser de horas o días antes: Telegram
+  descarga esas imágenes por su cuenta y guardaba su copia, porque la dirección de cada cámara es siempre la misma.
+  Ahora la dirección lleva una versión que cambia cada 2 minutos, el ritmo al que las cámaras publican foto nueva.
+
+### Cambiado
+- Las publicaciones de la DGT y las incidencias autonómicas se descargan comprimidas (gzip): unas 30 veces menos
+  datos, de unos 5 GB diarios a unos 140 MB, y descargas más rápidas. Las fuentes que no comprimen se leen igual que
+  antes.
+- Nueva [guía de incorporación](docs/incorporacion.md) para colaboradores: recorrido de una consulta de principio a
+  fin, hilos y tareas periódicas, fuentes de datos con su frecuencia y tamaño, glosario, pruebas y errores habituales.
+- Las cámaras se muestran antes: si la imagen está en caché se responde sin el indicador «enviando foto…», y si
+  hay que descargarla el indicador se envía a la vez que la descarga en lugar de esperar antes a Telegram (una ida y
+  vuelta menos, unos 60–100 ms).
+- Los álbumes descargan sus imágenes de 5 en 5 a la vez en lugar de una tras otra: con cámaras reales de la A-4, un
+  álbum de 10 pasa de 190–480 ms a unos 65 ms de descarga. También acelera las alertas programadas.
+- 176 pruebas automáticas.
+
 ## [1.7.0] - 2026-12-04
 
 Cataluña y el País Vasco funcionan como el resto de España, en todo lo que permiten sus datos.

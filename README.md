@@ -237,6 +237,9 @@ Arquitectura hexagonal en Java 21 sin frameworks: el dominio y los casos de uso 
 de SQLite. Todos los detalles, incluido cómo pasar a webhook o serverless, están en
 [docs/arquitectura.md](docs/arquitectura.md).
 
+Si vas a colaborar, la [guía de incorporación](docs/incorporacion.md) recorre una consulta de principio a fin y
+explica los hilos, las fuentes de datos, el vocabulario y las pruebas.
+
 ```
 src/main/java/es/vistavial/
 ├── domain/        Modelo: cámaras, incidencias, sentidos, consultas
@@ -253,7 +256,7 @@ src/main/java/es/vistavial/
 ## Pruebas
 
 ```sh
-mvn verify                                                            # 172 pruebas unitarias y de flujo
+mvn verify                                                            # 176 pruebas unitarias y de flujo
 mvn test -Dtest=LiveDgtIT -Dsurefire.failIfNoSpecifiedTests=false     # integración con los datos reales de la DGT
 mvn test -Dtest=LoadIT -Dsurefire.failIfNoSpecifiedTests=false        # carga: 5.000 usuarios simulados (unos 2 min)
 ```

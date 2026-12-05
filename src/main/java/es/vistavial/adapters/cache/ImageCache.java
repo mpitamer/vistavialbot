@@ -111,6 +111,15 @@ public final class ImageCache implements ImageProvider {
     }
 
     @Override
+    public boolean isFresh(Camera camera) {
+        Entry cached;
+        synchronized (this) {
+            cached = entries.get(camera.id());
+        }
+        return cached != null && clock.getAsLong() - cached.checkedAt < freshMillis;
+    }
+
+    @Override
     public synchronized int cached() {
         return entries.size();
     }

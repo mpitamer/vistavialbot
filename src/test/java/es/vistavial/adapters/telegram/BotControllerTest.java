@@ -9,6 +9,7 @@ import static es.vistavial.TestData.incident;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import es.vistavial.adapters.persistence.SqliteUserRepository;
@@ -585,6 +586,26 @@ class BotControllerTest {
         assertTrue(api.last().fields().containsKey("button"), "Usuario sin aceptar: botón para abrir el bot");
     }
 
+    /**
+     * Telegram guarda su copia de cada imagen inline por dirección: la dirección cambia cada 2 minutos para que no
+     * sirva una foto antigua.
+     */
+    @Test
+    void sharesCurrentImagesInline() {
+        accept();
+        update("inline_query", Map.of("id", "q1", "from", Map.of("id", USER), "query", "A-6 km 30"));
+        var first = (Map<?, ?>) ((List<?>) api.last().fields().get("results")).getFirst();
+        String url = first.get("photo_url").toString();
+        assertTrue(url.startsWith("https://example.test/c.jpg?vv="), url);
+        assertEquals(url, first.get("thumbnail_url"));
+
+        clock.set(NOW.plusSeconds(InlineSearch.IMAGE_VERSION_SECONDS));
+        update("inline_query", Map.of("id", "q2", "from", Map.of("id", USER), "query", "A-6 km 30"));
+        var later = (Map<?, ?>) ((List<?>) api.last().fields().get("results")).getFirst();
+        assertNotEquals(url, later.get("photo_url"), "Dos minutos después, otra dirección");
+        assertEquals("https://x.test/a.jpg?k=1&vv=7", InlineSearch.versionedUrl("https://x.test/a.jpg?k=1", 840));
+    }
+
     /** Lista incidencias por provincia, por carretera, por búsqueda y de vialidad invernal. */
     @Test
     void listsIncidentsByProvinceRoadAndWinter() {
@@ -816,6 +837,43 @@ class BotControllerTest {
         pressLabel("Siguiente ›");
         assertEquals(3, api.lastScreen().buttons().stream().filter(b -> b.contains(" => 2:gpk:")).count(),
                 "Los 11 grupos restantes (sin el actual) en dos páginas");
+    }
+
+    /**
+     * El indicador «enviando foto…» viaja mientras se descargan las imágenes, pero siempre llega antes que la respuesta;
+     * si la imagen está en caché no se envía. Las imágenes de un álbum se descargan a la vez y conservan su orden.
+     */
+    @Test
+    void sendsTheIndicatorInParallelAndDownloadsAlbumsTogether() {
+        accept();
+        api.clear();
+        press("cam:a");
+        var methods = api.calls.stream().map(RecordingGateway.Call::method).toList();
+        assertTrue(methods.indexOf("sendChatAction") >= 0
+                && methods.indexOf("sendChatAction") < methods.indexOf("sendPhoto"), methods.toString());
+
+        traffic.fresh.add("b");
+        api.clear();
+        press("cam:b");
+        assertEquals(0, api.count("sendChatAction"), "Imagen en caché: respuesta inmediata, sin indicador");
+        assertEquals(1, api.count("editMessageMedia") + api.count("sendPhoto"));
+
+        var many = new ArrayList<es.vistavial.domain.Camera>();
+        for (int i = 0; i < 10; i++) {
+            many.add(camera("m" + i, 100 + i, Direction.UP));
+        }
+        traffic.catalog = new es.vistavial.application.CameraCatalog(many);
+        many.forEach(c -> users.addFavorite(USER, "Cámara " + c.id(), c.id(), "A6", c.pk(), c.pk()));
+        traffic.broken.add("m3");
+        api.clear();
+        press("fall");
+        var album = api.calls.stream().filter(c -> c.method().equals("sendMediaGroup")).findFirst().orElseThrow();
+        var order = album.uploads().values().stream().map(String::new).toList();
+        assertEquals(List.of("m0", "m1", "m2", "m4", "m5", "m6", "m7", "m8", "m9"), order,
+                "Orden del álbum sin la cámara no disponible");
+        assertTrue(screen().contains("1 imágenes no estaban disponibles"), screen());
+        methods = api.calls.stream().map(RecordingGateway.Call::method).toList();
+        assertTrue(methods.indexOf("sendChatAction") < methods.indexOf("sendMediaGroup"), methods.toString());
     }
 
     /** Gestiona imágenes no disponibles, botones de versiones anteriores y el límite de consultas. */

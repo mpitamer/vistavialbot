@@ -1,5 +1,8 @@
 # Arquitectura
 
+> ¿Acabas de llegar? Empieza por la [guía de incorporación](incorporacion.md): recorrido de una consulta, hilos,
+> fuentes de datos, glosario y pruebas.
+
 Vista Vial sigue una arquitectura **hexagonal** (puertos y adaptadores): la lógica de negocio no sabe nada de
 Telegram, de la DGT ni de SQLite, de modo que cualquiera de ellos puede sustituirse sin tocar el resto.
 
@@ -66,13 +69,15 @@ flowchart LR
 - **Sin framework de Telegram.** La Bot API es HTTP + JSON; un cliente propio de unas 150 líneas sobre el `HttpClient`
   del JDK da control total sobre los tiempos de espera, el error 429 (`retry_after`) y la subida de imágenes, y evita
   dependencias que cambian de versión con frecuencia.
-- **Lectura en streaming.** Las publicaciones de la DGT ocupan varios megas; StAX las procesa en una pasada con
-  memoria constante. Cada tramo de una `situation` (mismo sentido y PK solapados o casi contiguos) es una incidencia
+- **Lectura en streaming y comprimida.** Las publicaciones de la DGT ocupan varios megas; se piden en gzip (unas 30
+  veces menos datos) y StAX las procesa en una pasada con memoria constante, descomprimiendo a la vez. Cada tramo de una `situation` (mismo sentido y PK solapados o casi contiguos) es una incidencia
   con su propia ubicación e identidad estable.
 - **Tolerancia a fallos.** Si una descarga falla se conservan los últimos datos válidos, el bot informa de su
   antigüedad y `/stats` muestra el error.
 - **Imágenes subidas por el bot.** Se descargan, validan y suben a Telegram, en lugar de pasar la URL: así se detectan
-  imágenes vacías o caducadas y se evita que Telegram reciba errores de los servidores de origen.
+  imágenes vacías o caducadas y se evita que Telegram reciba errores de los servidores de origen. La excepción es el
+  modo inline, en el que Telegram solo admite una dirección: se le pasa la de la cámara con una versión que cambia
+  cada 2 minutos, para que no reutilice una copia antigua.
 - **Textos externos.** Todo texto visible está en `messages_*.properties`; los botones llevan un prefijo de versión
   para reconocer los de mensajes antiguos.
 

@@ -56,6 +56,17 @@ public interface ImageProvider {
     }
 
     /**
+     * Indica si la imagen de la cámara está en caché y {@link #image(Camera)} la devolvería al momento, sin consultar
+     * al servidor. Sirve para no mostrar «enviando foto…» cuando la respuesta va a ser inmediata.
+     *
+     * @param camera cámara
+     * @return {@code true} si se serviría desde la caché sin esperar a la red
+     */
+    default boolean isFresh(Camera camera) {
+        return false;
+    }
+
+    /**
      * Número de imágenes en caché.
      *
      * @return número de imágenes guardadas en la caché

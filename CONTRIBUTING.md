@@ -40,7 +40,8 @@
 
 ## Arquitectura
 
-Consulta [docs/arquitectura.md](docs/arquitectura.md). La regla principal: `domain` y `application` no dependen de
+Si acabas de llegar, empieza por la [guía de incorporación](docs/incorporacion.md) y después consulta
+[docs/arquitectura.md](docs/arquitectura.md). La regla principal: `domain` y `application` no dependen de
 Telegram, de la DGT ni de SQLite.
 
 Por dónde empezar, según el cambio:

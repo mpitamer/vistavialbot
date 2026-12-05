@@ -375,7 +375,53 @@ public final class Messenger {
     }
 
     /**
-     * Muestra «escribiendo…» o «enviando foto…» mientras se prepara una respuesta lenta.
+     * Empieza a mostrar «enviando foto…» sin esperar a Telegram, para que el indicador viaje mientras se descargan las
+     * imágenes en lugar de retrasar la respuesta una ida y vuelta (unos 60–100 ms).
+     *
+     * @param chatId chat
+     * @param action acción de {@code sendChatAction}, p. ej. {@code upload_photo}
+     * @return el indicador en curso; hay que esperarlo con {@link Typing#await()} antes de enviar la respuesta
+     */
+    public Typing typingWhile(long chatId, String action) {
+        return new Typing(Thread.ofVirtual().name("typing").start(() -> typing(chatId, action)));
+    }
+
+    /**
+     * Indicador «enviando foto…» que se envía en paralelo con la preparación de la respuesta (véase
+     * {@link #typingWhile(long, String)}). Antes de enviar la respuesta hay que llamar a {@link #await()}: si el
+     * indicador llegase después de la foto, Telegram lo mostraría unos segundos sobre una respuesta ya enviada.
+     */
+    public static final class Typing {
+        /** Hilo que envía el indicador, o {@code null} si no se envía ninguno. */
+        private final Thread sender;
+
+        /**
+         * Crea el indicador.
+         *
+         * @param sender hilo que lo envía, o {@code null} si no se envía ninguno
+         */
+        Typing(Thread sender) {
+            this.sender = sender;
+        }
+
+        /** Indicador que no se envía: la respuesta va a ser inmediata. */
+        public static final Typing NONE = new Typing(null);
+
+        /**
+         * Espera a que Telegram haya recibido el indicador (como mucho 5 s; si tarda más, se continúa sin él).
+         *
+         * @throws InterruptedException si se interrumpe la espera
+         */
+        public void await() throws InterruptedException {
+            if (sender != null) {
+                sender.join(java.time.Duration.ofSeconds(5));
+            }
+        }
+    }
+
+    /**
+     * Muestra «escribiendo…» o «enviando foto…» mientras se prepara una respuesta lenta y espera la confirmación de
+     * Telegram.
      *
      * @param chatId chat
      * @param action acción de {@code sendChatAction}, p. ej. {@code typing} o {@code upload_photo}

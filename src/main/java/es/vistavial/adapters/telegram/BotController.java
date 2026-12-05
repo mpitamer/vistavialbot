@@ -100,6 +100,9 @@ import org.slf4j.LoggerFactory;
  *       indicador de página</td></tr>
  * </table>
  * Telegram limita cada acción a 64 bytes; {@link Keyboard} lo comprueba al crear el botón.
+ *
+ * <p>El recorrido completo de una consulta, desde que llega de Telegram hasta que se envía la foto, está descrito paso
+ * a paso en {@code docs/incorporacion.md}.
  */
 public final class BotController implements AutoCloseable {
 

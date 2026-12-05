@@ -14,6 +14,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.zip.GZIPInputStream;
 
 /**
  * Cliente HTTP para descargar datos públicos, con tiempos de espera y reintentos con espera exponencial.
@@ -76,16 +77,42 @@ public class HttpFetcher {
     }
 
     /**
-     * Descarga {@code url}; el llamante debe cerrar el cuerpo de la respuesta.
+     * Descarga {@code url} y devuelve su contenido como flujo; el llamante debe cerrarlo.
+     *
+     * <p>Pide el contenido comprimido ({@code Accept-Encoding: gzip}) y lo descomprime al leerlo. Las publicaciones
+     * DATEX II son XML muy repetitivo: el parte de incidencias de la DGT ocupa unos 4 MB y comprimido unos 150 KB, de
+     * modo que las fuentes que se descargan cada 3 minutos pasan de unos 5 GB diarios a unos 140 MB. Solo se
+     * descomprime si el servidor indica {@code Content-Encoding: gzip}; los que no comprimen se leen tal cual.
      *
      * @param url dirección
-     * @return la respuesta, con el cuerpo como flujo
+     * @return el contenido, ya descomprimido
      * @throws IOException si falla la red o el servidor responde con un error
      * @throws InterruptedException si se interrumpe la espera
      */
-    public HttpResponse<InputStream> get(String url) throws IOException, InterruptedException {
-        return send(HttpRequest.newBuilder(URI.create(url)).timeout(timeout).header("User-Agent", USER_AGENT)
-                .GET().build());
+    public InputStream get(String url) throws IOException, InterruptedException {
+        var response = send(HttpRequest.newBuilder(URI.create(url)).timeout(timeout).header("User-Agent", USER_AGENT)
+                .header("Accept-Encoding", "gzip").GET().build());
+        return decoded(response.headers().firstValue("Content-Encoding").orElse(""), response.body());
+    }
+
+    /**
+     * Flujo descomprimido según la cabecera {@code Content-Encoding} de la respuesta.
+     *
+     * @param encoding valor de la cabecera (cadena vacía si no viene)
+     * @param body cuerpo de la respuesta, tal como llega
+     * @return el cuerpo descomprimido si viene en gzip; si no, el mismo flujo
+     * @throws IOException si el servidor anuncia gzip pero el contenido no lo es (se cierra el cuerpo)
+     */
+    static InputStream decoded(String encoding, InputStream body) throws IOException {
+        if (!encoding.strip().equalsIgnoreCase("gzip")) {
+            return body;
+        }
+        try {
+            return new GZIPInputStream(body, 64 * 1024);
+        } catch (IOException e) {
+            body.close();
+            throw e;
+        }
     }
 
     /**

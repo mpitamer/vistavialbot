@@ -134,6 +134,14 @@ final class FakeTraffic implements TrafficSource, ImageProvider {
         return new Snapshot(camera.id().getBytes(), updated, fallback.contains(camera.id()));
     }
 
+    /** Cámaras cuya imagen está en caché y se serviría al momento ({@link #isFresh}). */
+    final Set<String> fresh = new CopyOnWriteArraySet<>();
+
+    @Override
+    public boolean isFresh(Camera camera) {
+        return fresh.contains(camera.id());
+    }
+
     @Override
     public int cached() {
         return 0;

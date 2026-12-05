@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.sun.net.httpserver.HttpServer;
@@ -47,6 +48,21 @@ class HttpFetcherTest {
             }
             exchange.close();
         });
+        server.createContext("/feed.xml", exchange -> {
+            byte[] xml = "<d2:payload>datos</d2:payload>".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+            String accepts = exchange.getRequestHeaders().getFirst("Accept-Encoding");
+            if (accepts != null && accepts.contains("gzip")) {
+                var packed = new java.io.ByteArrayOutputStream();
+                try (var gzip = new java.util.zip.GZIPOutputStream(packed)) {
+                    gzip.write(xml);
+                }
+                xml = packed.toByteArray();
+                exchange.getResponseHeaders().add("Content-Encoding", "gzip");
+            }
+            exchange.sendResponseHeaders(200, xml.length);
+            exchange.getResponseBody().write(xml);
+            exchange.close();
+        });
         server.start();
         url = "http://127.0.0.1:" + server.getAddress().getPort() + "/img.jpg";
     }
@@ -55,6 +71,21 @@ class HttpFetcherTest {
     @AfterEach
     void stop() {
         server.stop(0);
+    }
+
+    /** Las publicaciones se piden comprimidas y se entregan ya descomprimidas; si no vienen en gzip, tal cual. */
+    @Test
+    void downloadsFeedsCompressed() throws Exception {
+        String feed = url.replace("/img.jpg", "/feed.xml");
+        try (var in = new HttpFetcher().get(feed)) {
+            assertEquals("<d2:payload>datos</d2:payload>",
+                    new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8));
+        }
+        var plain = new java.io.ByteArrayInputStream(new byte[] {1, 2});
+        assertTrue(HttpFetcher.decoded("", plain) == plain, "Sin Content-Encoding se lee tal cual");
+        assertThrows(java.io.IOException.class,
+                () -> HttpFetcher.decoded("gzip", new java.io.ByteArrayInputStream(new byte[] {1, 2})),
+                "Un gzip anunciado que no lo es se trata como error de la fuente");
     }
 
     /** «Retry-After» se entiende en segundos y como fecha HTTP; si falta o no se entiende, 2 s. */

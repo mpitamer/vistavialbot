@@ -6,6 +6,7 @@ package es.vistavial.adapters.cache;
 
 import static es.vistavial.TestData.camera;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -93,6 +94,17 @@ class ImageCacheTest {
         var updated = cache.image(camera);
         assertNotSame(first.jpeg(), updated.jpeg(), "Imagen nueva");
         assertEquals(Instant.parse("2026-11-30T22:04:09Z"), updated.capturedAt());
+    }
+
+    /** Una imagen está «al momento» solo mientras se serviría sin preguntar al servidor. */
+    @Test
+    void knowsWhenAnImageCanBeServedWithoutWaiting() throws Exception {
+        assertFalse(cache.isFresh(camera), "Sin descargar todavía");
+        cache.image(camera);
+        assertTrue(cache.isFresh(camera));
+        now.addAndGet(10_000);
+        assertFalse(cache.isFresh(camera), "Pasados 10 s hay que preguntar al servidor");
+        assertEquals(1, server.requests.size(), "Consultarlo no hace ninguna petición");
     }
 
     /** «Actualizar» comprueba siempre el servidor, sin repetir la consulta en pulsaciones seguidas. */

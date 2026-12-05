@@ -20,6 +20,12 @@ import java.util.function.Predicate;
  */
 final class InlineSearch extends ScreenGroup {
 
+    /**
+     * Intervalo con el que cambia la versión de las direcciones de las imágenes, en segundos: el ritmo al que las
+     * cámaras de la DGT publican una foto nueva.
+     */
+    static final long IMAGE_VERSION_SECONDS = 120;
+
     /** Límite de acciones por usuario y minuto, compartido con el chat. */
     private final Predicate<Long> throttled;
 
@@ -61,8 +67,9 @@ final class InlineSearch extends ScreenGroup {
             }
             for (Camera c : found.stream().limit(10).toList()) {
                 var near = feeds.incidentsAround(c, CameraScreens.CAMERA_INCIDENT_RADIUS_KM);
-                results.add(Map.of("type", "photo", "id", c.id(), "photo_url", c.imageUrl(),
-                        "thumbnail_url", c.imageUrl(), "title", views.cameraButton(c),
+                String url = versionedUrl(c.imageUrl(), now);
+                results.add(Map.of("type", "photo", "id", c.id(), "photo_url", url,
+                        "thumbnail_url", url, "title", views.cameraButton(c),
                         "caption", views.caption(c, null, near, feeds.incidentsUpdated(Region.of(c.point()).orElse(null)),
                                 screens.motion.isPassenger(user, now)),
                         "parse_mode", "HTML"));
@@ -80,5 +87,19 @@ final class InlineSearch extends ScreenGroup {
             answer.put("button", Map.of("text", t.get(hint), "start_parameter", "inline"));
         }
         out.api().call("answerInlineQuery", answer);
+    }
+
+    /**
+     * Dirección de la imagen con una versión que cambia cada {@link #IMAGE_VERSION_SECONDS}. En el modo inline es
+     * Telegram quien descarga la imagen, y guarda su copia por dirección: como la de cada cámara es siempre la misma,
+     * seguía sirviendo una foto de horas o días antes. Los servidores de las cámaras ignoran el parámetro y devuelven
+     * la imagen actual, y Telegram la vuelve a pedir en cuanto cambia la versión.
+     *
+     * @param url dirección de la imagen de la cámara
+     * @param now instante actual, en segundos Unix
+     * @return la dirección con el parámetro {@code vv} de versión
+     */
+    static String versionedUrl(String url, long now) {
+        return url + (url.contains("?") ? "&" : "?") + "vv=" + now / IMAGE_VERSION_SECONDS;
     }
 }

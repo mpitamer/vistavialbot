@@ -49,6 +49,10 @@ import org.slf4j.LoggerFactory;
  * <p>Si una actualización falla, se conserva la última versión válida y se registra el error; el bot sigue funcionando
  * e informa de la antigüedad de los datos. Las incidencias autonómicas que lleven más de {@link #REGIONAL_MAX_AGE} sin
  * poder actualizarse se retiran del parte, para no mostrar como vigentes accidentes que quizá ya se resolvieron.
+ *
+ * <p>Las consultas nunca esperan a una descarga: leen el último catálogo y el último parte publicados (campos
+ * {@code volatile} con objetos inmutables), y cada descarga correcta los sustituye enteros. La lista de fuentes, con su
+ * frecuencia y tamaño, está en {@code docs/incorporacion.md}.
  */
 public final class TrafficFeeds implements TrafficSource, AutoCloseable {
 
@@ -195,7 +199,7 @@ public final class TrafficFeeds implements TrafficSource, AutoCloseable {
         if (enabled("euskadi.enabled", true)) {
             String url = config.getProperty("euskadi.url", RegionalParsers.EUSKADI_URL);
             scheduleLoader("euskadi", 10_800,
-                    () -> RegionalParsers.euskadi(page -> http.get(url + "?_page=" + page).body()),
+                    () -> RegionalParsers.euskadi(page -> http.get(url + "?_page=" + page)),
                     batch -> replaceCameras("euskadi", batch.rows()));
             schedule(EUSKADI_INCIDENTS, RegionalIncidents.EUSKADI_URL, 180,
                     in -> RegionalIncidents.parse(in, Instant.now(), RegionalIncidents.EUSKADI_SOURCE, true),
@@ -436,7 +440,7 @@ public final class TrafficFeeds implements TrafficSource, AutoCloseable {
             Consumer<Batch<T>> publish) {
         String url = config.getProperty(name + ".url", defaultUrl);
         scheduleLoader(name, defaultSeconds, () -> {
-            try (InputStream body = http.get(url).body()) {
+            try (InputStream body = http.get(url)) {
                 return parser.parse(body);
             }
         }, publish);
