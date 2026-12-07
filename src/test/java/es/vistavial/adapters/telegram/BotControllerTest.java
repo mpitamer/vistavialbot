@@ -1008,4 +1008,198 @@ class BotControllerTest {
         location(40.42, -3.70);
         assertFalse(screen().contains("Diferencias con el resto de España"), "Ningún aviso en el resto de España");
     }
+
+    // ---------------------------------------------------------------- Accidentes
+
+    /**
+     * Accidente de prueba en la A-6 en sentido creciente, en la posición de las cámaras de prueba de ese PK.
+     *
+     * @param id identificador
+     * @param pk punto kilométrico
+     * @param start inicio
+     * @return el accidente
+     */
+    private static Incident accident(String id, double pk, Instant start) {
+        return new Incident(id, "A-6", pk, pk, Direction.UP, new GeoPoint(40.42 + pk / 150, -3.70 - pk / 150),
+                "LAS ROZAS DE MADRID", "MADRID", IncidentType.ACCIDENT, List.of("accident"), Severity.HIGH, start,
+                null, "", "DGT");
+    }
+
+    /** Tres accidentes: uno junto a una cámara, otro a 5 km de la más próxima y el de la M-30, sin cámaras cerca. */
+    private void threeAccidents() {
+        traffic.incidents = List.of(
+                incident("i1", "A-6", 12, 14, IncidentType.ROADWORKS, new GeoPoint(40.55, -3.83)),
+                accident("near", 21, NOW.minusSeconds(600)),
+                accident("far", 35, NOW.minusSeconds(3600)),
+                traffic.incidents.get(1)); // M-30 PK 3, desde la mañana.
+    }
+
+    /**
+     * «Accidentes» lista solo los accidentes, del más reciente al más antiguo, con la distancia a su cámara más
+     * próxima; al pulsar uno cercano llega su foto con la ficha en el pie, y el álbum reúne las cámaras de la zona.
+     */
+    @Test
+    void showsEachAccidentWithItsClosestCamera() {
+        threeAccidents();
+        accept();
+        send("/menu");
+        pressLabel("Accidentes (3)");
+        assertTrue(screen().contains("Accidentes activos en las carreteras de España: <b>3</b>"), screen());
+        pressLabel("Toda España (3)");
+        String list = screen();
+        assertFalse(list.contains("Obras"), "Solo accidentes");
+        assertTrue(list.indexOf("PK 21") < list.indexOf("PK 35") && list.indexOf("PK 35") < list.indexOf("M-30"),
+                "Del más reciente al más antiguo: " + list);
+        assertTrue(list.contains("hace 10 min") && list.contains("📷 a 1 km"), list);
+        assertTrue(list.contains("sin cámara cerca"), "La M-30 no tiene cámaras a menos de 10 km: " + list);
+
+        pressLabel("A-6 PK 21");
+        var photo = api.lastScreen();
+        assertTrue(photo.method().equals("sendPhoto") || photo.method().equals("editMessageMedia"), photo.method());
+        assertTrue(photo.text().contains("Accidente") && photo.text().contains("PK 20")
+                && photo.text().contains("a 1 km del accidente"), photo.text());
+        assertTrue(photo.buttons().stream().anyMatch(b -> b.contains("Cámaras de la zona (2)")),
+                "PK 20 y PK 30 en sentido creciente: " + photo.buttons());
+        long photos = api.count("sendPhoto") + api.count("editMessageMedia");
+        pressLabel("Actualizar");
+        assertEquals(photos + 1, api.count("sendPhoto") + api.count("editMessageMedia"));
+        assertTrue(traffic.refreshed.contains("b"), "Actualizar pide la imagen al servidor");
+
+        pressLabel("Cámaras de la zona");
+        assertEquals(1, api.count("sendMediaGroup"));
+        assertTrue(screen().contains("2 imágenes"), screen());
+        pressLabel("Atrás");
+        assertTrue(screen().contains("Accidentes en toda España"), "Vuelve a la lista: " + screen());
+    }
+
+    /**
+     * Si la cámara más próxima está a más de 3 km, se muestra la ficha y se ofrece verla con su distancia; sin cámaras
+     * a menos de 10 km, solo la ficha.
+     */
+    @Test
+    void offersDistantCamerasOnlyOnRequest() {
+        threeAccidents();
+        accept();
+        send("/accidentes");
+        pressLabel("Toda España");
+        long photos = api.count("sendPhoto");
+        pressLabel("A-6 PK 35");
+        assertEquals(photos, api.count("sendPhoto"), "Sin foto a 5 km");
+        assertTrue(screen().contains("La cámara más próxima está a 5 km"), screen());
+        pressLabel("Ver la más cercana (a 5 km)");
+        assertTrue(api.lastScreen().text().contains("a 5 km del accidente"), api.lastScreen().text());
+
+        pressLabel("Atrás");
+        pressLabel("M-30");
+        assertTrue(screen().contains("No hay ninguna cámara a menos de 10 km"), screen());
+    }
+
+    /**
+     * {@code /accidentes} con una carretera, una provincia o un municipio va directo a esa lista; con un nombre
+     * desconocido, lo explica. También se buscan cerca de la ubicación enviada.
+     */
+    @Test
+    void findsAccidentsByRoadProvinceTownAndLocation() {
+        threeAccidents();
+        accept();
+        send("/accidentes A-6");
+        assertTrue(screen().contains("Accidentes en la A-6") && screen().contains("2 accidentes"), screen());
+        assertTrue(screen().indexOf("PK 21") < screen().indexOf("PK 35"), "Por PK");
+        send("/accidentes madrid");
+        assertTrue(screen().contains("Accidentes en Madrid") && screen().contains("3 accidentes"), screen());
+        send("/accidentes Las Rozas de Madrid");
+        assertTrue(screen().contains("Accidentes cerca de Las Rozas de Madrid"), screen());
+        send("/accidentes Xyzzy");
+        assertTrue(screen().contains("No encuentro ninguna carretera"), screen());
+
+        send("/accidentes");
+        pressLabel("Cerca de mí");
+        location(40.42 + 21 / 150.0, -3.70 - 21 / 150.0);
+        assertTrue(screen().contains("Accidentes en 25 km a la redonda") && screen().contains("PK 21"), screen());
+        assertTrue(screen().indexOf("PK 21") < screen().indexOf("M-30"), "Del más cercano al más lejano: " + screen());
+    }
+
+    /** La cámara de un accidente se guarda en favoritos, y entonces el accidente figura en «En mis favoritos». */
+    @Test
+    void savesTheAccidentCameraAndListsAccidentsOnFavourites() throws Exception {
+        threeAccidents();
+        accept();
+        send("/accidentes");
+        assertTrue(api.lastScreen().buttons().stream().anyMatch(b -> b.contains("En mis favoritos (0)")),
+                api.lastScreen().buttons().toString());
+        pressLabel("Toda España");
+        pressLabel("A-6 PK 21");
+        pressLabel("Guardar en favoritos");
+        assertEquals(List.of("b"), users.favorites(USER).stream().map(f -> f.camera()).toList());
+        var marked = api.calls.stream().filter(c -> c.method().equals("editMessageReplyMarkup")).reduce((x, y) -> y)
+                .orElseThrow();
+        assertTrue(marked.buttons().stream().anyMatch(x -> x.contains("Guardada en favoritos")), "Botón marcado");
+        send("/accidentes");
+        pressLabel("En mis favoritos (1)"); // Solo el PK 21 está a menos de 5 km del PK 20.
+        assertTrue(screen().contains("Accidentes en tus favoritos") && screen().contains("PK 21")
+                && !screen().contains("PK 35") && !screen().contains("M-30"), screen());
+    }
+
+    /**
+     * Un accidente que obliga a cortar la carretera se clasifica como corte, pero sigue figurando entre los accidentes;
+     * las provincias con nombre doble se encuentran por cualquiera de los dos.
+     */
+    @Test
+    void includesAccidentsThatClosedTheRoad() {
+        var closure = new Incident("cut", "A-6", 21, 21, Direction.UP, new GeoPoint(40.42 + 21 / 150.0, -3.70 - 21 / 150.0),
+                "ELX/ELCHE", "ALACANT/ALICANTE", IncidentType.CLOSURE, List.of("roadClosed", "accident"),
+                Severity.HIGHEST, NOW.minusSeconds(300), null, "", "DGT");
+        traffic.incidents = List.of(closure, incident("i1", "A-6", 12, 14, IncidentType.ROADWORKS,
+                new GeoPoint(40.55, -3.83)));
+        accept();
+        send("/menu");
+        pressLabel("Accidentes (1)");
+        pressLabel("Toda España (1)");
+        assertTrue(screen().contains("⛔") && screen().contains("PK 21"), "Con el icono de corte: " + screen());
+        send("/accidentes alicante");
+        assertTrue(screen().contains("Accidentes en Alacant/Alicante") && screen().contains("1 accidente"), screen());
+    }
+
+    /** Un accidente que ya no está en el parte se avisa y lleva a elegir zona otra vez. */
+    @Test
+    void handlesAccidentsThatAreNoLongerReported() {
+        threeAccidents();
+        accept();
+        send("/accidentes");
+        pressLabel("Toda España");
+        String action = api.lastScreen().action("A-6 PK 21");
+        traffic.incidents = List.of();
+        press(action);
+        assertTrue(screen().contains("Accidentes activos en las carreteras de España: <b>0</b>"), screen());
+        assertTrue(api.calls.stream().anyMatch(c -> c.method().equals("answerCallbackQuery")
+                && String.valueOf(c.fields().get("text")).contains("ya no figura")), "Se avisa");
+    }
+
+    /**
+     * Elección de cámara: la de la carretera y el sentido afectados por PK (0 dentro del tramo), sin pasar a otra vía
+     * si la propia tiene cámaras cerca; y, si no las tiene, las de cualquier vía a su alrededor.
+     */
+    @Test
+    void choosesCamerasOnTheSameRoadAndDirection() {
+        var catalog = new CameraCatalog(List.of(camera("a", 10, Direction.UP), camera("b", 20, Direction.UP),
+                camera("d", 20.2, Direction.DOWN), new Camera("m", "M-40", Double.NaN, Direction.UNKNOWN,
+                        new GeoPoint(40.30, -3.60), "", "MADRID", "https://example.test/m.jpg",
+                        "DGT")));
+        var up = accident("x", 19, NOW);
+        assertEquals(List.of("b", "a"), AccidentScreens.camerasFor(up, catalog, 10).stream().map(Camera::id).toList(),
+                "Solo el sentido creciente de la A-6, sin la M-40");
+        assertEquals(1, AccidentScreens.distanceKm(up, catalog.get("b").orElseThrow()), 1e-9);
+        var inside = new Incident("y", "A-6", 19, 21, Direction.UP, up.point(), "", "", IncidentType.ACCIDENT,
+                List.of(), Severity.HIGH, NOW, null, "", "DGT");
+        assertEquals(0, AccidentScreens.distanceKm(inside, catalog.get("b").orElseThrow()), 1e-9, "Dentro del tramo");
+        var elsewhere = new Incident("z", "M-30", 3, 3, Direction.UNKNOWN, new GeoPoint(40.301, -3.601), "", "",
+                IncidentType.ACCIDENT, List.of(), Severity.HIGH, NOW, null, "", "DGT");
+        assertEquals("m", AccidentScreens.camerasFor(elsewhere, catalog, 10).getFirst().id(),
+                "Sin cámaras en su carretera: la más próxima de cualquier vía");
+        var down = new Incident("w", "A-6", 10, 10, Direction.DOWN, catalog.get("a").orElseThrow().point(), "", "",
+                IncidentType.ACCIDENT, List.of(), Severity.HIGH, NOW, null, "", "DGT");
+        assertEquals(List.of("a", "b"), AccidentScreens.camerasFor(down, catalog, 10).stream().map(Camera::id).toList(),
+                "Sin cámaras de su sentido a menos de 10 km: las del otro sentido de la A-6, no la M-40");
+        assertEquals(AccidentScreens.key(up), AccidentScreens.key(accident("x", 25, NOW)), "Clave estable por id");
+    }
 }

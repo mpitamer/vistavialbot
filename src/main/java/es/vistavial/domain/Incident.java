@@ -108,6 +108,43 @@ public record Incident(String id, String road, double fromPk, double toPk, Direc
     }
 
     /**
+     * Indica si la incidencia es un accidente, aunque se clasifique como otra categoría de más impacto: un accidente
+     * que obliga a cortar la carretera es un {@link IncidentType#CLOSURE}, pero sus códigos siguen diciendo que hubo
+     * un accidente ({@code accident}, {@code rearCollision}…).
+     *
+     * @return {@code true} si es un accidente
+     */
+    public boolean accident() {
+        if (type == IncidentType.ACCIDENT) {
+            return true;
+        }
+        // Se llama con cada incidencia del parte al abrir el menú: se busca sin crear copias en minúsculas.
+        for (String code : details) {
+            if (containsIgnoringCase(code, "accident") || containsIgnoringCase(code, "collision")) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Indica si {@code text} contiene {@code word} sin distinguir mayúsculas ({@code rearCollision} contiene
+     * {@code collision}).
+     *
+     * @param text texto en el que se busca
+     * @param word palabra buscada, en minúsculas
+     * @return {@code true} si la contiene
+     */
+    private static boolean containsIgnoringCase(String text, String word) {
+        for (int k = 0; k + word.length() <= text.length(); k++) {
+            if (text.regionMatches(true, k, word, 0, word.length())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
      * Incidencias que justifican un aviso proactivo: cortes, accidentes o gravedad máxima fuera de obras.
      *
      * @return {@code true} si merece un aviso

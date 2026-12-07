@@ -5,6 +5,7 @@
 package es.vistavial.adapters.telegram;
 
 import es.vistavial.application.CameraCatalog;
+import es.vistavial.domain.Incident;
 import es.vistavial.ports.TrafficSource;
 import java.util.ArrayList;
 
@@ -31,7 +32,9 @@ final class MenuScreens extends ScreenGroup {
     }
 
     /**
-     * Menú principal con el estado de los datos.
+     * Menú principal con el estado de los datos. El botón «Accidentes» indica cuántos hay vigentes en toda España
+     * ({@link Incident#accident}); contarlos recorre el parte entero, pero cuesta menos de 0,1 ms con unas mil
+     * incidencias.
      *
      * @param ctx contexto de la acción
      * @throws Exception si Telegram rechaza el envío o falla la red
@@ -47,12 +50,14 @@ final class MenuScreens extends ScreenGroup {
             text.append("\n").append(t.get("menu.loading"));
         }
         text.append("\n\n").append(t.get("menu.hint"));
+        long accidents = feeds.incidents().stream().filter(Incident::accident).count();
         var keyboard = new Keyboard()
                 .row(t.get("btn.cameras"), "types", t.get("btn.near"), "loc")
-                .row(t.get("btn.incidents"), "inc", t.get("btn.winter"), "iw:0")
-                .row(t.get("btn.favorites"), "favs:0", t.get("btn.alerts"), "alerts")
-                .row(t.get("btn.route"), "route", t.get("btn.settings"), "set")
-                .row(t.get("btn.help"), "help");
+                .row(t.get("btn.incidents"), "inc", accidents == 0 ? t.get("btn.accidents")
+                        : t.get("btn.accidentsCount", t.integer(accidents)), "acc")
+                .row(t.get("btn.winter"), "iw:0", t.get("btn.favorites"), "favs:0")
+                .row(t.get("btn.alerts"), "alerts", t.get("btn.route"), "route")
+                .row(t.get("btn.settings"), "set", t.get("btn.help"), "help");
         out.text(ctx.target, text.toString(), keyboard);
     }
 

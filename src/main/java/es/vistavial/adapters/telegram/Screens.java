@@ -44,6 +44,8 @@ final class Screens {
     final NearbyScreens nearby;
     /** Listas de incidencias. */
     final IncidentScreens incidents;
+    /** Accidentes y la cámara más próxima a cada uno. */
+    final AccidentScreens accidents;
     /** Favoritos y grupos de favoritos. */
     final FavoriteScreens favorites;
     /** Alertas programadas y entrega de alertas y avisos. */
@@ -75,6 +77,7 @@ final class Screens {
         this.cameras = new CameraScreens(this);
         this.nearby = new NearbyScreens(this);
         this.incidents = new IncidentScreens(this);
+        this.accidents = new AccidentScreens(this);
         this.favorites = new FavoriteScreens(this);
         this.alerts = new AlertScreens(this);
         this.settings = new SettingsScreens(this);

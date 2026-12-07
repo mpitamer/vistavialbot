@@ -3,6 +3,24 @@
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versiones según
 [SemVer](https://semver.org/lang/es/).
 
+## [1.8.0] - 2026-12-07
+
+### Añadido
+- **Accidentes**: nuevo botón «💥 Accidentes» en el menú principal, con el número de accidentes activos, y comando
+  `/accidentes`. Se eligen los de alrededor (ubicación enviada), los que afectan a tus favoritos o los de toda
+  España, y también directamente por carretera, provincia o municipio (`/accidentes A-4`, `/accidentes Madrid`,
+  `/accidentes Getafe`). Cada accidente indica dónde está, desde cuándo y a qué distancia tiene la cámara más
+  próxima. Al pulsarlo llega la foto de esa cámara con la ficha del accidente en el pie, y se puede actualizar, ver
+  en un álbum las cámaras de la zona, guardarla en favoritos o abrir su ficha. Se elige la cámara de la misma
+  carretera y sentido (si no hay, la del otro sentido y, en último lugar, la de cualquier vía cercana); si está a más
+  de 3 km se avisa de la distancia antes de mostrarla, porque probablemente no se vea el accidente. Solo cuentan los
+  accidentes, también los que han obligado a cortar la carretera (que se muestran con el icono de corte): obras y
+  retenciones siguen en «Incidencias». Se respeta el modo acompañante.
+
+### Cambiado
+- El menú principal reordena sus botones para hacer sitio a «Accidentes».
+- 183 pruebas automáticas.
+
 ## [1.7.1] - 2026-12-05
 
 ### Corregido

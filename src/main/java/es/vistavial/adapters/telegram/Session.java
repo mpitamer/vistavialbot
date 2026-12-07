@@ -13,7 +13,8 @@ import java.util.List;
 final class Session {
     /**
      * Pregunta pendiente que espera un texto: {@code pk}, {@code rename}, {@code alarm-time},
-     * {@code incident-search}, {@code route-origin} o {@code route-destination}; vacía si no hay ninguna.
+     * {@code incident-search}, {@code route-origin}, {@code route-destination} o {@code accidents} (ubicación para los
+     * accidentes cercanos); vacía si no hay ninguna.
      */
     String prompt = "";
     /** Argumento de la pregunta pendiente (la carretera del PK, el favorito a renombrar). */
@@ -61,6 +62,11 @@ final class Session {
      * los demás casos.
      */
     String groupBack = "";
+    /**
+     * Lista de accidentes, con su página, a la que vuelve «Atrás» desde la foto, la ficha o el álbum de un accidente
+     * ({@code ace:0}, {@code acn:1}…); la elección de zona si aún no se ha abierto ninguna.
+     */
+    String accidentBack = "acc";
     /** Última actividad (segundos Unix), para liberar las sesiones inactivas. */
     volatile long seen;
 

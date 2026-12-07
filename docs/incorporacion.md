@@ -40,6 +40,9 @@ Para quien llega al proyecto y quiere entender qué hace cada pieza antes de toc
    de envíos de Telegram y `TelegramClient#call` hace la petición. Si Telegram ya tiene esa misma imagen, se reenvía
    por su `file_id` sin volver a subirla.
 
+La pantalla de accidentes (`AccidentScreens`) reutiliza estas piezas: elige la cámara más próxima a cada accidente
+con `AccidentScreens#camerasFor` y la muestra con la ficha del accidente en el pie (`Views#accidentCaption`).
+
 Los botones siguen el mismo camino. `BotController#callback` traduce la acción del botón (`cam:ID`, `rng:A-4:0`…) y
 `#action` llama a la pantalla correspondiente. La tabla de acciones está en el Javadoc de `BotController`.
 

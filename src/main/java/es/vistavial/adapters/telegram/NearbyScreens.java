@@ -44,7 +44,8 @@ final class NearbyScreens extends ScreenGroup {
      * Pide una ubicación con un teclado de respuesta («Enviar mi ubicación», «Atrás», «Menú»).
      *
      * @param ctx contexto de la acción
-     * @param purpose {@code near}, {@code route-origin} o {@code route-destination}
+     * @param purpose {@code near}, {@code accidents} (para los accidentes cercanos), {@code route-origin} o
+     *                {@code route-destination}
      * @throws Exception si Telegram rechaza el envío o falla la red
      */
     void askLocation(Ctx ctx, String purpose) throws Exception {
@@ -87,7 +88,8 @@ final class NearbyScreens extends ScreenGroup {
     }
 
     /**
-     * Ubicación recibida: origen o destino de una ruta o, por defecto, búsqueda de lo que hay cerca.
+     * Ubicación recibida: origen o destino de una ruta, accidentes cercanos o, por defecto, búsqueda de lo que hay
+     * cerca.
      *
      * @param ctx contexto de la acción
      * @param point ubicación recibida
@@ -107,6 +109,11 @@ final class NearbyScreens extends ScreenGroup {
                 } else {
                     route(ctx, new Corridor(ctx.s.routeOrigin, point, ROUTE_WIDTH_KM));
                 }
+            }
+            case "accidents" -> {
+                ctx.s.location = point;
+                ctx.s.locationName = null;
+                screens.accidents.list(ctx, "n", "", 0);
             }
             default -> {
                 ctx.s.location = point;

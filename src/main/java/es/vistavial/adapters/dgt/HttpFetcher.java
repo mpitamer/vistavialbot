@@ -29,7 +29,7 @@ public class HttpFetcher {
      * Identificación del programa en las peticiones, para que los servidores públicos puedan reconocer su tráfico. No
      * debe contener «bot»: el cortafuegos de Open Data Euskadi responde 404 a cualquier agente que lo incluya.
      */
-    public static final String USER_AGENT = "VistaVial/1.7";
+    public static final String USER_AGENT = "VistaVial/1.8";
     /** Intentos por petición ante errores de red o del servidor. */
     private static final int ATTEMPTS = 3;
 

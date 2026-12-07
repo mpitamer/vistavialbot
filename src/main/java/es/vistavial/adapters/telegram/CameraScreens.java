@@ -421,13 +421,12 @@ final class CameraScreens extends ScreenGroup {
             screens.menu.askPassenger(ctx, "cam:" + c.id());
             return;
         }
-        // Si la imagen está en caché la respuesta es inmediata y el indicador sobra; si no, viaja mientras se descarga.
-        var typing = !refresh && images.isFresh(c) ? Typing.NONE : out.typingWhile(ctx.target.chatId(), "upload_photo");
         Snapshot snapshot;
         try {
-            snapshot = images.image(c, refresh);
+            snapshot = download(ctx, c, refresh);
+        } catch (InterruptedException e) {
+            throw e; // Cierre del bot: no es que la imagen no esté disponible.
         } catch (Exception e) {
-            typing.await();
             log.debug("Imagen no disponible ({}): {}", c.id(), e.toString());
             var keyboard = new Keyboard().row(ctx.t.get("btn.retry"), "cam:" + c.id());
             feeds.cameras().near(c.point(), 15, Direction.BOTH).stream()
@@ -441,13 +440,32 @@ final class CameraScreens extends ScreenGroup {
                     ctx.t.get("camera.unavailable", ctx.v.cameraTitle(c)), keyboard);
             return;
         }
-        typing.await();
         if (ctx.needsConsent()) {
             // Empezó a desplazarse mientras se descargaba la imagen.
             screens.menu.askPassenger(ctx, "cam:" + c.id());
             return;
         }
         out.photo(ctx.target, snapshot.jpeg(), caption(ctx, c, snapshot), cameraKeyboard(ctx, c));
+    }
+
+    /**
+     * Obtiene la imagen de una cámara para enviarla como foto. Si está en caché la respuesta es inmediata y el indicador
+     * «enviando foto…» sobra; si no, el indicador viaja mientras se descarga y este método no vuelve hasta que Telegram
+     * lo ha recibido, para que nunca llegue después de la foto (ni de un mensaje de error).
+     *
+     * @param ctx contexto de la acción
+     * @param c cámara
+     * @param refresh se pregunta al servidor si hay una imagen más reciente aunque la de la caché sea reciente
+     * @return la imagen
+     * @throws Exception si la imagen no está disponible o se interrumpe la espera
+     */
+    Snapshot download(Ctx ctx, Camera c, boolean refresh) throws Exception {
+        var typing = !refresh && images.isFresh(c) ? Typing.NONE : out.typingWhile(ctx.target.chatId(), "upload_photo");
+        try {
+            return images.image(c, refresh);
+        } finally {
+            typing.await();
+        }
     }
 
     /**
@@ -492,20 +510,8 @@ final class CameraScreens extends ScreenGroup {
                     "reply_markup", new Keyboard().row(ctx.t.get("btn.backToCamera"), "cam:" + c.id(),
                             ctx.t.get("btn.home"), "menu").markup(plainFilter(ctx))));
             case "fav+" -> {
-                boolean exists = users.favorites(ctx.user).stream().anyMatch(f -> f.camera().equals(c.id()));
-                if (exists) {
-                    ctx.toast = ctx.t.get("toast.alreadySaved");
-                } else {
-                    users.addFavorite(ctx.user, Messenger.stripEmoji(ctx.v.cameraButton(c)), c.id(),
-                            Roads.key(c.road()), c.hasPk() ? c.pk() : 0, c.hasPk() ? c.pk() : 0);
-                    ctx.toast = ctx.t.get("toast.saved");
-                    try {
-                        out.api().call("editMessageReplyMarkup", Map.of("chat_id", ctx.target.chatId(),
-                                "message_id", ctx.target.messageId(),
-                                "reply_markup", cameraKeyboard(ctx, c).markup(plainFilter(ctx))));
-                    } catch (TelegramClient.TelegramException ignored) {
-                        // El botón se actualizará la próxima vez que se abra la cámara.
-                    }
+                if (saveFavorite(ctx, c)) {
+                    replaceKeyboard(ctx, cameraKeyboard(ctx, c));
                 }
             }
             case "inc5" -> {
@@ -515,6 +521,42 @@ final class CameraScreens extends ScreenGroup {
                 screens.incidents.incidents(new Ctx(screens, ctx.user, ctx.target.asNew(), ctx.prefs, null), "n", "", 0);
             }
             default -> showCamera(ctx, c);
+        }
+    }
+
+    /**
+     * Guarda una cámara en los favoritos del usuario, si no estaba ya, y prepara el aviso breve que lo confirma.
+     *
+     * @param ctx contexto de la acción
+     * @param c cámara
+     * @return {@code true} si se ha guardado; {@code false} si ya estaba en sus favoritos
+     */
+    boolean saveFavorite(Ctx ctx, Camera c) {
+        boolean exists = users.favorites(ctx.user).stream().anyMatch(f -> f.camera().equals(c.id()));
+        if (exists) {
+            ctx.toast = ctx.t.get("toast.alreadySaved");
+            return false;
+        }
+        users.addFavorite(ctx.user, Messenger.stripEmoji(ctx.v.cameraButton(c)), c.id(),
+                Roads.key(c.road()), c.hasPk() ? c.pk() : 0, c.hasPk() ? c.pk() : 0);
+        ctx.toast = ctx.t.get("toast.saved");
+        return true;
+    }
+
+    /**
+     * Cambia los botones del mensaje pulsado sin tocar su foto ni su texto (por ejemplo, «Guardada en favoritos» tras
+     * guardar la cámara).
+     *
+     * @param ctx contexto de la acción
+     * @param keyboard botones nuevos
+     * @throws Exception si falla la red
+     */
+    void replaceKeyboard(Ctx ctx, Keyboard keyboard) throws Exception {
+        try {
+            out.api().call("editMessageReplyMarkup", Map.of("chat_id", ctx.target.chatId(),
+                    "message_id", ctx.target.messageId(), "reply_markup", keyboard.markup(plainFilter(ctx))));
+        } catch (TelegramClient.TelegramException ignored) {
+            // Los botones se actualizarán la próxima vez que se abra la pantalla.
         }
     }
 

@@ -24,6 +24,7 @@ desplazas, pide confirmar que viajas como acompañante (sin conducir) antes de e
 | 📍 **Cerca de mí** | Envía tu ubicación (o cualquier punto del mapa) y recibe las cámaras más cercanas, el semáforo de la zona, las incidencias y los paneles de mensaje variable. |
 | 🏘️ **Por municipio** | Escribe el nombre de cualquiera de los 8.132 municipios de España (`Getafe`, `/cerca Donostia`) y verás lo mismo que en «Cerca de mí» alrededor de él. Sin tildes, en cualquier lengua oficial y con solo el principio del nombre; si varios se llaman igual, eliges. |
 | ⚠️ **Incidencias** | Por ubicación, provincia, carretera o en tus favoritos, con fichas claras: tipo, tramo, sentido, municipio, detalle, gravedad y horario. Los cortes largos se tienen en cuenta en todo su tramo, no solo en su inicio. |
+| 💥 **Accidentes** | Los accidentes activos cerca de ti, en tus favoritos, en toda España o en una carretera, provincia o municipio, cada uno con la foto de la cámara más próxima y su distancia. |
 | ❄️ **Puertos y cadenas** | Incidencias de vialidad invernal: nieve, hielo, cadenas. |
 | ⭐ **Favoritos** | Guarda cámaras o tramos completos, cámbiales el nombre y ordénalos en grupos («Casa», «Trabajo»…) para ver de una vez todas las cámaras de un lugar. Desde «Cerca de mí» puedes guardar varias cámaras cercanas en un grupo, y desde la ficha de cualquier cámara, guardarla en el grupo que elijas. Dentro de un grupo puedes borrar una cámara concreta o eliminar el grupo entero con sus cámaras. |
 | 🔔 **Mi trayecto** | Alertas programadas («de lunes a viernes a las 07:40») con las cámaras e incidencias de tus favoritos. |
@@ -141,6 +142,7 @@ Genera `target/vistavialbot.jar` y una copia en la raíz del proyecto, lista par
 | `/camaras` | Cámaras por carretera y punto kilométrico |
 | `/cerca` | Cámaras e incidencias cerca de ti (o de un municipio: `/cerca Getafe`) |
 | `/incidencias` | Incidencias por zona o carretera |
+| `/accidentes` | Accidentes y la cámara más próxima a cada uno (`/accidentes A-4`, `/accidentes Madrid`) |
 | `/puertos` | Puertos de montaña y vialidad invernal |
 | `/favoritos` | Tus cámaras y tramos guardados |
 | `/alertas` | Alertas programadas de tu trayecto |
@@ -151,7 +153,7 @@ Genera `target/vistavialbot.jar` y una copia en la raíz del proyecto, lista par
 Los usuarios indicados en `admin.chat.ids` disponen además de `/stats` (uso y estado de cada fuente) y `/recargar`.
 
 También puedes escribir directamente `A-6 km 20`, `ap7 300 decreciente`, `N-I 101,5`, solo `A-6` o un municipio
-(`Getafe`). `/camaras` e `/incidencias` admiten lo mismo detrás (`/camaras A-6`, `/incidencias Madrid`), y
+(`Getafe`). `/camaras`, `/incidencias` y `/accidentes` admiten lo mismo detrás (`/camaras A-6`, `/incidencias Madrid`), y
 `/carreteras` es otro nombre de `/camaras`.
 
 ## Fuentes de datos
@@ -256,7 +258,7 @@ src/main/java/es/vistavial/
 ## Pruebas
 
 ```sh
-mvn verify                                                            # 176 pruebas unitarias y de flujo
+mvn verify                                                            # 183 pruebas unitarias y de flujo
 mvn test -Dtest=LiveDgtIT -Dsurefire.failIfNoSpecifiedTests=false     # integración con los datos reales de la DGT
 mvn test -Dtest=LoadIT -Dsurefire.failIfNoSpecifiedTests=false        # carga: 5.000 usuarios simulados (unos 2 min)
 ```

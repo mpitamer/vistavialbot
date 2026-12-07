@@ -272,16 +272,7 @@ public final class Views {
             // Cámaras de Cataluña y del País Vasco: sin sentido publicado, no se puede ofrecer el contrario.
             lines.add(t.get("caption.noDirection"));
         }
-        if (fallback) {
-            lines.add(capturedAt == null ? t.get("caption.fallback")
-                    : t.get("caption.fallbackAt", t.clock(capturedAt), t.age(capturedAt, now)));
-        } else if (capturedAt != null && capturedAt.isBefore(now.minus(STALE_IMAGE))) {
-            lines.add(t.get("caption.stale", t.age(capturedAt, now)));
-        } else if (capturedAt != null) {
-            lines.add(t.get("caption.time", t.clock(capturedAt), t.age(capturedAt, now)));
-        } else {
-            lines.add(t.get("caption.timeUnknown", t.clock(now)));
-        }
+        lines.add(imageTime(capturedAt, fallback));
         lines.add(levelLine(nearby, incidentsUpdated, "caption.zone"));
         nearby.stream().limit(2).forEach(i -> lines.add(incidentShort(i)));
         if (nearby.size() > 2) {
@@ -289,6 +280,128 @@ public final class Views {
         }
         lines.add(t.get(passenger ? "caption.footerPassenger" : "caption.footer", html(c.source())));
         return shortenHtml(String.join("\n", lines), CAPTION_LIMIT);
+    }
+
+    /**
+     * Línea de la hora de la imagen: «🕒 Imagen de las 19:59 · hace 1 min». Si es de respaldo (no se pudo comprobar si
+     * había otra más reciente) o tiene más de {@link #STALE_IMAGE}, lo advierte en lugar de presentarla como actual;
+     * si la fuente no publica la hora de captura, indica la de la consulta. La comparten los pies de cámara y de
+     * accidente.
+     *
+     * @param capturedAt hora de captura de la imagen, o {@code null} si no se conoce
+     * @param fallback la imagen es la última disponible porque no se pudo comprobar si había otra más reciente
+     * @return la línea
+     */
+    private String imageTime(Instant capturedAt, boolean fallback) {
+        if (fallback) {
+            return capturedAt == null ? t.get("caption.fallback")
+                    : t.get("caption.fallbackAt", t.clock(capturedAt), t.age(capturedAt, now));
+        }
+        if (capturedAt != null && capturedAt.isBefore(now.minus(STALE_IMAGE))) {
+            return t.get("caption.stale", t.age(capturedAt, now));
+        }
+        return capturedAt != null ? t.get("caption.time", t.clock(capturedAt), t.age(capturedAt, now))
+                : t.get("caption.timeUnknown", t.clock(now));
+    }
+
+    /**
+     * Pie de foto de la cámara más próxima a un accidente: primero la ficha completa del accidente
+     * ({@link #incidentCard}, con el icono de corte si obligó a cortar la carretera) y después qué cámara es, su sentido,
+     * a qué distancia está del accidente y la hora de la imagen. A diferencia del pie de una cámara, no repite el
+     * semáforo ni las demás incidencias de la zona: la foto se abre por este accidente. Se recorta, sin romper las
+     * etiquetas, a {@link #CAPTION_LIMIT}.
+     *
+     * <pre>
+     * 💥 Accidente · A-4 PK 26
+     * ⬆️ Creciente · Getafe (Madrid)
+     * 🕒 desde hoy a las 18:40
+     *
+     * 📷 A-4 · PK 26,8 · a 0,8 km del accidente
+     * 🕒 Imagen de las 19:59 · hace 1 min
+     * Fuente: DGT · 🚗 Consulta con el vehículo detenido
+     * </pre>
+     *
+     * @param i accidente
+     * @param c cámara
+     * @param distanceKm distancia de la cámara al accidente
+     * @param capturedAt hora de captura de la imagen, o {@code null} si no se conoce
+     * @param fallback la imagen es la última disponible porque no se pudo comprobar si había otra más reciente
+     * @param passenger el usuario confirmó que viaja como acompañante (se indica en el pie)
+     * @return el pie de foto en HTML de Telegram
+     */
+    public String accidentCaption(Incident i, Camera c, double distanceKm, Instant capturedAt, boolean fallback,
+            boolean passenger) {
+        var lines = new ArrayList<String>();
+        lines.add(incidentCard(i, null));
+        lines.add("");
+        lines.add("📷 <b>" + cameraTitle(c) + "</b>"
+                + (c.direction() == Direction.UNKNOWN ? "" : " " + c.direction().icon())
+                + " · " + accidentDistance(distanceKm));
+        lines.add(imageTime(capturedAt, fallback));
+        lines.add(t.get(passenger ? "caption.footerPassenger" : "caption.footer", html(c.source())));
+        return shortenHtml(String.join("\n", lines), CAPTION_LIMIT);
+    }
+
+    /**
+     * Distancia de una cámara a un accidente: «en el tramo del accidente» si está dentro (menos de 50 m) o «a 0,8 km
+     * del accidente».
+     *
+     * @param km distancia en kilómetros
+     * @return el texto
+     */
+    public String accidentDistance(double km) {
+        return km < 0.05 ? t.get("accidents.atSite") : t.get("accidents.cameraDistance", t.number(km));
+    }
+
+    /**
+     * Línea de un accidente en las listas: «💥 A-4 PK 26 ⬆️ · Getafe (Madrid) · hace 12 min · 📷 a 0,8 km». El icono
+     * es el de su categoría (⛔ si obligó a cortar la carretera); «hace…» cuenta desde el inicio publicado, y se omite si
+     * la fuente no lo indica; la última parte es la distancia a la cámara que se mostraría al pulsarlo.
+     *
+     * @param i accidente
+     * @param cameraKm distancia hasta la cámara más próxima, o infinito si no hay ninguna cerca
+     * @return la línea en HTML de Telegram
+     */
+    public String accidentLine(Incident i, double cameraKm) {
+        var parts = new ArrayList<String>();
+        parts.add(i.type().icon() + " <b>" + html(accidentPlace(i)) + "</b>");
+        String place = place(i);
+        if (!place.isEmpty()) {
+            parts.add(place);
+        }
+        if (i.start() != null) {
+            parts.add(t.get("accidents.ago", t.age(i.start(), now)));
+        }
+        parts.add(Double.isFinite(cameraKm) ? "📷 " + t.get("distance.km", t.number(cameraKm))
+                : t.get("accidents.noCamera"));
+        return String.join(" · ", parts);
+    }
+
+    /**
+     * Etiqueta de un accidente para su botón: «💥 A-4 PK 26 ⬆️ · 📷 0,8 km», recortada a 60 caracteres para que quepa
+     * en una fila entera del teclado de un móvil.
+     *
+     * @param i accidente
+     * @param cameraKm distancia hasta la cámara más próxima, o infinito si no hay ninguna cerca
+     * @return la etiqueta
+     */
+    public String accidentButton(Incident i, double cameraKm) {
+        String camera = Double.isFinite(cameraKm) ? "📷 " + t.number(cameraKm) + " km" : t.get("accidents.noCamera");
+        return shorten(i.type().icon() + " " + accidentPlace(i) + " · " + camera, 60);
+    }
+
+    /**
+     * Carretera, PK y sentido de un accidente, sin HTML: «A-4 PK 26 ⬆️» (o con el sentido en palabras en la lectura
+     * simplificada). Si la fuente no publica la carretera, el municipio.
+     *
+     * @param i accidente
+     * @return el texto
+     */
+    private String accidentPlace(Incident i) {
+        String road = i.road().isBlank() ? Roads.titleCase(i.municipality()) : i.road();
+        String icon = i.direction() == Direction.UNKNOWN || i.direction() == Direction.BOTH ? ""
+                : plain ? " · " + directionName(i.direction()) : " " + i.direction().icon();
+        return (road + pkRange(i)).strip() + icon;
     }
 
     /**
@@ -429,12 +542,9 @@ public final class Views {
         if (i.direction() != Direction.UNKNOWN) {
             where.add(direction(i.direction()));
         }
-        String place = Roads.titleCase(i.municipality());
-        String province = Roads.titleCase(i.province());
-        if (!place.isBlank() && !province.isBlank() && !place.equalsIgnoreCase(province)) {
-            where.add(html(place + " (" + province + ")"));
-        } else if (!province.isBlank() || !place.isBlank()) {
-            where.add(html(province.isBlank() ? place : province));
+        String place = place(i);
+        if (!place.isEmpty()) {
+            where.add(place);
         }
         if (from != null && i.point() != null) {
             double km = i.distanceKm(from);
@@ -475,6 +585,22 @@ public final class Views {
             lines.add(t.get("incident.source", html(i.source())));
         }
         return String.join("\n", lines);
+    }
+
+    /**
+     * Lugar de una incidencia: «Las Rozas de Madrid (Madrid)», solo la provincia o solo el municipio si falta el otro
+     * (o si coinciden), o vacío si la fuente no publica ninguno.
+     *
+     * @param i incidencia
+     * @return el lugar en HTML de Telegram, o cadena vacía
+     */
+    private static String place(Incident i) {
+        String place = Roads.titleCase(i.municipality());
+        String province = Roads.titleCase(i.province());
+        if (!place.isBlank() && !province.isBlank() && !place.equalsIgnoreCase(province)) {
+            return html(place + " (" + province + ")");
+        }
+        return province.isBlank() && place.isBlank() ? "" : html(province.isBlank() ? place : province);
     }
 
     /**

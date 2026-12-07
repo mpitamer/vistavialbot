@@ -48,7 +48,7 @@ flowchart LR
 | `adapters.dgt` | Descarga periódica y lectura en streaming (StAX) de las publicaciones DATEX II 3.7 de la DGT y de las de Cataluña y el País Vasco (cámaras de sus organismos e incidencias en DATEX II 1.0), combinadas en un solo catálogo y un solo parte. |
 | `adapters.cache` | Caché LRU de imágenes con caducidad, validación y conversión a JPEG. |
 | `adapters.persistence` | SQLite con migraciones automáticas del esquema y copias de seguridad diarias (`DatabaseBackups`, con `VACUUM INTO`, sin detener el bot). |
-| `adapters.telegram` | Cliente de la Bot API, long polling, teclados, textos y formato. `BotController` recibe las actualizaciones (carriles por usuario, límites de uso) y las dirige a las pantallas, repartidas en un grupo por parte del menú: `MenuScreens`, `CameraScreens`, `NearbyScreens` (cerca de mí y rutas), `IncidentScreens`, `FavoriteScreens` (favoritos y grupos), `AlertScreens`, `SettingsScreens` e `InlineSearch`. |
+| `adapters.telegram` | Cliente de la Bot API, long polling, teclados, textos y formato. `BotController` recibe las actualizaciones (carriles por usuario, límites de uso) y las dirige a las pantallas, repartidas en un grupo por parte del menú: `MenuScreens`, `CameraScreens`, `NearbyScreens` (cerca de mí y rutas), `IncidentScreens`, `AccidentScreens` (accidentes y su cámara más próxima), `FavoriteScreens` (favoritos y grupos), `AlertScreens`, `SettingsScreens` e `InlineSearch`. |
 | `bootstrap` | Configuración y arranque. |
 
 ## Decisiones

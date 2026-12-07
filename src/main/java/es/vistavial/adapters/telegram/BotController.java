@@ -47,7 +47,8 @@ import org.slf4j.LoggerFactory;
  * <h2>Pantallas</h2>
  * Las pantallas están repartidas en grupos, uno por cada parte del menú, reunidos en {@link Screens}:
  * {@link MenuScreens} (menú, ayuda, modo acompañante), {@link CameraScreens} (cámaras, ficha y álbumes),
- * {@link NearbyScreens} («Cerca de mí», paneles y rutas), {@link IncidentScreens}, {@link FavoriteScreens} (favoritos y
+ * {@link NearbyScreens} («Cerca de mí», paneles y rutas), {@link IncidentScreens}, {@link AccidentScreens} (accidentes
+ * y la cámara más próxima a cada uno), {@link FavoriteScreens} (favoritos y
  * grupos), {@link AlertScreens} (alertas y avisos), {@link SettingsScreens} e {@link InlineSearch} (modo inline). Esta
  * clase solo interpreta comandos, textos y botones y los dirige al grupo que corresponde.
  *
@@ -81,6 +82,11 @@ import org.slf4j.LoggerFactory;
  *       provincias, carreteras, búsqueda</td></tr>
  *   <tr><td>{@code ip:PROVINCIA:pág}, {@code ir:VÍA:pág}, {@code iw:pág}, {@code in:pág}, {@code if:pág}</td>
  *       <td>incidencias de una provincia, de una carretera, invernales, cercanas, en los favoritos</td></tr>
+ *   <tr><td>{@code acc}, {@code acl}, {@code acn|acf|ace:pág}, {@code acr:VÍA:pág}, {@code acp:PROVINCIA:pág},
+ *       {@code acm:MUNICIPIO}</td><td>accidentes: elegir zona, pedir ubicación, listas cercana, en favoritos, de España,
+ *       de una carretera, de una provincia y de un municipio</td></tr>
+ *   <tr><td>{@code ac|acv|aco|acs:CLAVE}</td><td>accidente: foto de la cámara más próxima (o ficha si está lejos), foto
+ *       aunque esté lejos, álbum de la zona, guardar la cámara</td></tr>
  *   <tr><td>{@code favs:pág}, {@code fo:ID[:pág]}, {@code fe:ID}, {@code fr:ID}, {@code fd:ID}, {@code fdy:ID},
  *       {@code fall}</td><td>favoritos: lista, abrir, ficha, renombrar, confirmar y eliminar, álbum de todos</td></tr>
  *   <tr><td>{@code ng:VERSIÓN}, {@code ngl}, {@code ngt:CÁMARA:VERSIÓN}, {@code ngc}, {@code gch:pág},
@@ -542,6 +548,10 @@ public final class BotController implements AutoCloseable {
                     screens.incidents.incidentSearch(ctx, arg);
                     return;
                 }
+                case "/accidentes", "/accidents" -> {
+                    screens.accidents.search(ctx, arg);
+                    return;
+                }
                 default -> {
                     // Los demás comandos no usan argumentos.
                 }
@@ -564,6 +574,7 @@ public final class BotController implements AutoCloseable {
                 screens.nearby.askLocation(ctx, "near");
             }
             case "/incidencias", "/incidents" -> screens.incidents.incidentMenu(ctx);
+            case "/accidentes", "/accidents" -> screens.accidents.zones(ctx);
             case "/puertos", "/winter" -> screens.incidents.incidents(ctx, "w", "", 0);
             case "/favoritos", "/favourites", "/favorites" -> screens.favorites.favorites(ctx, 0);
             case "/alertas", "/alerts" -> screens.alerts.alerts(ctx);
@@ -791,6 +802,19 @@ public final class BotController implements AutoCloseable {
                 ctx.s.prompt = "incident-search";
                 out.text(ctx.target, ctx.t.get("incidents.searchPrompt"), ScreenGroup.back(ctx, "inc"));
             }
+            // Accidentes
+            case "acc" -> screens.accidents.zones(ctx);
+            case "acl" -> screens.accidents.askLocation(ctx);
+            case "acn" -> screens.accidents.list(ctx, "n", "", Integer.parseInt(a[1]));
+            case "acf" -> screens.accidents.list(ctx, "f", "", Integer.parseInt(a[1]));
+            case "ace" -> screens.accidents.list(ctx, "e", "", Integer.parseInt(a[1]));
+            case "acr" -> screens.accidents.list(ctx, "r", a[1], Integer.parseInt(a[2]));
+            case "acp" -> screens.accidents.list(ctx, "p", a[1], Integer.parseInt(a[2]));
+            case "acm" -> screens.accidents.municipalityByCode(ctx, a[1]);
+            case "ac" -> screens.accidents.open(ctx, a[1], false);
+            case "acv" -> screens.accidents.open(ctx, a[1], true);
+            case "aco" -> screens.accidents.zoneAlbum(ctx, a[1]);
+            case "acs" -> screens.accidents.save(ctx, a[1]);
             // Favoritos
             case "favs" -> screens.favorites.favorites(ctx, Integer.parseInt(a[1]));
             case "fo" -> screens.favorites.openFavorite(ctx, Long.parseLong(a[1]),
