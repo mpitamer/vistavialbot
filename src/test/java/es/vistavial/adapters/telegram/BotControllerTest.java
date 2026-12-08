@@ -107,6 +107,29 @@ class BotControllerTest {
         update("message", m);
     }
 
+    /**
+     * Comprueba que todos los textos aparecen y en ese orden; un simple {@code indexOf(a) < indexOf(b)} daría por
+     * buena una lista en la que falta {@code a}.
+     */
+    private static void assertInOrder(String text, String... parts) {
+        int from = 0;
+        for (String part : parts) {
+            int at = text.indexOf(part, from);
+            assertTrue(at >= 0, "Falta «" + part + "» (o no va en su orden) en: " + text);
+            from = at + part.length();
+        }
+    }
+
+    /** Como {@link #assertInOrder(String, String...)}, sobre una lista de métodos de la Bot API. */
+    private static void assertInOrder(List<String> methods, String... names) {
+        int from = 0;
+        for (String name : names) {
+            int at = methods.subList(from, methods.size()).indexOf(name);
+            assertTrue(at >= 0, "Falta " + name + " (o no va en su orden) en: " + methods);
+            from += at + 1;
+        }
+    }
+
     /** Pulsa un botón del último mensaje mostrado. */
     private void press(String action) {
         var m = message(USER);
@@ -629,7 +652,7 @@ class BotControllerTest {
         pressLabel("Por provincia");
         pressLabel("Madrid (2)");
         assertTrue(screen().contains("Incidencias en Madrid"));
-        assertTrue(screen().indexOf("Accidente") < screen().indexOf("Obras"), "Primero las más graves");
+        assertInOrder(screen(), "Accidente", "Obras");
         send("/incidencias");
         pressLabel("Por carretera");
         pressLabel("A-6 (1)");
@@ -880,8 +903,7 @@ class BotControllerTest {
         api.clear();
         press("cam:a");
         var methods = api.calls.stream().map(RecordingGateway.Call::method).toList();
-        assertTrue(methods.indexOf("sendChatAction") >= 0
-                && methods.indexOf("sendChatAction") < methods.indexOf("sendPhoto"), methods.toString());
+        assertInOrder(methods, "sendChatAction", "sendPhoto");
 
         traffic.fresh.add("b");
         api.clear();
@@ -904,7 +926,7 @@ class BotControllerTest {
                 "Orden del álbum sin la cámara no disponible");
         assertTrue(screen().contains("1 imagen no estaba disponible"), screen());
         methods = api.calls.stream().map(RecordingGateway.Call::method).toList();
-        assertTrue(methods.indexOf("sendChatAction") < methods.indexOf("sendMediaGroup"), methods.toString());
+        assertInOrder(methods, "sendChatAction", "sendMediaGroup");
     }
 
     /** Gestiona imágenes no disponibles, botones de versiones anteriores y el límite de consultas. */
@@ -1079,8 +1101,7 @@ class BotControllerTest {
         pressLabel("Toda España (3)");
         String list = screen();
         assertFalse(list.contains("Obras"), "Solo accidentes");
-        assertTrue(list.indexOf("PK 21") < list.indexOf("PK 35") && list.indexOf("PK 35") < list.indexOf("M-30"),
-                "Del más reciente al más antiguo: " + list);
+        assertInOrder(list, "PK 21", "PK 35", "M-30"); // Del más reciente al más antiguo.
         assertTrue(list.contains("hace 10 min") && list.contains("📷 a 1 km"), list);
         assertTrue(list.contains("sin cámara cerca"), "La M-30 no tiene cámaras a menos de 10 km: " + list);
 
@@ -1135,7 +1156,7 @@ class BotControllerTest {
         accept();
         send("/accidentes A-6");
         assertTrue(screen().contains("Accidentes en la A-6") && screen().contains("2 accidentes"), screen());
-        assertTrue(screen().indexOf("PK 21") < screen().indexOf("PK 35"), "Por PK");
+        assertInOrder(screen(), "PK 21", "PK 35"); // Por PK.
         send("/accidentes madrid");
         assertTrue(screen().contains("Accidentes en Madrid") && screen().contains("3 accidentes"), screen());
         send("/accidentes Las Rozas de Madrid");
@@ -1147,7 +1168,7 @@ class BotControllerTest {
         pressLabel("Cerca de mí");
         location(40.42 + 21 / 150.0, -3.70 - 21 / 150.0);
         assertTrue(screen().contains("Accidentes en 25 km a la redonda") && screen().contains("PK 21"), screen());
-        assertTrue(screen().indexOf("PK 21") < screen().indexOf("M-30"), "Del más cercano al más lejano: " + screen());
+        assertInOrder(screen(), "PK 21", "M-30"); // Del más cercano al más lejano.
     }
 
     /** La cámara de un accidente se guarda en favoritos, y entonces el accidente figura en «En mis favoritos». */
