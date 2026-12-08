@@ -166,21 +166,35 @@ final class AccidentScreens extends ScreenGroup {
             lines.add(ctx.v.accidentLine(i, km));
             keyboard.row(ctx.v.accidentButton(i, km), "ac:" + key(i));
         }
-        if (!list.isEmpty()) {
-            lines.add("");
-            lines.add(t.get("accidents.hint"));
-        }
-        // En Cataluña y el País Vasco la gravedad y el sentido pueden faltar: se explica, como en las incidencias.
-        region.ifPresent(r -> {
-            lines.add("");
-            lines.add(t.get("coverage." + r.name()));
-        });
+        lines.addAll(notes(ctx, list.isEmpty(), region));
         pager(ctx, keyboard, prefix, page, list.size(), PAGE_SIZE);
         if (mode.equals("n")) {
             keyboard.row(t.get("btn.otherLocation"), "acl");
         }
         keyboard.add(backRow(ctx, listing.back()));
         out.text(ctx.target.photo() ? ctx.target.asNew() : ctx.target, String.join("\n", lines), keyboard);
+    }
+
+    /**
+     * Notas al pie de una lista de accidentes: cómo abrir uno y, en Cataluña y el País Vasco, que la gravedad y el
+     * sentido pueden faltar (como en las incidencias).
+     *
+     * @param ctx contexto de la acción
+     * @param empty la lista está vacía
+     * @param region comunidad de la lista, si es de una sola
+     * @return las líneas, cada una precedida de una en blanco
+     */
+    private static List<String> notes(Ctx ctx, boolean empty, Optional<Region> region) {
+        var notes = new ArrayList<String>();
+        if (!empty) {
+            notes.add("");
+            notes.add(ctx.t.get("accidents.hint"));
+        }
+        region.ifPresent(r -> {
+            notes.add("");
+            notes.add(ctx.t.get("coverage." + r.name()));
+        });
+        return notes;
     }
 
     /**

@@ -717,16 +717,8 @@ final class CameraScreens extends ScreenGroup {
         var block = cameras.subList(offset, end);
         var typing = block.stream().allMatch(images::isFresh) ? Typing.NONE
                 : out.typingWhile(ctx.target.chatId(), "upload_photo");
-        var items = new ArrayList<AlbumItem>();
-        int failed = 0;
-        var snapshots = fetchAll(block);
-        for (int k = 0; k < block.size(); k++) {
-            if (snapshots.get(k) == null) {
-                failed++;
-            } else {
-                items.add(new AlbumItem(snapshots.get(k).jpeg(), caption(ctx, block.get(k), snapshots.get(k))));
-            }
-        }
+        var items = albumItems(ctx, block, fetchAll(block));
+        int failed = block.size() - items.size();
         typing.await();
         if (ctx.needsConsent()) {
             // Empezó a desplazarse mientras se descargaban las imágenes.
@@ -736,19 +728,54 @@ final class CameraScreens extends ScreenGroup {
         if (!items.isEmpty()) {
             out.album(ctx.target, items);
         }
-        var note = new ArrayList<String>();
-        note.add(ctx.t.get("album.sent", items.size()));
-        if (failed > 0) {
-            note.add(ctx.v.count(failed, "album.failed"));
-        }
-        if (cameras.size() > 10) {
-            note.add(ctx.t.get("album.range", offset + 1, end, cameras.size()));
-        }
+        String note = albumNote(ctx, items.size(), failed, offset, end, cameras.size());
         if (end < cameras.size()) {
             navigation.row(ctx.t.get("btn.albumNext", Math.min(10, cameras.size() - end)), nextAction);
         }
         navigation.add(backRow(ctx, ctx.s.albumBack));
-        out.text(ctx.target.asNew(), String.join("\n", note), navigation);
+        out.text(ctx.target.asNew(), note, navigation);
+    }
+
+    /**
+     * Fotos del álbum con su pie, sin las cámaras cuya imagen no está disponible.
+     *
+     * @param ctx contexto de la acción
+     * @param block cámaras de este bloque
+     * @param snapshots imagen de cada cámara en el mismo orden, o {@code null} si no está disponible
+     * @return las fotos que se pueden enviar
+     */
+    private List<AlbumItem> albumItems(Ctx ctx, List<Camera> block, List<Snapshot> snapshots) {
+        var items = new ArrayList<AlbumItem>();
+        for (int k = 0; k < block.size(); k++) {
+            if (snapshots.get(k) != null) {
+                items.add(new AlbumItem(snapshots.get(k).jpeg(), caption(ctx, block.get(k), snapshots.get(k))));
+            }
+        }
+        return items;
+    }
+
+    /**
+     * Mensaje tras un álbum: cuántas fotos se enviaron, cuántas no estaban disponibles y, si la lista no cabe en un
+     * álbum, qué parte se ha enviado.
+     *
+     * @param ctx contexto de la acción
+     * @param sent fotos enviadas
+     * @param failed imágenes no disponibles
+     * @param offset posición de la primera cámara del bloque
+     * @param end posición siguiente a la última del bloque
+     * @param total cámaras de la lista
+     * @return el mensaje
+     */
+    private static String albumNote(Ctx ctx, int sent, int failed, int offset, int end, int total) {
+        var note = new ArrayList<String>();
+        note.add(ctx.t.get("album.sent", sent));
+        if (failed > 0) {
+            note.add(ctx.v.count(failed, "album.failed"));
+        }
+        if (total > 10) {
+            note.add(ctx.t.get("album.range", offset + 1, end, total));
+        }
+        return String.join("\n", note);
     }
 
     /**

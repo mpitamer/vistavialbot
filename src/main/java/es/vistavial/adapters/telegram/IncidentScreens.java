@@ -182,17 +182,7 @@ final class IncidentScreens extends ScreenGroup {
             lines.add("");
             lines.add(ctx.v.incidentCard(i, origin));
         }
-        if (list.isEmpty()) {
-            lines.add("");
-            lines.add(t.get(mode.equals("w") ? "incidents.noneWinter" : "incidents.none"));
-        }
-        if (region.isPresent()) {
-            lines.add("");
-            lines.add(t.get("coverage." + region.get().name()));
-        } else if (mode.equals("w")) {
-            lines.add("");
-            lines.add(t.get("coverage.winter"));
-        }
+        lines.addAll(notes(ctx, mode, list.isEmpty(), region));
         var keyboard = new Keyboard();
         pager(ctx, keyboard, listing.pagePrefix(), page, list.size(), 5);
         if (mode.equals("r") && feeds.cameras().hasRoad(filter)) {
@@ -200,6 +190,31 @@ final class IncidentScreens extends ScreenGroup {
         }
         keyboard.add(backRow(ctx, listing.back()));
         out.text(ctx.target, String.join("\n", lines), keyboard);
+    }
+
+    /**
+     * Notas al pie de una lista de incidencias: que no hay ninguna y qué fuentes cubre la zona.
+     *
+     * @param ctx contexto de la acción
+     * @param mode modo de la lista ({@code w} para los puertos de montaña)
+     * @param empty la lista está vacía
+     * @param region comunidad de la lista, si es de una sola
+     * @return las líneas, cada una precedida de una en blanco
+     */
+    private static List<String> notes(Ctx ctx, String mode, boolean empty, Optional<Region> region) {
+        var notes = new ArrayList<String>();
+        if (empty) {
+            notes.add("");
+            notes.add(ctx.t.get(mode.equals("w") ? "incidents.noneWinter" : "incidents.none"));
+        }
+        if (region.isPresent()) {
+            notes.add("");
+            notes.add(ctx.t.get("coverage." + region.get().name()));
+        } else if (mode.equals("w")) {
+            notes.add("");
+            notes.add(ctx.t.get("coverage.winter"));
+        }
+        return notes;
     }
 
     /**

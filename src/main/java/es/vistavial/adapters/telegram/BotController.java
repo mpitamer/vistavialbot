@@ -485,7 +485,18 @@ public final class BotController implements AutoCloseable {
             screens.nearby.location(ctx, new GeoPoint(l.path("latitude").asDouble(), l.path("longitude").asDouble()));
             return;
         }
-        String text = m.path("text").asText("").strip();
+        text(ctx, m.path("text").asText("").strip());
+    }
+
+    /**
+     * Atiende un mensaje de texto: los botones «Menú» y «Atrás» del teclado de respuesta, un comando o lo que el usuario
+     * escribe (búsquedas y nombres). Un mensaje sin texto (una foto, un sticker…) muestra el menú.
+     *
+     * @param ctx contexto de la acción
+     * @param text texto sin espacios alrededor, o vacío
+     * @throws Exception si Telegram rechaza el envío o falla la red
+     */
+    private void text(Ctx ctx, String text) throws Exception {
         if (isHomeButton(text)) {
             // Botón «Menú» del teclado de respuesta que acompaña a la petición de ubicación.
             ctx.s.prompt = "";

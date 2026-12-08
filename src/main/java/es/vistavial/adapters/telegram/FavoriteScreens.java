@@ -316,29 +316,52 @@ final class FavoriteScreens extends ScreenGroup {
      * @throws Exception si Telegram rechaza el envío o falla la red
      */
     void groupChoose(Ctx ctx, int page) throws Exception {
-        var t = ctx.t;
         long favoriteId = ctx.s.groupFavorite;
-        var favorite = favoriteId == 0 ? Optional.<Favorite>empty() : users.favorite(ctx.user, favoriteId);
         if (favoriteId == 0 && ctx.s.groupCameras.isEmpty()) {
             groupPickCameras(ctx);
             return;
         }
-        // Un favorito pertenece a un solo grupo: si alguna cámara marcada ya está en otro, se avisa de que se moverá.
-        long moving = favoriteId != 0 ? 0 : users.favorites(ctx.user).stream()
-                .filter(f -> f.grouped() && ctx.s.groupCameras.contains(f.camera())).count();
+        var favorite = users.favorite(ctx.user, favoriteId); // Vacío con 0: los identificadores empiezan en 1.
         if (favoriteId != 0 && favorite.isEmpty()) {
             favorites(ctx, 0);
             return;
         }
         var keyboard = groupKeyboard(ctx, favorite.map(Favorite::group).orElse(0L), page);
         boolean single = favoriteId != 0 || !ctx.s.groupBack.isEmpty(); // Un favorito o la cámara que se veía.
-        String what = groupSubject(ctx, favorite, single);
-        if (moving > 0) {
-            what += "\n" + (single ? t.get("groups.willMoveOne") : t.get("groups.willMove", moving));
+        String what = groupSubject(ctx, favorite, single) + (favoriteId == 0 ? movingNote(ctx, single) : "");
+        keyboard.add(backRow(ctx, groupChooseBack(ctx, favoriteId)));
+        out.text(ctx.target, ctx.t.get(single ? "groups.chooseOne" : "groups.choose", what), keyboard);
+    }
+
+    /**
+     * Aviso de que alguna de las cámaras marcadas ya está en otro grupo y se moverá: un favorito pertenece a un solo
+     * grupo.
+     *
+     * @param ctx contexto de la acción
+     * @param single se guarda una sola cámara
+     * @return el aviso con su salto de línea delante, o vacío si no se mueve ninguna
+     */
+    private String movingNote(Ctx ctx, boolean single) {
+        long moving = users.favorites(ctx.user).stream()
+                .filter(f -> f.grouped() && ctx.s.groupCameras.contains(f.camera())).count();
+        if (moving == 0) {
+            return "";
         }
-        String back = !ctx.s.groupBack.isEmpty() ? ctx.s.groupBack : favoriteId == 0 ? "ngl" : "fe:" + favoriteId;
-        keyboard.add(backRow(ctx, back));
-        out.text(ctx.target, t.get(single ? "groups.chooseOne" : "groups.choose", what), keyboard);
+        return "\n" + (single ? ctx.t.get("groups.willMoveOne") : ctx.t.get("groups.willMove", moving));
+    }
+
+    /**
+     * Adónde vuelve «Atrás» al elegir grupo: a la cámara que se veía, a la lista de cámaras marcadas o al favorito.
+     *
+     * @param ctx contexto de la acción
+     * @param favoriteId favorito que se mueve, o 0
+     * @return la acción del botón
+     */
+    private static String groupChooseBack(Ctx ctx, long favoriteId) {
+        if (!ctx.s.groupBack.isEmpty()) {
+            return ctx.s.groupBack;
+        }
+        return favoriteId == 0 ? "ngl" : "fe:" + favoriteId;
     }
 
     /**
@@ -403,54 +426,71 @@ final class FavoriteScreens extends ScreenGroup {
      * @throws Exception si Telegram rechaza el envío o falla la red
      */
     void applyGroup(Ctx ctx, long groupId) throws Exception {
-        var t = ctx.t;
         long favoriteId = ctx.s.groupFavorite;
-        if (favoriteId != 0) {
-            users.setFavoriteGroup(ctx.user, favoriteId, groupId);
-            ctx.s.groupFavorite = 0;
-            if (groupId == 0) {
-                ctx.toast = t.get("toast.leftGroup");
-                editFavorite(ctx, favoriteId);
-                return;
-            }
-        } else {
-            if (groupId == 0 || ctx.s.groupCameras.isEmpty()) {
-                groupPickCameras(ctx);
-                return;
-            }
-            // Se resuelven contra el catálogo actual y se guardan en una sola operación.
-            var catalog = feeds.cameras();
-            var batch = new ArrayList<UserRepository.NewFavorite>();
-            int missing = 0;
-            for (String id : ctx.s.groupCameras) {
-                var camera = catalog.get(id);
-                if (camera.isEmpty()) {
-                    missing++;
-                    continue;
-                }
-                Camera c = camera.get();
-                batch.add(new UserRepository.NewFavorite(Messenger.stripEmoji(ctx.v.cameraButton(c)), c.id(),
-                        Roads.key(c.road()), c.hasPk() ? c.pk() : 0));
-            }
-            var saved = users.saveToGroup(ctx.user, batch, groupId);
-            ctx.s.groupCameras = List.of();
-            ctx.s.groupBack = "";
-            String name = users.group(ctx.user, groupId).map(UserRepository.Group::name).orElse("");
-            int count = saved.added() + saved.moved();
-            var toast = new StringBuilder(count == 1 ? t.get("toast.savedToGroup", name)
-                    : t.get("toast.savedToGroupCount", count, name));
-            if (saved.moved() > 0) {
-                toast.append(" · ").append(t.get("toast.movedFromGroup", saved.moved()));
-            }
-            if (missing > 0) {
-                toast.append(" · ").append(t.get("toast.unavailable", missing));
-            }
-            ctx.toast = toast.toString();
-            group(ctx, groupId, 0);
+        if (favoriteId == 0) {
+            saveCamerasToGroup(ctx, groupId);
             return;
         }
-        users.group(ctx.user, groupId).ifPresent(g -> ctx.toast = t.get("toast.savedToGroup", g.name()));
+        users.setFavoriteGroup(ctx.user, favoriteId, groupId);
+        ctx.s.groupFavorite = 0;
+        if (groupId == 0) {
+            ctx.toast = ctx.t.get("toast.leftGroup");
+            editFavorite(ctx, favoriteId);
+            return;
+        }
+        users.group(ctx.user, groupId).ifPresent(g -> ctx.toast = ctx.t.get("toast.savedToGroup", g.name()));
         group(ctx, groupId, 0);
+    }
+
+    /**
+     * Guarda en el grupo las cámaras marcadas y abre el grupo. Se resuelven contra el catálogo actual y se guardan en
+     * una sola operación; las que ya no existen se cuentan en el aviso.
+     *
+     * @param ctx contexto de la acción
+     * @param groupId grupo elegido, o 0 si no se eligió ninguno
+     * @throws Exception si Telegram rechaza el envío o falla la red
+     */
+    private void saveCamerasToGroup(Ctx ctx, long groupId) throws Exception {
+        if (groupId == 0 || ctx.s.groupCameras.isEmpty()) {
+            groupPickCameras(ctx);
+            return;
+        }
+        var catalog = feeds.cameras();
+        var batch = new ArrayList<UserRepository.NewFavorite>();
+        for (String id : ctx.s.groupCameras) {
+            catalog.get(id).ifPresent(c -> batch.add(new UserRepository.NewFavorite(
+                    Messenger.stripEmoji(ctx.v.cameraButton(c)), c.id(), Roads.key(c.road()), c.hasPk() ? c.pk() : 0)));
+        }
+        int missing = ctx.s.groupCameras.size() - batch.size();
+        var saved = users.saveToGroup(ctx.user, batch, groupId);
+        ctx.s.groupCameras = List.of();
+        ctx.s.groupBack = "";
+        ctx.toast = savedToast(ctx, groupId, saved, missing);
+        group(ctx, groupId, 0);
+    }
+
+    /**
+     * Aviso tras guardar cámaras en un grupo: cuántas, cuántas se movieron de otro y cuántas ya no existían.
+     *
+     * @param ctx contexto de la acción
+     * @param groupId grupo
+     * @param saved cuántas se añadieron y se movieron
+     * @param missing cuántas ya no estaban en el catálogo
+     * @return el aviso
+     */
+    private String savedToast(Ctx ctx, long groupId, UserRepository.GroupSave saved, int missing) {
+        var t = ctx.t;
+        String name = users.group(ctx.user, groupId).map(UserRepository.Group::name).orElse("");
+        int count = saved.added() + saved.moved();
+        var toast = new StringBuilder(count == 1 ? t.get("toast.savedToGroup", name)
+                : t.get("toast.savedToGroupCount", count, name));
+        if (saved.moved() > 0) {
+            toast.append(" · ").append(t.get("toast.movedFromGroup", saved.moved()));
+        }
+        if (missing > 0) {
+            toast.append(" · ").append(t.get("toast.unavailable", missing));
+        }
+        return toast.toString();
     }
 
     /**

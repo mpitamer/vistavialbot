@@ -53,25 +53,47 @@ final class InlineSearch extends ScreenGroup {
         long user = q.at("/from/id").asLong();
         Preferences prefs = users.preferences(user);
         var t = Texts.of(prefs.language());
-        var views = new Views(t, screens.clock.get(), prefs.plainText());
         var query = RoadQuery.parse(q.path("query").asText(""));
         long now = screens.clock.get().getEpochSecond();
         boolean consent = screens.motion.needsConsent(user, now);
         boolean allowed = prefs.accepted() && !consent && !throttled.test(user);
         List<Map<String, Object>> results = allowed && query.isPresent()
-                ? results(user, prefs, views, query.get(), now) : List.of();
+                ? results(user, prefs, query.get(), now) : List.of();
         var answer = new LinkedHashMap<String, Object>();
         answer.put("inline_query_id", q.path("id").asText());
         answer.put("results", results);
-        // Los resultados dependen de si el usuario se desplaza: si se mueve o va de acompañante, Telegram no los guarda.
-        boolean live = screens.motion.isMoving(user, now) || screens.motion.isPassenger(user, now);
-        answer.put("cache_time", live ? 0 : 30);
+        answer.put("cache_time", cacheSeconds(user, now));
         answer.put("is_personal", true);
-        if (!allowed || results.isEmpty()) {
-            String hint = !prefs.accepted() ? "inline.start" : consent ? "inline.passenger" : "inline.hint";
-            answer.put("button", Map.of("text", t.get(hint), "start_parameter", "inline"));
+        if (results.isEmpty()) {
+            answer.put("button", Map.of("text", t.get(hint(prefs, consent)), "start_parameter", "inline"));
         }
         out.api().call("answerInlineQuery", answer);
+    }
+
+    /**
+     * Segundos que Telegram puede guardar la respuesta. Los resultados dependen de si el usuario se desplaza: si se
+     * mueve o va de acompañante, no se guardan.
+     *
+     * @param user usuario que consulta
+     * @param now instante actual, en segundos Unix
+     * @return 0 o 30
+     */
+    private int cacheSeconds(long user, long now) {
+        return screens.motion.isMoving(user, now) || screens.motion.isPassenger(user, now) ? 0 : 30;
+    }
+
+    /**
+     * Texto del botón que invita a abrir el bot cuando no hay resultados.
+     *
+     * @param prefs preferencias del usuario
+     * @param consent debe confirmar el modo acompañante
+     * @return la clave del texto
+     */
+    private static String hint(Preferences prefs, boolean consent) {
+        if (!prefs.accepted()) {
+            return "inline.start";
+        }
+        return consent ? "inline.passenger" : "inline.hint";
     }
 
     /**
@@ -80,12 +102,12 @@ final class InlineSearch extends ScreenGroup {
      *
      * @param user usuario que consulta
      * @param prefs sus preferencias
-     * @param views formato de los pies de foto
      * @param rq carretera, PK y sentido pedidos
      * @param now instante actual, en segundos Unix
      * @return los resultados
      */
-    private List<Map<String, Object>> results(long user, Preferences prefs, Views views, RoadQuery rq, long now) {
+    private List<Map<String, Object>> results(long user, Preferences prefs, RoadQuery rq, long now) {
+        var views = new Views(Texts.of(prefs.language()), screens.clock.get(), prefs.plainText());
         Direction d = rq.direction() != null ? rq.direction() : prefs.direction();
         var found = feeds.cameras().closestByPk(rq.road(), rq.pk(), d);
         if (found.isEmpty() && d != Direction.BOTH) {

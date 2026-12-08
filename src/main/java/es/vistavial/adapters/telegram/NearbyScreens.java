@@ -249,19 +249,31 @@ final class NearbyScreens extends ScreenGroup {
         if (cameras.isEmpty()) {
             lines.add(t.get("near.none"));
         }
-        var row = new ArrayList<Button>();
-        if (cameras.size() > 1) {
-            row.add(Button.of(t.get("btn.album", cameras.size()), screens.cameras.albumAction(ctx, cameras, 0)));
-        }
-        if (!incidents.isEmpty()) {
-            row.add(Button.of(t.get("btn.nearIncidents", incidents.size()), "in:0"));
-        }
-        keyboard.add(row);
+        keyboard.add(nearbyRow(ctx, cameras, incidents.size()));
         if (!cameras.isEmpty()) {
             keyboard.row(t.get("btn.saveToGroup"), "ng:" + ctx.s.nearSeq);
         }
         keyboard.row(t.get("btn.panels"), "panels", t.get("btn.home"), "menu");
         out.text(ctx.target, String.join("\n", lines), keyboard);
+    }
+
+    /**
+     * Fila de «Cerca de mí» con el álbum (si hay más de una cámara) y las incidencias cercanas (si hay alguna).
+     *
+     * @param ctx contexto de la acción
+     * @param cameras cámaras cercanas
+     * @param incidents número de incidencias cercanas
+     * @return los botones, quizá ninguno
+     */
+    private List<Button> nearbyRow(Ctx ctx, List<Camera> cameras, int incidents) {
+        var row = new ArrayList<Button>();
+        if (cameras.size() > 1) {
+            row.add(Button.of(ctx.t.get("btn.album", cameras.size()), screens.cameras.albumAction(ctx, cameras, 0)));
+        }
+        if (incidents > 0) {
+            row.add(Button.of(ctx.t.get("btn.nearIncidents", incidents), "in:0"));
+        }
+        return row;
     }
 
     /**
