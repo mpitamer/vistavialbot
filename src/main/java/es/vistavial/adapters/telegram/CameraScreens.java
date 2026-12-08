@@ -651,7 +651,7 @@ final class CameraScreens extends ScreenGroup {
         var note = new ArrayList<String>();
         note.add(ctx.t.get("album.sent", items.size()));
         if (failed > 0) {
-            note.add(ctx.t.get("album.failed", failed));
+            note.add(ctx.v.count(failed, "album.failed"));
         }
         if (cameras.size() > 10) {
             note.add(ctx.t.get("album.range", offset + 1, end, cameras.size()));

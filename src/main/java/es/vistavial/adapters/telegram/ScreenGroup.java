@@ -5,12 +5,15 @@
 package es.vistavial.adapters.telegram;
 
 import es.vistavial.adapters.telegram.Keyboard.Button;
+import es.vistavial.domain.Municipality;
+import es.vistavial.domain.Roads;
 import es.vistavial.ports.ImageProvider;
 import es.vistavial.ports.TrafficSource;
 import es.vistavial.ports.UserRepository;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.UnaryOperator;
+import java.util.regex.Pattern;
 
 /**
  * Base de los grupos de pantallas: da acceso a los servicios del bot y reúne los elementos comunes a todas las
@@ -52,6 +55,59 @@ abstract class ScreenGroup {
      * @throws Exception si Telegram rechaza el envío, falla la red o la acción está mal formada
      */
     abstract boolean action(Ctx ctx, String[] a) throws Exception;
+
+    /** Separador de los nombres dobles de provincia («Alacant/Alicante»). */
+    private static final Pattern PROVINCE_HALVES = Pattern.compile("\\s*/\\s*");
+
+    /**
+     * Indica si dos nombres de provincia son la misma, sin distinguir tildes ni mayúsculas y aceptando cualquiera de
+     * las dos mitades de un nombre doble: «Alicante», «ALACANT/ALICANTE» y «Alacant» son la misma provincia. Cada
+     * fuente escribe los nombres a su manera, y el usuario puede buscar por cualquiera de ellos.
+     *
+     * @param a un nombre
+     * @param b otro nombre
+     * @return {@code true} si coincide el nombre completo o alguna de sus mitades
+     */
+    static boolean sameProvince(String a, String b) {
+        var names = provinceNames(a);
+        return provinceNames(b).stream().anyMatch(names::contains);
+    }
+
+    /**
+     * Formas normalizadas de un nombre de provincia: el nombre completo y, si es doble, cada mitad.
+     *
+     * @param province nombre tal como se publica o se escribe
+     * @return las formas normalizadas
+     */
+    private static List<String> provinceNames(String province) {
+        String folded = Roads.fold(province);
+        var names = new ArrayList<String>();
+        names.add(folded);
+        names.addAll(List.of(PROVINCE_HALVES.split(folded)));
+        return names;
+    }
+
+    /**
+     * Pide elegir entre varios municipios que coinciden con lo escrito: los {@link NearbyScreens#MAX_MUNICIPALITIES}
+     * con más habitantes, cada uno con su botón. Si hay más, el mensaje lo dice y sugiere escribir el nombre completo.
+     *
+     * @param ctx contexto de la acción
+     * @param text lo que escribió el usuario
+     * @param found municipios que coinciden, de más a menos habitantes
+     * @param prefix prefijo de la acción de cada botón, que lleva después el código INE ({@code mun:}, {@code acm:})
+     * @param lastRow última fila del teclado («Atrás», «Menú»…)
+     * @throws Exception si Telegram rechaza el envío o falla la red
+     */
+    void chooseMunicipality(Ctx ctx, String text, List<Municipality> found, String prefix, List<Button> lastRow)
+            throws Exception {
+        int max = NearbyScreens.MAX_MUNICIPALITIES;
+        var keyboard = new Keyboard();
+        found.stream().limit(max).forEach(m -> keyboard.row(m.label(), prefix + m.code()));
+        keyboard.add(lastRow);
+        String query = Views.html(Views.shorten(text.strip(), 40));
+        out.text(ctx.target, found.size() > max ? ctx.t.get("municipality.many", query, found.size(), max)
+                : ctx.t.get("municipality.choose", query, found.size()), keyboard);
+    }
 
     /**
      * Teclado con un único botón «🏠 Menú».

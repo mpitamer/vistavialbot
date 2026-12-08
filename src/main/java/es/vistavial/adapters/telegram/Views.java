@@ -22,6 +22,7 @@ import java.util.EnumMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 /**
@@ -46,6 +47,10 @@ public final class Views {
     private final Instant now;
     /** {@code true} si el usuario usa lectura simplificada. */
     private final boolean plain;
+    /** Espacios y saltos de línea seguidos, que en algunos textos se reducen a un espacio. */
+    private static final Pattern SPACES = Pattern.compile("\\s+");
+    /** Etiquetas HTML, que se quitan al recortar un mensaje como texto plano. */
+    private static final Pattern TAGS = Pattern.compile("<[^>]+>");
 
     /**
      * Vistas sin lectura simplificada.
@@ -124,7 +129,8 @@ public final class Views {
         }
         var out = new StringBuilder();
         for (String line : html.split("\n", -1)) {
-            if (out.length() + line.length() + 2 > max) {
+            // Se reservan el salto de línea (salvo en la primera) y el «\n…» final.
+            if (out.length() + (out.isEmpty() ? 0 : 1) + line.length() + 2 > max) {
                 break;
             }
             if (!out.isEmpty()) {
@@ -133,7 +139,10 @@ public final class Views {
             out.append(line);
         }
         if (out.isEmpty()) {
-            return shorten(html.replaceAll("<[^>]+>", ""), max);
+            String plain = shorten(TAGS.matcher(html).replaceAll(""), max);
+            // Sin partir una entidad («&am…»): Telegram rechazaría el mensaje entero.
+            int amp = plain.lastIndexOf('&');
+            return amp >= 0 && plain.indexOf(';', amp) < 0 ? plain.substring(0, amp).strip() + "…" : plain;
         }
         return out.toString().strip() + "\n…";
     }
@@ -198,9 +207,7 @@ public final class Views {
         if (!c.hasPk()) {
             return shorten(c.road() + (c.destination().isBlank() ? "" : " · " + Roads.titleCase(c.destination())), 48);
         }
-        String icon = c.direction() == Direction.UNKNOWN ? ""
-                : plain ? " · " + directionName(c.direction()) : " " + c.direction().icon();
-        return c.road() + " · PK " + t.pk(c.pk()) + icon;
+        return c.road() + " · PK " + t.pk(c.pk()) + directionSuffix(c.direction());
     }
 
     /**
@@ -335,8 +342,7 @@ public final class Views {
         lines.add(incidentCard(i, null));
         lines.add("");
         lines.add("📷 <b>" + cameraTitle(c) + "</b>"
-                + (c.direction() == Direction.UNKNOWN ? "" : " " + c.direction().icon())
-                + " · " + accidentDistance(distanceKm));
+                + directionSuffix(c.direction()) + " · " + accidentDistance(distanceKm));
         lines.add(imageTime(capturedAt, fallback));
         lines.add(t.get(passenger ? "caption.footerPassenger" : "caption.footer", html(c.source())));
         return shortenHtml(String.join("\n", lines), CAPTION_LIMIT);
@@ -399,9 +405,18 @@ public final class Views {
      */
     private String accidentPlace(Incident i) {
         String road = i.road().isBlank() ? Roads.titleCase(i.municipality()) : i.road();
-        String icon = i.direction() == Direction.UNKNOWN || i.direction() == Direction.BOTH ? ""
-                : plain ? " · " + directionName(i.direction()) : " " + i.direction().icon();
-        return (road + pkRange(i)).strip() + icon;
+        return (road + pkRange(i)).strip() + (i.direction() == Direction.BOTH ? "" : directionSuffix(i.direction()));
+    }
+
+    /**
+     * Sentido detrás de un texto: su icono («⬆️») o, en lectura simplificada (que quita los emoji), su nombre
+     * («· creciente»), para que no desaparezca.
+     *
+     * @param d sentido
+     * @return el sufijo, o cadena vacía si el sentido no se conoce
+     */
+    private String directionSuffix(Direction d) {
+        return d == Direction.UNKNOWN ? "" : plain ? " · " + directionName(d) : " " + d.icon();
     }
 
     /**
@@ -569,7 +584,9 @@ public final class Views {
             lines.add(String.join(" · ", detail));
         }
         if (!i.comment().isBlank()) {
-            lines.add("<blockquote>" + html(shorten(sentenceCase(i.comment()), 300)) + "</blockquote>");
+            // En una sola línea: shortenHtml recorta por líneas y no debe partir el blockquote.
+            String comment = SPACES.matcher(i.comment()).replaceAll(" ");
+            lines.add("<blockquote>" + html(shorten(sentenceCase(comment), 300)) + "</blockquote>");
         }
         String time = "";
         if (i.start() != null) {

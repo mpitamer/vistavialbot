@@ -55,16 +55,14 @@ final class NearbyScreens extends ScreenGroup {
             case "route-destination" -> "route.destination";
             default -> "location.ask";
         };
-        var label = plainFilter(ctx);
-        var buttons = new ArrayList<Map<String, Object>>();
-        if (!purpose.equals("route-destination")) {
-            buttons.add(Map.of("text", label.apply(ctx.t.get("btn.sendLocation")), "request_location", true));
-        }
-        if (buttons.isEmpty()) {
-            // Destino de la ruta: «Atrás» vuelve a elegir el origen.
+        if (purpose.equals("route-destination")) {
+            // Destino de la ruta: sin botón de ubicación (se escribe) y «Atrás» vuelve a elegir el origen.
             out.text(ctx.target.asNew(), ctx.t.get(key), back(ctx, "route"));
             return;
         }
+        var label = plainFilter(ctx);
+        var buttons = new ArrayList<Map<String, Object>>();
+        buttons.add(Map.of("text", label.apply(ctx.t.get("btn.sendLocation")), "request_location", true));
         if (purpose.equals("route-origin")) {
             ctx.s.locationBack = "menu";
         }
@@ -143,13 +141,7 @@ final class NearbyScreens extends ScreenGroup {
             nearMunicipality(ctx, found.getFirst());
             return true;
         }
-        var keyboard = new Keyboard();
-        found.stream().limit(MAX_MUNICIPALITIES).forEach(m -> keyboard.row(m.label(), "mun:" + m.code()));
-        keyboard.row(ctx.t.get("btn.home"), "menu");
-        String query = Views.html(Views.shorten(text.strip(), 40));
-        out.text(ctx.target, found.size() > MAX_MUNICIPALITIES
-                ? ctx.t.get("municipality.many", query, found.size(), MAX_MUNICIPALITIES)
-                : ctx.t.get("municipality.choose", query, found.size()), keyboard);
+        chooseMunicipality(ctx, text, found, "mun:", home(ctx).rows().getFirst());
         return true;
     }
 
@@ -287,7 +279,6 @@ final class NearbyScreens extends ScreenGroup {
         }
         ctx.s.routeOrigin = null;
         askLocation(ctx, "route-origin");
-        ctx.s.prompt = "route-origin";
     }
 
     /**

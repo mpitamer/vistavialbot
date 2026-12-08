@@ -108,9 +108,10 @@ final class IncidentScreens extends ScreenGroup {
             return;
         }
         String folded = Roads.fold(text);
-        var province = feeds.incidents().stream().map(i -> Roads.titleCase(i.province()))
-                .filter(p -> Roads.fold(p).equals(folded) || Roads.fold(p).startsWith(folded) && folded.length() >= 3)
-                .findFirst();
+        // Cada nombre distinto se compara una sola vez (unas 60 provincias entre miles de incidencias).
+        var province = feeds.incidents().stream().map(Incident::province).filter(p -> !p.isBlank()).distinct()
+                .filter(p -> sameProvince(p, text) || folded.length() >= 3 && Roads.fold(p).startsWith(folded))
+                .findFirst().map(Roads::titleCase);
         if (province.isPresent()) {
             incidents(ctx, "p", province.get(), 0);
             return;
@@ -148,8 +149,8 @@ final class IncidentScreens extends ScreenGroup {
         }
         List<Incident> list = switch (mode) {
             case "n" -> feeds.incidentsNear(origin, ctx.prefs.radiusKm());
-            case "p" -> feeds.incidents().stream().filter(i -> Roads.fold(Roads.titleCase(i.province()))
-                    .equals(Roads.fold(filter))).sorted(byImpact()).toList();
+            case "p" -> feeds.incidents().stream().filter(i -> sameProvince(i.province(), filter))
+                    .sorted(byImpact()).toList();
             case "f" -> {
                 var favorites = users.favorites(ctx.user);
                 var cameras = feeds.cameras();

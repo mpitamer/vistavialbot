@@ -16,7 +16,6 @@ import es.vistavial.domain.Region;
 import es.vistavial.domain.Roads;
 import es.vistavial.ports.ImageProvider.Snapshot;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
@@ -143,8 +142,7 @@ final class AccidentScreens extends ScreenGroup {
             case "f" -> inFavorites(ctx, accidents());
             case "r" -> feeds.incidentsOnRoad(filter).stream().filter(Incident::accident)
                     .sorted(Comparator.comparingDouble(Incident::lowPk)).toList();
-            case "p" -> accidents().stream()
-                    .filter(i -> Roads.fold(Roads.titleCase(i.province())).equals(Roads.fold(filter))).toList();
+            case "p" -> accidents().stream().filter(i -> sameProvince(i.province(), filter)).toList();
             default -> accidents();
         };
         String title = switch (mode) {
@@ -211,16 +209,11 @@ final class AccidentScreens extends ScreenGroup {
             list(ctx, "r", key, 0);
             return;
         }
-        String folded = Roads.fold(text);
-        // Cada nombre distinto se normaliza una sola vez (hay unas 60 provincias entre miles de incidencias y cámaras).
+        // Cada nombre distinto se compara una sola vez (hay unas 60 provincias entre miles de incidencias y cámaras).
         // Las provincias con nombre doble («Alacant/Alicante») valen por cualquiera de los dos.
         var province = Stream.concat(feeds.incidents().stream().map(Incident::province),
                         feeds.cameras().all().stream().map(Camera::province))
-                .filter(p -> !p.isBlank()).distinct()
-                .filter(p -> {
-                    String name = Roads.fold(p);
-                    return name.equals(folded) || Arrays.asList(name.split("\\s*/\\s*")).contains(folded);
-                })
+                .filter(p -> !p.isBlank()).distinct().filter(p -> sameProvince(p, text))
                 .findFirst().map(Roads::titleCase);
         if (province.isPresent()) {
             list(ctx, "p", province.get(), 0);
@@ -232,11 +225,7 @@ final class AccidentScreens extends ScreenGroup {
             return;
         }
         if (!found.isEmpty()) {
-            var keyboard = new Keyboard();
-            found.stream().limit(NearbyScreens.MAX_MUNICIPALITIES).forEach(m -> keyboard.row(m.label(), "acm:" + m.code()));
-            keyboard.add(back(ctx, "acc").rows().getFirst());
-            out.text(ctx.target, ctx.t.get("municipality.choose", Views.html(Views.shorten(text.strip(), 40)),
-                    found.size()), keyboard);
+            chooseMunicipality(ctx, text, found, "acm:", back(ctx, "acc").rows().getFirst());
             return;
         }
         out.text(ctx.target, ctx.t.get("accidents.notFound", Views.html(Views.shorten(text.strip(), 40))),

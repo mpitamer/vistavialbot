@@ -39,6 +39,34 @@ class ViewsTest {
         assertEquals("<b>Título</b>\n<i>Línea dos</i>\n…", cut, "Se quitan líneas completas");
         RecordingGateway.checkHtml(cut);
         RecordingGateway.checkHtml(Views.shortenHtml("<b>" + "y".repeat(80) + "</b>", 20));
+
+        // Con varias líneas, el resultado nunca pasa del máximo (se cuentan los saltos y el «…» final).
+        String lines = "aaaa\nbbbb\ncccc\ndddd";
+        for (int max = 4; max < lines.length(); max++) {
+            String shortened = Views.shortenHtml(lines, max);
+            assertTrue(shortened.length() <= max, max + ": " + shortened);
+        }
+        // Un recorte como texto plano no deja una entidad a medias, que Telegram rechazaría.
+        String entity = Views.shortenHtml("<b>Tráfico &amp; obras " + "z".repeat(40) + "</b>", 19);
+        assertFalse(entity.contains("&a") && !entity.contains("&amp;"), entity);
+        RecordingGateway.checkHtml(entity);
+    }
+
+    /**
+     * El pie de la foto de un accidente da el sentido de la cámara también en lectura sin emojis, y un comentario de
+     * varias líneas no rompe el HTML.
+     */
+    @Test
+    void accidentCaptionsKeepTheDirectionAndValidHtml() {
+        var c = camera("x", 25.3, Direction.DOWN);
+        var accident = new Incident("1", "A-6", 25, 25, Direction.DOWN, c.point(), "Las Rozas", "Madrid",
+                IncidentType.ACCIDENT, List.of("accident"), Severity.HIGH, NOW.minusSeconds(600), null,
+                "Colisión entre dos turismos.\nCarril izquierdo cortado.", "DGT");
+        String plain = new Views(Texts.ES, NOW, true).accidentCaption(accident, c, 0.3, NOW, false, false);
+        assertTrue(plain.contains("· decreciente"), plain);
+        String caption = es.accidentCaption(accident, c, 0.3, NOW, false, false);
+        RecordingGateway.checkHtml(caption);
+        assertTrue(caption.contains("Colisión entre dos turismos. Carril izquierdo cortado."), caption);
     }
 
     /** Los pies de foto son legibles y HTML válido. */
@@ -130,7 +158,6 @@ class ViewsTest {
         }
         var missing = new java.util.TreeSet<>(es.stringPropertyNames());
         missing.removeAll(en.stringPropertyNames());
-        missing.remove("scope.none");
         missing.removeIf(k -> k.startsWith("command."));
         assertEquals(java.util.Set.of(), missing, "Claves sin traducir al inglés");
         for (String key : es.stringPropertyNames()) {

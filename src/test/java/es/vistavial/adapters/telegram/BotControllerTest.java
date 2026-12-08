@@ -885,7 +885,7 @@ class BotControllerTest {
         var order = album.uploads().values().stream().map(String::new).toList();
         assertEquals(List.of("m0", "m1", "m2", "m4", "m5", "m6", "m7", "m8", "m9"), order,
                 "Orden del álbum sin la cámara no disponible");
-        assertTrue(screen().contains("1 imágenes no estaban disponibles"), screen());
+        assertTrue(screen().contains("1 imagen no estaba disponible"), screen());
         methods = api.calls.stream().map(RecordingGateway.Call::method).toList();
         assertTrue(methods.indexOf("sendChatAction") < methods.indexOf("sendMediaGroup"), methods.toString());
     }
@@ -1163,15 +1163,21 @@ class BotControllerTest {
         var closure = new Incident("cut", "A-6", 21, 21, Direction.UP, new GeoPoint(40.42 + 21 / 150.0, -3.70 - 21 / 150.0),
                 "ELX/ELCHE", "ALACANT/ALICANTE", IncidentType.CLOSURE, List.of("roadClosed", "accident"),
                 Severity.HIGHEST, NOW.minusSeconds(300), null, "", "DGT");
-        traffic.incidents = List.of(closure, incident("i1", "A-6", 12, 14, IncidentType.ROADWORKS,
+        // La misma provincia escrita de otra forma por otra fuente.
+        var other = new Incident("other", "N-332", 5, 5, Direction.UP, new GeoPoint(38.3, -0.5), "", "Alicante",
+                IncidentType.ACCIDENT, List.of("accident"), Severity.HIGH, NOW.minusSeconds(60), null, "", "SCT");
+        traffic.incidents = List.of(closure, other, incident("i1", "A-6", 12, 14, IncidentType.ROADWORKS,
                 new GeoPoint(40.55, -3.83)));
         accept();
         send("/menu");
-        pressLabel("Accidentes (1)");
-        pressLabel("Toda España (1)");
+        pressLabel("Accidentes (2)");
+        pressLabel("Toda España (2)");
         assertTrue(screen().contains("⛔") && screen().contains("PK 21"), "Con el icono de corte: " + screen());
         send("/accidentes alicante");
-        assertTrue(screen().contains("Accidentes en Alacant/Alicante") && screen().contains("1 accidente"), screen());
+        assertTrue(screen().contains("Accidentes en Alacant/Alicante") && screen().contains("2 accidentes"),
+                "Con cualquiera de los dos nombres: " + screen());
+        send("/incidencias alacant");
+        assertTrue(screen().contains("N-332") && screen().contains("A-6"), "También en las incidencias: " + screen());
     }
 
     /** Un accidente que ya no está en el parte se avisa y lleva a elegir zona otra vez. */
