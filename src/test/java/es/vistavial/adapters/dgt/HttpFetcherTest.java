@@ -14,6 +14,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.sun.net.httpserver.HttpServer;
 import java.net.InetSocketAddress;
+import java.util.Deque;
+import java.util.concurrent.ConcurrentLinkedDeque;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -28,6 +31,15 @@ class HttpFetcherTest {
     private final AtomicReference<String> lastModified = new AtomicReference<>("Mon, 30 Nov 2026 22:01:09 GMT");
     /** Cabecera {@code If-Modified-Since} recibida en la última petición. */
     private final AtomicReference<String> received = new AtomicReference<>();
+    /**
+     * Respuestas de error que dará {@code /flaky}, en orden: código de estado y, opcionalmente, la cabecera
+     * {@code Retry-After}. Cuando se acaban responde 200 con el contenido {@code {7}}.
+     */
+    private final Deque<String[]> errors = new ConcurrentLinkedDeque<>();
+    /** Peticiones recibidas en {@code /flaky}. */
+    private final AtomicInteger requests = new AtomicInteger();
+    /** Cliente de las pruebas de {@code /flaky}. */
+    private final HttpFetcher fetcher = new HttpFetcher();
 
     /** Arranca un servidor que responde 304 si la imagen no cambió y 200 con la imagen en otro caso. */
     @BeforeEach
@@ -72,6 +84,20 @@ class HttpFetcherTest {
                 Thread.sleep(30_000); // El servidor se queda colgado a mitad del cuerpo.
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
+            }
+            exchange.close();
+        });
+        server.createContext("/flaky", exchange -> {
+            requests.incrementAndGet();
+            String[] error = errors.poll();
+            if (error == null) {
+                exchange.sendResponseHeaders(200, 1);
+                exchange.getResponseBody().write(7);
+            } else {
+                if (error.length > 1) {
+                    exchange.getResponseHeaders().add("Retry-After", error[1]);
+                }
+                exchange.sendResponseHeaders(Integer.parseInt(error[0]), -1);
             }
             exchange.close();
         });
@@ -144,6 +170,49 @@ class HttpFetcherTest {
         var changed = http.getIfChanged(url, first.lastModified(), null, 1000);
         assertArrayEquals(new byte[] {1, 2, 3}, changed.body());
         assertNull(changed.lastModified(), "Un 200 no hereda la fecha de la petición anterior");
+    }
+
+    /** Descarga {@code /flaky} y devuelve su contenido. */
+    private byte[] flaky() throws Exception {
+        try (var in = fetcher.get(url.replace("/img.jpg", "/flaky"))) {
+            return in.readAllBytes();
+        }
+    }
+
+    /** Un 4xx es definitivo: se informa con su código sin repetir la petición. */
+    @Test
+    void rejectsClientErrorsWithoutRetrying() {
+        errors.add(new String[] {"404"});
+        var failure = assertThrows(HttpFetcher.HttpStatusException.class, this::flaky);
+        assertEquals(404, failure.status());
+        assertEquals(1, requests.get(), "Sin reintentos");
+    }
+
+    /** Un 5xx se reintenta (tras 1 s) y, si el servidor se recupera, se entrega el contenido. */
+    @Test
+    void retriesServerErrors() throws Exception {
+        errors.add(new String[] {"503"});
+        assertArrayEquals(new byte[] {7}, flaky());
+        assertEquals(2, requests.get());
+    }
+
+    /** Un 429 que pide esperar poco se respeta y se reintenta (tarda unos 2 s: la espera pedida y la pausa). */
+    @Test
+    void waitsWhenTheServerAsksForAShortPause() throws Exception {
+        errors.add(new String[] {"429", "0"});
+        assertArrayEquals(new byte[] {7}, flaky());
+        assertEquals(2, requests.get());
+    }
+
+    /** Un 429 que pide esperar más de 30 s no retiene el hilo: falla al momento, sin reintentar. */
+    @Test
+    void doesNotWaitLongWhenRateLimited() {
+        errors.add(new String[] {"429", "3600"});
+        long start = System.nanoTime();
+        var failure = assertThrows(HttpFetcher.HttpStatusException.class, this::flaky);
+        assertEquals(429, failure.status());
+        assertEquals(1, requests.get(), "Sin reintentos");
+        assertTrue(System.nanoTime() - start < 1_000_000_000L, "Sin esperar el segundo mínimo entre intentos");
     }
 
     /** El cortafuegos de Open Data Euskadi rechaza los agentes que contienen «bot». */
