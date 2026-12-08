@@ -114,7 +114,8 @@ public final class DgtParsers {
     }
 
     /**
-     * Mensajes activos de los paneles ({@code VmsPublication/datex2_v37.xml}); los paneles apagados se omiten.
+     * Mensajes de los paneles ({@code VmsPublication/datex2_v37.xml}), uno por panel: las líneas sin texto se omiten,
+     * así que un panel apagado queda con el mensaje vacío.
      *
      * @param in contenido XML
      * @return los mensajes y la fecha de publicación

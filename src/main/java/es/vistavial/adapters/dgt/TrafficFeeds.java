@@ -237,7 +237,7 @@ public final class TrafficFeeds implements TrafficSource, AutoCloseable {
     }
 
     /**
-     * Fuente de configuración booleana con su valor por defecto.
+     * Valor de una opción booleana de la configuración: solo {@code true} (sin distinguir mayúsculas) la activa.
      *
      * @param key clave de configuración
      * @param byDefault valor si no se configura

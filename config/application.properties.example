@@ -1,8 +1,9 @@
 # ---------------------------------------------------------------------------
 # Vista Vial - configuración
 # Copia este fichero como config/application.properties y rellena el token.
-# Cualquier clave puede sobrescribirse con una variable de entorno en
-# mayúsculas y con guiones bajos (search.radius.km -> SEARCH_RADIUS_KM).
+# Las claves de este fichero, incluidas las comentadas salvo las URL, pueden
+# sobrescribirse con una variable de entorno en mayúsculas y con guiones bajos
+# (search.radius.km -> SEARCH_RADIUS_KM). Una URL solo si se descomenta aquí.
 # ¡No subas nunca application.properties a un repositorio!
 # ---------------------------------------------------------------------------
 

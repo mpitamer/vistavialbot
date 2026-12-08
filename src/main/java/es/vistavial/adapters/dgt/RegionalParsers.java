@@ -254,8 +254,9 @@ public final class RegionalParsers {
      *
      * @param pages acceso a las páginas
      * @return las cámaras (sin fecha de publicación)
-     * @throws IOException si alguna página no se puede leer, el catálogo está incompleto o no tiene ninguna cámara
+     * @throws IOException si una página no es JSON válido, el catálogo está incompleto o no tiene ninguna cámara
      *                     utilizable
+     * @throws Exception si {@code pages} no puede abrir una página
      */
     public static Batch<Camera> euskadi(PageSource pages) throws Exception {
         var byImage = new LinkedHashMap<String, Camera>();
@@ -356,7 +357,7 @@ public final class RegionalParsers {
     }
 
     /**
-     * Comprobación de cordura: el punto está en el País Vasco o sus alrededores.
+     * Comprobación de verosimilitud: el punto está en el País Vasco o sus alrededores.
      *
      * @param p punto
      * @return {@code true} si es plausible

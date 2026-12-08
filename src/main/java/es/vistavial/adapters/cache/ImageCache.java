@@ -31,9 +31,9 @@ import javax.imageio.ImageIO;
  * <ul>
  *   <li>Durante {@code freshSeconds} (10 s por defecto) una imagen se reutiliza sin preguntar al servidor. Basta para
  *       que muchos usuarios que piden la misma cámara a la vez provoquen una sola petición.</li>
- *   <li>Pasado ese tiempo no se vuelve a descargar: se pregunta al servidor si ha cambiado ({@code If-Modified-Since}).
- *       Si no ha cambiado responde 304, sin imagen, y lo atiende la red de distribución de la DGT; solo cuando hay una
- *       imagen nueva se descarga.</li>
+ *   <li>Pasado ese tiempo no se vuelve a descargar: se pregunta al servidor si ha cambiado ({@code If-Modified-Since}
+ *       e {@code If-None-Match}). Si no ha cambiado responde 304, sin imagen, y lo atiende la red de distribución de
+ *       la DGT; solo cuando hay una imagen nueva se descarga.</li>
  *   <li>El botón «Actualizar» siempre pregunta al servidor (como mucho una vez cada 3 s por cámara).</li>
  *   <li>Si el servidor falla, se sigue mostrando la última imagen durante 10 min; el pie de foto indica su hora real.</li>
  *   <li>Nunca se retrocede: si el servidor entrega una imagen anterior a la guardada (ocurre con su red de
@@ -200,7 +200,7 @@ public final class ImageCache implements ImageProvider {
 
     /**
      * Decodifica una imagen comprobando antes sus dimensiones: un archivo pequeño puede declarar una imagen enorme que,
-     * al decodificarla, ocuparía cientos de megas de memoria.
+     * al decodificarla, ocuparía cientos de megabytes de memoria.
      *
      * @param raw bytes recibidos
      * @return la imagen decodificada

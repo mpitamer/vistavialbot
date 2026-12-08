@@ -25,7 +25,7 @@ import javax.xml.stream.XMLStreamReader;
  *
  * <p>Recorre el documento una sola vez y, por cada elemento «fila» (por ejemplo {@code device} o {@code situation}),
  * recoge sus valores en un {@link Row} que se transforma con una función de mapeo. Así se procesan ficheros de varios
- * megas sin cargar el árbol completo en memoria.
+ * megabytes sin cargar el árbol completo en memoria.
  */
 public final class DatexReader {
 
@@ -144,7 +144,8 @@ public final class DatexReader {
     }
 
     /**
-     * Convierte un número con punto o coma decimal; devuelve {@code NaN} si el texto está vacío o no es válido.
+     * Convierte un número con punto o coma decimal, sin separador de miles; devuelve {@code NaN} si el texto está vacío
+     * o no es válido.
      *
      * @param text texto; puede ser {@code null}
      * @return el número, o {@code NaN}
@@ -161,7 +162,8 @@ public final class DatexReader {
     }
 
     /**
-     * Interpreta una fecha ISO 8601 con o sin desfase horario; devuelve {@code null} si no es válida.
+     * Interpreta una fecha ISO 8601 con zona ({@code Z} o un desfase como {@code +01:00}); devuelve {@code null} si no
+     * es válida o no indica la zona.
      *
      * @param text texto; puede ser {@code null}
      * @return el instante, o {@code null}

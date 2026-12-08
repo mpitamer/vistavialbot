@@ -30,7 +30,9 @@ import java.util.stream.Collectors;
  *
  * <p>El esquema se crea y migra automáticamente al arrancar. Todas las operaciones se serializan sobre una única
  * conexión. Para atender a muchos usuarios sin convertir cada pulsación en una escritura en disco, las preferencias
- * se guardan en memoria tras leerlas y el contador de consultas se acumula y se escribe en bloque cada minuto.
+ * se guardan en memoria tras leerlas y el contador de consultas se acumula en memoria: se escribe en bloque con la
+ * primera consulta que llega pasado un minuto desde la escritura anterior, y también antes de leer los totales, de
+ * hacer una copia de seguridad o de cerrar.
  */
 public final class SqliteUserRepository implements UserRepository, AutoCloseable {
 
