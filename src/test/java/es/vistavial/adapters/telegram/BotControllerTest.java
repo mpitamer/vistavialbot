@@ -486,6 +486,48 @@ class BotControllerTest {
         assertEquals(0, api.calls.size());
     }
 
+    /**
+     * Crea una alerta con días sueltos y hora de botón, envía sus cámaras desde la lista y la borra; un botón de una
+     * alerta ya borrada vuelve a la lista.
+     */
+    @Test
+    void managesAlertsFromTheirButtons() {
+        accept();
+        press("cam:b");
+        pressLabel("Guardar");
+        send("/alertas");
+        pressLabel("Nueva alerta");
+        pressLabel("PK 20");
+        press("afp:0");
+        pressLabel("Continuar");
+        press("ad");
+        press("adt:1");
+        press("adt:3");
+        press("atime");
+        assertTrue(screen().contains("paso 3 de 3"), screen());
+        press("atm:7:40");
+        var alarm = users.alarms(USER).getFirst();
+        assertEquals("13", alarm.days());
+        api.clear();
+        press("alalb:" + alarm.id());
+        assertEquals(1, api.count("sendPhoto") + api.count("sendMediaGroup"), "Envía las cámaras de la alerta");
+        press("adel:" + alarm.id());
+        assertTrue(users.alarms(USER).isEmpty());
+        press("alalb:" + alarm.id());
+        assertTrue(screen().contains("no tienes alertas"), "Una alerta borrada lleva a la lista: " + screen());
+    }
+
+    /** {@code /start} da la bienvenida; con parámetro (desde el modo inline) lleva directamente al menú. */
+    @Test
+    void startsWithWelcomeOrMenu() {
+        accept();
+        send("/start");
+        assertTrue(screen().contains("Te damos la bienvenida"), screen());
+        send("/start inline");
+        assertFalse(screen().contains("Te damos la bienvenida"), screen());
+        assertTrue(api.lastScreen().action("Cerca de mí") != null, "Menú principal");
+    }
+
     /** Recupera una alerta de un minuto que no se revisó, sin disparar las que ya habían pasado. */
     @Test
     void recoversAlertsFromSkippedMinutesWithoutFiringPastOnes() {

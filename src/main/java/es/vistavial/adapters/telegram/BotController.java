@@ -538,7 +538,7 @@ public final class BotController implements AutoCloseable {
             return;
         }
         switch (command) {
-            case "/start" -> start(ctx, parts.length > 1);
+            case "/start" -> startCommand(ctx, parts.length > 1);
             case "/menu" -> screens.menu.menu(ctx);
             case "/camaras", "/cameras", "/carreteras", "/roads" -> screens.cameras.roadGroups(ctx);
             case "/cerca", "/near" -> {
@@ -591,7 +591,7 @@ public final class BotController implements AutoCloseable {
      * @param withPayload el comando lleva parámetro
      * @throws Exception si Telegram rechaza el envío o falla la red
      */
-    private void start(Ctx ctx, boolean withPayload) throws Exception {
+    private void startCommand(Ctx ctx, boolean withPayload) throws Exception {
         if (withPayload && ctx.needsConsent()) {
             screens.menu.askPassenger(ctx, "menu"); // Viene del modo inline con el usuario en movimiento.
         } else if (withPayload) {
