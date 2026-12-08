@@ -315,6 +315,8 @@ public final class Messenger {
     public void delete(Target target) {
         try {
             api.call("deleteMessage", Map.of("chat_id", target.chatId(), "message_id", target.messageId()));
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt(); // Se conserva para que el carril que se está cerrando termine.
         } catch (Exception ignored) {
             // Telegram solo permite borrar mensajes de menos de 48 h; no es un error relevante.
         }
@@ -369,6 +371,8 @@ public final class Messenger {
         }
         try {
             api.call("answerCallbackQuery", fields);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt(); // Se conserva para que el carril que se está cerrando termine.
         } catch (Exception ignored) {
             // La consulta caduca a los pocos segundos; si ya caducó no hay nada que hacer.
         }
@@ -429,6 +433,8 @@ public final class Messenger {
     public void typing(long chatId, String action) {
         try {
             api.call("sendChatAction", Map.of("chat_id", chatId, "action", action));
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt(); // Se conserva para que el carril que se está cerrando termine.
         } catch (Exception ignored) {
             // Indicador cosmético.
         }

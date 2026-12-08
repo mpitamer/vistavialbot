@@ -61,7 +61,8 @@ public final class Main {
             log.error("Configuración no válida: {}", e.getMessage());
             System.exit(2);
         } catch (Exception e) {
-            log.error("No se pudo iniciar Vista Vial: {}", e.toString());
+            // Con la traza: puede ocurrir al arrancar o tras horas en marcha, y sin ella no se sabe dónde.
+            log.error("Vista Vial se ha detenido por un error inesperado", e);
             System.exit(1);
         }
     }

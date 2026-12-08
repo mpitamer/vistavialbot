@@ -89,8 +89,16 @@ final class UserLanes implements AutoCloseable {
             }
             try {
                 next[0].run();
-            } catch (RuntimeException e) {
+            } catch (RuntimeException | StackOverflowError e) {
                 log.warn("Error inesperado al atender a un usuario: {}", e.toString());
+            } catch (Error e) {
+                // Sin esto el carril se quedaría «en marcha» sin hilo que lo atienda y el usuario no volvería a recibir
+                // respuesta: se libera para que la próxima tarea lo reanude.
+                lanes.computeIfPresent(user, (key, lane) -> {
+                    lane.running = false;
+                    return lane.tasks.isEmpty() ? null : lane;
+                });
+                throw e;
             }
         }
     }

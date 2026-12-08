@@ -177,7 +177,7 @@ public final class BotController implements AutoCloseable {
         this.admins = Set.copyOf(admins);
         this.clock = clock;
         this.screens = new Screens(out, feeds, users, images, clock, motion, sessions);
-        this.inline = new InlineSearch(screens, this::throttled);
+        this.inline = new InlineSearch(screens, user -> countAction(user) > rateLimit);
         janitor.scheduleWithFixedDelay(this::housekeeping, 10, 10, TimeUnit.MINUTES);
     }
 
@@ -190,7 +190,8 @@ public final class BotController implements AutoCloseable {
         long now = clock.get().getEpochSecond();
         sessions.values().removeIf(s -> now - s.seen > SESSION_IDLE.toSeconds());
         rate.values().removeIf(w -> w[0] < now / 60);
-        queued.values().removeIf(q -> q.get() == 0);
+        // Clave a clave y de forma atómica: un contador que enqueue acaba de obtener (y aún no ha sumado) no se retira.
+        queued.keySet().forEach(k -> queued.computeIfPresent(k, (key, q) -> q.get() == 0 ? null : q));
         motion.purge(now);
     }
 
@@ -260,7 +261,8 @@ public final class BotController implements AutoCloseable {
         long user = userOf(update);
         var queue = queued.computeIfAbsent(user, k -> new AtomicInteger());
         if (queue.incrementAndGet() > MAX_QUEUED_PER_USER) {
-            // Admisión antes de encolar: alguien que pulsa sin parar no retrasa a los demás usuarios de su carril.
+            // Admisión antes de encolar: quien pulsa sin parar no acumula trabajo sin límite en su carril; lo que
+            // sobra se descarta.
             queue.decrementAndGet();
             String callback = update.at("/callback_query/id").asText("");
             if (!callback.isEmpty()) {
@@ -323,6 +325,8 @@ public final class BotController implements AutoCloseable {
             } else if (update.has("edited_message")) {
                 message(update.path("edited_message"), true);
             }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt(); // El bot se está cerrando: no es un error que haya que comunicar.
         } catch (Exception e) {
             // Solo el tipo de error y dónde ocurrió: el mensaje de una excepción puede contener texto del usuario
             // (por ejemplo, «For input string: …»), y los registros no deben guardar nada de lo que escriben.
@@ -334,7 +338,7 @@ public final class BotController implements AutoCloseable {
                     out.text(Target.fresh(chat, false), t.get("error.generic"),
                             new Keyboard().row(t.get("btn.home"), "menu"));
                 } catch (Exception ignored) {
-                    // Sin conexión con Telegram: no hay a quién avisar.
+                    // Tampoco se puede avisar (Telegram o la base de datos no responden): solo queda el registro.
                 }
             }
         }
@@ -362,9 +366,6 @@ public final class BotController implements AutoCloseable {
                     break;
                 }
             }
-            if (t.getCause() == t) {
-                break;
-            }
         }
         return out.toString();
     }
@@ -382,16 +383,16 @@ public final class BotController implements AutoCloseable {
     }
 
     /**
-     * Cuenta una acción del usuario y devuelve {@code true} si supera {@link #rateLimit} en el minuto actual.
+     * Cuenta una acción del usuario en el minuto actual. Devuelve el recuento en lugar de volver a leer el mapa:
+     * {@link #housekeeping()} puede retirar la ventana entretanto desde otro hilo.
      *
      * @param user identificador de Telegram del usuario
-     * @return {@code true} si hay que descartar la acción
+     * @return las acciones del usuario en este minuto, incluida esta (por encima de {@link #rateLimit}, se descarta)
      */
-    private boolean throttled(long user) {
+    private long countAction(long user) {
         long minute = clock.get().getEpochSecond() / 60;
-        long[] window = rate.compute(user, (k, w) -> w == null || w[0] != minute ? new long[] {minute, 1}
-                : new long[] {minute, w[1] + 1});
-        return window[1] > rateLimit;
+        return rate.compute(user, (k, w) -> w == null || w[0] != minute ? new long[] {minute, 1}
+                : new long[] {minute, w[1] + 1})[1];
     }
 
     /**
@@ -430,8 +431,9 @@ public final class BotController implements AutoCloseable {
         Preferences prefs = users.preferences(user);
         users.setBlocked(user, false); // Si había bloqueado el bot, sus alertas y avisos se reanudan.
         var ctx = new Ctx(screens, user, Target.fresh(m.at("/chat/id").asLong(), prefs.plainText()), prefs, null);
-        if (throttled(user)) {
-            if (rate.get(user)[1] == rateLimit + 1) {
+        long actions = countAction(user);
+        if (actions > rateLimit) {
+            if (actions == rateLimit + 1) { // Se avisa una vez por minuto, no a cada mensaje descartado.
                 out.text(ctx.target, ctx.t.get("error.throttled"), ScreenGroup.home(ctx));
             }
             return;
@@ -483,7 +485,7 @@ public final class BotController implements AutoCloseable {
                 m.has("photo"), prefs.plainText());
         var ctx = new Ctx(screens, user, target, prefs, callbackId);
         try {
-            if (throttled(user)) {
+            if (countAction(user) > rateLimit) {
                 ctx.toast = ctx.t.get("error.throttled");
                 return;
             }
@@ -529,7 +531,7 @@ public final class BotController implements AutoCloseable {
      */
     private void command(Ctx ctx, String text) throws Exception {
         String[] parts = text.split("\\s+", 2);
-        String command = parts[0].split("@", 2)[0].toLowerCase();
+        String command = parts[0].split("@", 2)[0].toLowerCase(Locale.ROOT);
         // Lo escrito tras el comando («/camaras A-6», «/incidencias AP-7», «/cerca Getafe»): se busca directamente.
         String arg = parts.length > 1 ? parts[1].strip() : "";
         if (!arg.isEmpty()) {

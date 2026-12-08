@@ -206,7 +206,14 @@ public final class TrafficFeeds implements TrafficSource, AutoCloseable {
                     batch -> replaceRegionalIncidents(EUSKADI_INCIDENTS, batch.rows(), batch.published()));
         }
         // Retira las incidencias autonómicas caducadas aunque ninguna otra fuente se actualice.
-        scheduler.scheduleWithFixedDelay(this::expireRegionalIncidents, 1, 1, TimeUnit.MINUTES);
+        scheduler.scheduleWithFixedDelay(() -> {
+            // Un error no puede escapar: cancelaría en silencio la tarea periódica (véase scheduleLoader).
+            try {
+                expireRegionalIncidents();
+            } catch (RuntimeException e) {
+                log.warn("No se pudieron retirar las incidencias autonómicas caducadas: {}", e.toString());
+            }
+        }, 1, 1, TimeUnit.MINUTES);
         if (enabled("vitoria.enabled", false)) {
             schedule("vitoria", RegionalParsers.VITORIA_URL, 10_800, RegionalParsers::vitoria,
                     batch -> replaceCameras("vitoria", batch.rows()));
@@ -475,7 +482,10 @@ public final class TrafficFeeds implements TrafficSource, AutoCloseable {
                         (System.nanoTime() - begin) / 1_000_000);
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
-            } catch (Exception e) {
+            } catch (Exception | Error e) {
+                // También los Error (un documento enorme que agota la memoria, por ejemplo): si escapan,
+                // scheduleWithFixedDelay cancela la tarea sin registrar nada y la fuente deja de actualizarse para
+                // siempre. Al deshacerse la pila se libera lo que ocupaba el documento y el siguiente intento es viable.
                 var previous = statuses.get(name);
                 statuses.put(name, new FeedStatus(name, false, previous.records(), previous.updated(),
                         e.getClass().getSimpleName() + ": " + e.getMessage()));
