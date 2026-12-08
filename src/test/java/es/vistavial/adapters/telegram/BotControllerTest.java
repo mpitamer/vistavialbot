@@ -719,7 +719,7 @@ class BotControllerTest {
         accept();
         press("segfav:A6:0");
         send("/ajustes");
-        pressLabel("Avisos de cortes: no");
+        pressLabel("Avisos: desactivados");
         assertTrue(users.preferences(USER).warnings());
         api.clear();
         alerts.tick(NOW.atZone(Texts.MADRID));
