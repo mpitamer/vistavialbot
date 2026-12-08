@@ -143,32 +143,7 @@ public final class ImageCache implements ImageProvider {
                 return cached.snapshot;
             }
             try {
-                var response = http.getIfChanged(camera.imageUrl(), cached == null ? null : cached.lastModified,
-                        cached == null ? null : cached.etag, MAX_IMAGE_BYTES);
-                if (response.unchanged()) {
-                    if (cached == null) {
-                        throw new IOException("Respuesta 304 sin imagen previa");
-                    }
-                    // 304: la imagen no ha cambiado; se conserva el mismo array (y su file_id en Telegram).
-                    store(camera.id(), new Entry(cached.snapshot, cached.digest, response.lastModified(),
-                            response.etag(), now));
-                    return cached.snapshot;
-                }
-                if (cached != null && isOlder(response.lastModified(), cached.snapshot.capturedAt(), now)) {
-                    // La red de distribución de la DGT a veces sirve, desde otro nodo, una copia anterior a la que ya
-                    // se tiene. Se conserva la más reciente (con sus validadores) en lugar de retroceder.
-                    store(camera.id(), new Entry(cached.snapshot, cached.digest, cached.lastModified, cached.etag,
-                            now));
-                    return cached.snapshot;
-                }
-                // 200: se decide por el contenido, nunca por la fecha. Dos imágenes distintas pueden compartir
-                // «Last-Modified» (precisión de segundos) y una respuesta puede llegar sin cabeceras.
-                byte[] digest = sha256(response.body());
-                Snapshot snapshot = cached != null && Arrays.equals(digest, cached.digest)
-                        ? cached.snapshot
-                        : decode(response.body(), response.lastModified());
-                store(camera.id(), new Entry(snapshot, digest, response.lastModified(), response.etag(), now));
-                return snapshot;
+                return revalidate(camera, cached, now);
             } catch (IOException e) {
                 if (cached != null && age < STALE_ON_ERROR_MILLIS) {
                     // Misma imagen (mismo array, para reenviarla sin subirla), marcada como respaldo para que el pie
@@ -178,6 +153,45 @@ public final class ImageCache implements ImageProvider {
                 throw e;
             }
         }
+    }
+
+    /**
+     * Pide la imagen al servidor de la cámara, condicionada a la copia en caché si la hay, y guarda el resultado.
+     *
+     * @param camera cámara
+     * @param cached copia en caché, o {@code null}
+     * @param now instante de la consulta, en milisegundos
+     * @return la imagen vigente: la nueva o, si no ha cambiado o la recibida es anterior, la de la caché
+     * @throws IOException si falla la descarga o la imagen no es válida
+     * @throws InterruptedException si se interrumpe la espera
+     */
+    private Snapshot revalidate(Camera camera, Entry cached, long now) throws IOException, InterruptedException {
+        var response = http.getIfChanged(camera.imageUrl(), cached == null ? null : cached.lastModified,
+                cached == null ? null : cached.etag, MAX_IMAGE_BYTES);
+        if (response.unchanged()) {
+            if (cached == null) {
+                throw new IOException("Respuesta 304 sin imagen previa");
+            }
+            // 304: la imagen no ha cambiado; se conserva el mismo array (y su file_id en Telegram).
+            store(camera.id(), new Entry(cached.snapshot, cached.digest, response.lastModified(),
+                    response.etag(), now));
+            return cached.snapshot;
+        }
+        if (cached != null && isOlder(response.lastModified(), cached.snapshot.capturedAt(), now)) {
+            // La red de distribución de la DGT a veces sirve, desde otro nodo, una copia anterior a la que ya
+            // se tiene. Se conserva la más reciente (con sus validadores) en lugar de retroceder.
+            store(camera.id(), new Entry(cached.snapshot, cached.digest, cached.lastModified, cached.etag,
+                    now));
+            return cached.snapshot;
+        }
+        // 200: se decide por el contenido, nunca por la fecha. Dos imágenes distintas pueden compartir
+        // «Last-Modified» (precisión de segundos) y una respuesta puede llegar sin cabeceras.
+        byte[] digest = sha256(response.body());
+        Snapshot snapshot = cached != null && Arrays.equals(digest, cached.digest)
+                ? cached.snapshot
+                : decode(response.body(), response.lastModified());
+        store(camera.id(), new Entry(snapshot, digest, response.lastModified(), response.etag(), now));
+        return snapshot;
     }
 
     /**

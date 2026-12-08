@@ -152,22 +152,29 @@ public final class Views {
         if (text == null || text.isBlank() || !text.equals(text.toUpperCase(Locale.ROOT))) {
             return text == null ? "" : text.strip();
         }
-        var words = SPACES.split(text.strip());
-        var out = new StringBuilder();
+        var out = new ArrayList<String>();
         boolean capitalise = true;
-        for (String word : words) {
-            if (!out.isEmpty()) {
-                out.append(' ');
-            }
-            boolean keep = KEPT_WORD.matcher(word).matches() || word.equals("DGT");
-            String w = keep ? word : word.toLowerCase(Locale.of("es"));
-            if (capitalise && !keep && !w.isEmpty()) {
-                w = Character.toUpperCase(w.charAt(0)) + w.substring(1);
-            }
-            out.append(w);
+        for (String word : SPACES.split(text.strip())) {
+            out.add(sentenceWord(word, capitalise));
             capitalise = word.endsWith(".") || word.endsWith("·");
         }
-        return out.toString();
+        return String.join(" ", out);
+    }
+
+    /**
+     * Una palabra de {@link #sentenceCase}: se conservan las que llevan cifras, las carreteras y «DGT»; las demás pasan
+     * a minúsculas, con la inicial en mayúscula si empiezan frase.
+     *
+     * @param word palabra en mayúsculas, no vacía
+     * @param capitalise la palabra empieza frase
+     * @return la palabra
+     */
+    private static String sentenceWord(String word, boolean capitalise) {
+        if (KEPT_WORD.matcher(word).matches() || word.equals("DGT")) {
+            return word;
+        }
+        String lower = word.toLowerCase(Locale.of("es"));
+        return capitalise ? Character.toUpperCase(lower.charAt(0)) + lower.substring(1) : lower;
     }
 
     // ---------------------------------------------------------------- Cámaras

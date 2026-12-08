@@ -10,8 +10,10 @@ import es.vistavial.domain.Direction;
 import es.vistavial.domain.Region;
 import es.vistavial.domain.RoadQuery;
 import es.vistavial.ports.UserRepository.Preferences;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.function.Predicate;
 
@@ -52,29 +54,12 @@ final class InlineSearch extends ScreenGroup {
         Preferences prefs = users.preferences(user);
         var t = Texts.of(prefs.language());
         var views = new Views(t, screens.clock.get(), prefs.plainText());
-        var results = new ArrayList<Map<String, Object>>();
         var query = RoadQuery.parse(q.path("query").asText(""));
         long now = screens.clock.get().getEpochSecond();
         boolean consent = screens.motion.needsConsent(user, now);
         boolean allowed = prefs.accepted() && !consent && !throttled.test(user);
-        if (allowed && query.isPresent()) {
-            var rq = query.get();
-            // Mismo criterio que en el chat: sentido pedido o, si no se indica, el preferido (y ambos si no hay).
-            Direction d = rq.direction() != null ? rq.direction() : prefs.direction();
-            var found = feeds.cameras().closestByPk(rq.road(), rq.pk(), d);
-            if (found.isEmpty() && d != Direction.BOTH) {
-                found = feeds.cameras().closestByPk(rq.road(), rq.pk(), Direction.BOTH);
-            }
-            for (Camera c : found.stream().limit(10).toList()) {
-                var near = feeds.incidentsAround(c, CameraScreens.CAMERA_INCIDENT_RADIUS_KM);
-                String url = versionedUrl(c.imageUrl(), now);
-                results.add(Map.of("type", "photo", "id", c.id(), "photo_url", url,
-                        "thumbnail_url", url, "title", views.cameraButton(c),
-                        "caption", views.caption(c, null, near, feeds.incidentsUpdated(Region.of(c.point()).orElse(null)),
-                                screens.motion.isPassenger(user, now)),
-                        "parse_mode", "HTML"));
-            }
-        }
+        List<Map<String, Object>> results = allowed && query.isPresent()
+                ? results(user, prefs, views, query.get(), now) : List.of();
         var answer = new LinkedHashMap<String, Object>();
         answer.put("inline_query_id", q.path("id").asText());
         answer.put("results", results);
@@ -87,6 +72,36 @@ final class InlineSearch extends ScreenGroup {
             answer.put("button", Map.of("text", t.get(hint), "start_parameter", "inline"));
         }
         out.api().call("answerInlineQuery", answer);
+    }
+
+    /**
+     * Fotos de las cámaras más próximas al PK pedido, como resultados del modo inline: hasta 10, del sentido pedido o,
+     * si no se indica, del preferido (y de ambos si no hay ninguna), igual que en el chat.
+     *
+     * @param user usuario que consulta
+     * @param prefs sus preferencias
+     * @param views formato de los pies de foto
+     * @param rq carretera, PK y sentido pedidos
+     * @param now instante actual, en segundos Unix
+     * @return los resultados
+     */
+    private List<Map<String, Object>> results(long user, Preferences prefs, Views views, RoadQuery rq, long now) {
+        Direction d = rq.direction() != null ? rq.direction() : prefs.direction();
+        var found = feeds.cameras().closestByPk(rq.road(), rq.pk(), d);
+        if (found.isEmpty() && d != Direction.BOTH) {
+            found = feeds.cameras().closestByPk(rq.road(), rq.pk(), Direction.BOTH);
+        }
+        boolean passenger = screens.motion.isPassenger(user, now);
+        var results = new ArrayList<Map<String, Object>>();
+        for (Camera c : found.stream().limit(10).toList()) {
+            var near = feeds.incidentsAround(c, CameraScreens.CAMERA_INCIDENT_RADIUS_KM);
+            String url = versionedUrl(c.imageUrl(), now);
+            Instant updated = feeds.incidentsUpdated(Region.of(c.point()).orElse(null));
+            results.add(Map.of("type", "photo", "id", c.id(), "photo_url", url, "thumbnail_url", url,
+                    "title", views.cameraButton(c), "caption", views.caption(c, null, near, updated, passenger),
+                    "parse_mode", "HTML"));
+        }
+        return results;
     }
 
     /**

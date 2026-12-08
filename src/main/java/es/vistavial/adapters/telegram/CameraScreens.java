@@ -256,16 +256,35 @@ final class CameraScreens extends ScreenGroup {
         }
         if (found.isEmpty()) {
             roadRanges(ctx, roadKey);
-            return;
+        } else {
+            showClosest(ctx, roadKey, pk, requested == null && direction == Direction.BOTH, direction, found);
         }
+    }
+
+    /**
+     * Muestra las cámaras más próximas a un PK: la única que hay, una lista si hay varias empatadas o, si puede elegir
+     * sentido y hay otra cámara en el mismo punto del sentido contrario, las dos. Si la más próxima está a más de
+     * 500 m del PK pedido, se avisa.
+     *
+     * @param ctx contexto de la acción
+     * @param roadKey clave de la carretera
+     * @param pk punto kilométrico buscado
+     * @param anyDirection el usuario no pidió sentido y se busca en ambos
+     * @param direction sentido de la búsqueda
+     * @param found cámaras empatadas en el PK más próximo, al menos una
+     * @throws Exception si Telegram rechaza el envío o falla la red
+     */
+    private void showClosest(Ctx ctx, String roadKey, double pk, boolean anyDirection, Direction direction,
+            List<Camera> found) throws Exception {
+        var t = ctx.t;
         double distance = Math.abs(found.getFirst().pk() - pk);
         if (distance > 0.5) {
             ctx.toast = t.get("toast.closestPk", t.pk(found.getFirst().pk()));
         }
-        if (found.size() == 1 && requested == null && direction == Direction.BOTH) {
+        if (found.size() == 1 && anyDirection) {
             // Si hay cámara del otro sentido en el mismo punto, se ofrece elegir.
             Camera only = found.getFirst();
-            var pair = catalog.opposite(only).filter(o -> Math.abs(o.pk() - only.pk()) < 0.5);
+            var pair = feeds.cameras().opposite(only).filter(o -> Math.abs(o.pk() - only.pk()) < 0.5);
             if (pair.isPresent()) {
                 pkList(ctx, roadKey, pk, Direction.BOTH, 0, List.of(only, pair.get()));
                 return;
