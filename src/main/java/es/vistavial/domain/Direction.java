@@ -9,8 +9,7 @@ import java.util.Locale;
 /**
  * Sentido de circulación respecto al punto kilométrico.
  *
- * <p>{@link #UP} (creciente) significa que el PK aumenta al circular; {@link #DOWN} (decreciente), que disminuye.
- * Los nombres de las constantes se guardan en la base de datos, por lo que no deben cambiar.
+ * <p>{@link #UP} (creciente) significa que el PK aumenta al circular; {@link #DOWN} (decreciente), que disminuye. Los nombres de las constantes se guardan en la base de datos, por lo que no deben cambiar.
  */
 public enum Direction {
     /** Creciente: el PK aumenta en el sentido de la marcha. */
@@ -64,9 +63,7 @@ public enum Direction {
     /**
      * Indica si un elemento con este sentido debe mostrarse cuando el usuario pide {@code requested}.
      *
-     * <p>Un elemento sin sentido publicado ({@link #UNKNOWN}, como las cámaras del Servei Català de Trànsit) puede
-     * enfocar cualquiera de los dos, así que se muestra siempre: ocultarlo dejaría sin cámaras a quien prefiere un
-     * sentido concreto.
+     * <p>Un elemento sin sentido publicado ({@link #UNKNOWN}, como las cámaras del Servei Català de Trànsit) puede enfocar cualquiera de los dos, así que se muestra siempre: ocultarlo dejaría sin cámaras a quien prefiere un sentido concreto.
      *
      * @param requested sentido que pide el usuario
      * @return {@code true} si el elemento se debe mostrar

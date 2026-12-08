@@ -15,8 +15,7 @@ import java.util.Map;
 import java.util.function.Predicate;
 
 /**
- * Índice espacial inmutable basado en una rejilla de 0,2° de lado (en España, unos 22 km de norte a sur y unos 17 de
- * este a oeste).
+ * Índice espacial inmutable basado en una rejilla de 0,2° de lado (en España, unos 22 km de norte a sur y unos 17 de este a oeste).
  *
  * <p>Suficiente para unos pocos miles de elementos: una búsqueda solo recorre las celdas que cubren el radio pedido.
  *
@@ -81,8 +80,7 @@ public final class GeoGrid<T extends Located> {
      * Elementos a {@code radiusKm} o menos de {@code center}, ordenados por distancia.
      *
      * @param center punto de referencia
-     * @param radiusKm radio de búsqueda en kilómetros; debe ser finito (con uno infinito, el recorrido de celdas no
-     *                 terminaría)
+     * @param radiusKm radio de búsqueda en kilómetros; debe ser finito (con uno infinito, el recorrido de celdas no terminaría)
      * @param filter condición que deben cumplir los elementos
      * @return los elementos encontrados, del más cercano al más lejano
      */

@@ -42,27 +42,16 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * Entrada de la conversación del bot: recibe cada actualización de Telegram, la reparte en el carril de su usuario,
- * aplica los límites de uso y decide qué pantalla mostrar.
+ * Entrada de la conversación del bot: recibe cada actualización de Telegram, la reparte en el carril de su usuario, aplica los límites de uso y decide qué pantalla mostrar.
  *
  * <h2>Pantallas</h2>
- * Las pantallas están repartidas en grupos, uno por cada parte del menú, reunidos en {@link Screens}:
- * {@link MenuScreens} (menú, ayuda, modo acompañante), {@link CameraScreens} (cámaras, ficha y álbumes),
- * {@link NearbyScreens} («Cerca de mí», paneles y rutas), {@link IncidentScreens}, {@link AccidentScreens} (accidentes
- * y la cámara más próxima a cada uno), {@link FavoriteScreens} (favoritos y grupos), {@link AlertScreens} (alertas
- * programadas y entrega de alertas y avisos), {@link SettingsScreens} e {@link InlineSearch} (modo inline). Esta clase
- * no compone pantallas: interpreta comandos, textos y botones y los dirige al grupo que corresponde. Solo atiende ella
- * misma la confirmación del modo acompañante ({@code pax}), que repite la acción pendiente.
+ * Las pantallas están repartidas en grupos, uno por cada parte del menú, reunidos en {@link Screens}: {@link MenuScreens} (menú, ayuda, modo acompañante), {@link CameraScreens} (cámaras, ficha y álbumes), {@link NearbyScreens} («Cerca de mí», paneles y rutas), {@link IncidentScreens}, {@link AccidentScreens} (accidentes y la cámara más próxima a cada uno), {@link FavoriteScreens} (favoritos y grupos), {@link AlertScreens} (alertas programadas y entrega de alertas y avisos), {@link SettingsScreens} e {@link InlineSearch} (modo inline). Esta clase no compone pantallas: interpreta comandos, textos y botones y los dirige al grupo que corresponde. Solo atiende ella misma la confirmación del modo acompañante ({@code pax}), que repite la acción pendiente.
  *
  * <h2>Concurrencia</h2>
- * Las actualizaciones de un mismo usuario se procesan en orden en un hilo virtual dedicado («carril»), mientras que
- * las de usuarios distintos se atienden en paralelo. El estado de cada conversación ({@link Session}) solo se toca
- * desde el carril de su usuario.
+ * Las actualizaciones de un mismo usuario se procesan en orden en un hilo virtual dedicado («carril»), mientras que las de usuarios distintos se atienden en paralelo. El estado de cada conversación ({@link Session}) solo se toca desde el carril de su usuario.
  *
  * <h2>Navegación</h2>
- * Al pulsar un botón se edita el mensaje que lo contiene en lugar de enviar otro, para no llenar el chat. Toda
- * pantalla ofrece «‹ Atrás» y «🏠 Menú» (las pruebas lo comprueban tras cada acción). Las preguntas que esperan un
- * texto (un PK, una hora, un nombre) se guardan en {@link Session#prompt} y se descartan al pulsar cualquier botón.
+ * Al pulsar un botón se edita el mensaje que lo contiene en lugar de enviar otro, para no llenar el chat. Toda pantalla ofrece «‹ Atrás» y «🏠 Menú» (las pruebas lo comprueban tras cada acción). Las preguntas que esperan un texto (un PK, una hora, un nombre) se guardan en {@link Session#prompt} y se descartan al pulsar cualquier botón.
  *
  * <h2>Acciones de los botones</h2>
  * Cada botón lleva una acción corta con argumentos separados por «:», con el prefijo de versión de {@link Keyboard}:
@@ -70,49 +59,28 @@ import org.slf4j.LoggerFactory;
  *   <caption>Acciones</caption>
  *   <tr><th>Acción</th><th>Pantalla</th></tr>
  *   <tr><td>{@code menu}, {@code help}, {@code set}</td><td>menú principal, ayuda, ajustes</td></tr>
- *   <tr><td>{@code types}, {@code grp:GRUPO:pág}, {@code road:VÍA[:pág]}</td><td>tipos de vía, carreteras,
- *       tramos</td></tr>
- *   <tr><td>{@code rng:VÍA:pk}, {@code rl:VÍA:pk:SENTIDO:pág}, {@code pk:VÍA:pk:SENTIDO:pág},
- *       {@code rnp:VÍA[:pág]}</td><td>sentido de un tramo, cámaras de un tramo, cámaras de un PK, cámaras sin
- *       PK</td></tr>
- *   <tr><td>{@code cam|nx|pv|op|map|fav+|inc5:ID}</td><td>cámara: ver o actualizar, siguiente, anterior, otro
- *       sentido, mapa, guardar, incidencias cercanas</td></tr>
- *   <tr><td>{@code album[:desde[:VERSIÓN]]}, {@code segfav:VÍA:pk}</td><td>álbum de la última lista (por bloques de
- *       10), guardar un tramo</td></tr>
- *   <tr><td>{@code loc[:VOLVER]}, {@code near}, {@code mun:CÓDIGO}, {@code panels}</td><td>pedir ubicación (y
- *       adónde vuelve «Atrás»), cerca de ti, cerca de un municipio elegido de una lista, paneles</td></tr>
- *   <tr><td>{@code inc}, {@code iprov:pág}, {@code iroads:pág}, {@code isearch}</td><td>menú de incidencias,
- *       provincias, carreteras, búsqueda</td></tr>
+ *   <tr><td>{@code types}, {@code grp:GRUPO:pág}, {@code road:VÍA[:pág]}</td><td>tipos de vía, carreteras, tramos</td></tr>
+ *   <tr><td>{@code rng:VÍA:pk}, {@code rl:VÍA:pk:SENTIDO:pág}, {@code pk:VÍA:pk:SENTIDO:pág}, {@code rnp:VÍA[:pág]}</td><td>sentido de un tramo, cámaras de un tramo, cámaras de un PK, cámaras sin PK</td></tr>
+ *   <tr><td>{@code cam|nx|pv|op|map|fav+|inc5:ID}</td><td>cámara: ver o actualizar, siguiente, anterior, otro sentido, mapa, guardar, incidencias cercanas</td></tr>
+ *   <tr><td>{@code album[:desde[:VERSIÓN]]}, {@code segfav:VÍA:pk}</td><td>álbum de la última lista (por bloques de 10), guardar un tramo</td></tr>
+ *   <tr><td>{@code loc[:VOLVER]}, {@code near}, {@code mun:CÓDIGO}, {@code panels}</td><td>pedir ubicación (y adónde vuelve «Atrás»), cerca de ti, cerca de un municipio elegido de una lista, paneles</td></tr>
+ *   <tr><td>{@code inc}, {@code iprov:pág}, {@code iroads:pág}, {@code isearch}</td><td>menú de incidencias, provincias, carreteras, búsqueda</td></tr>
  *   <tr><td>{@code ip:PROVINCIA:pág}, {@code ir:VÍA:pág}, {@code iw:pág}, {@code in:pág}, {@code if:pág}</td>
  *       <td>incidencias de una provincia, de una carretera, invernales, cercanas, en los favoritos</td></tr>
- *   <tr><td>{@code acc}, {@code acl}, {@code acn|acf|ace:pág}, {@code acr:VÍA:pág}, {@code acp:PROVINCIA:pág},
- *       {@code acm:CÓDIGO}</td><td>accidentes: elegir zona, pedir ubicación, listas cercana, en favoritos, de España,
- *       de una carretera, de una provincia y de un municipio</td></tr>
- *   <tr><td>{@code ac|acv|aco|acs:CLAVE}</td><td>accidente: foto de la cámara más próxima (o ficha si está lejos), foto
- *       aunque esté lejos, álbum de la zona, guardar la cámara</td></tr>
- *   <tr><td>{@code favs:pág}, {@code fo:ID[:pág]}, {@code fe:ID}, {@code fr:ID}, {@code fd:ID}, {@code fdy:ID},
- *       {@code fall}, {@code fgd:GRUPO}</td><td>favoritos: lista, abrir, ficha, renombrar, confirmar y eliminar, álbum
- *       de todos; deshacer un grupo sin borrar sus favoritos (botón anterior a 1.6.0)</td></tr>
- *   <tr><td>{@code ng:VERSIÓN}, {@code ngl}, {@code ngt:CÁMARA[:VERSIÓN]}, {@code ngc}, {@code gch:pág},
- *       {@code fgm:FAVORITO}, {@code gpk:GRUPO}, {@code gps:N}, {@code gpt}, {@code gp0}</td><td>guardar cámaras
- *       cercanas en un grupo o mover un favorito: marcar, elegir grupo existente, sugerido, nuevo o ninguno</td></tr>
- *   <tr><td>{@code fg:GRUPO[:pág]}, {@code fga:GRUPO}, {@code fgr:GRUPO}, {@code fgx:GRUPO}, {@code fgxy:GRUPO}
- *       </td><td>grupo: ver, álbum, renombrar, confirmar y eliminar con sus favoritos</td></tr>
+ *   <tr><td>{@code acc}, {@code acl}, {@code acn|acf|ace:pág}, {@code acr:VÍA:pág}, {@code acp:PROVINCIA:pág}, {@code acm:CÓDIGO}</td><td>accidentes: elegir zona, pedir ubicación, listas cercana, en favoritos, de España, de una carretera, de una provincia y de un municipio</td></tr>
+ *   <tr><td>{@code ac|acv|aco|acs:CLAVE}</td><td>accidente: foto de la cámara más próxima (o ficha si está lejos), foto aunque esté lejos, álbum de la zona, guardar la cámara</td></tr>
+ *   <tr><td>{@code favs:pág}, {@code fo:ID[:pág]}, {@code fe:ID}, {@code fr:ID}, {@code fd:ID}, {@code fdy:ID}, {@code fall}, {@code fgd:GRUPO}</td><td>favoritos: lista, abrir, ficha, renombrar, confirmar y eliminar, álbum de todos; deshacer un grupo sin borrar sus favoritos (botón anterior a 1.6.0)</td></tr>
+ *   <tr><td>{@code ng:VERSIÓN}, {@code ngl}, {@code ngt:CÁMARA[:VERSIÓN]}, {@code ngc}, {@code gch:pág}, {@code fgm:FAVORITO}, {@code gpk:GRUPO}, {@code gps:N}, {@code gpt}, {@code gp0}</td><td>guardar cámaras cercanas en un grupo o mover un favorito: marcar, elegir grupo existente, sugerido, nuevo o ninguno</td></tr>
+ *   <tr><td>{@code fg:GRUPO[:pág]}, {@code fga:GRUPO}, {@code fgr:GRUPO}, {@code fgx:GRUPO}, {@code fgxy:GRUPO} </td><td>grupo: ver, álbum, renombrar, confirmar y eliminar con sus favoritos</td></tr>
  *   <tr><td>{@code cg:CÁMARA}</td><td>guardar en un grupo la cámara que se está viendo</td></tr>
- *   <tr><td>{@code alerts}, {@code an}, {@code afp:pág}, {@code at:ID[:pág]}, {@code ad}, {@code ady:DÍAS},
- *       {@code adt:DÍA}, {@code atime}, {@code atm:HH:MM}, {@code adel:ID}, {@code alalb:ID}</td><td>alertas: lista,
- *       nueva (favoritos, días, hora), eliminar, álbum de una alerta</td></tr>
+ *   <tr><td>{@code alerts}, {@code an}, {@code afp:pág}, {@code at:ID[:pág]}, {@code ad}, {@code ady:DÍAS}, {@code adt:DÍA}, {@code atime}, {@code atm:HH:MM}, {@code adel:ID}, {@code alalb:ID}</td><td>alertas: lista, nueva (favoritos, días, hora), eliminar, álbum de una alerta</td></tr>
  *   <tr><td>{@code route}, {@code rres}</td><td>nueva ruta, volver al resultado de la última</td></tr>
- *   <tr><td>{@code setr}, {@code setc}, {@code setd}, {@code rad:N}, {@code cnt:N}, {@code pdir:SENTIDO},
- *       {@code warnon}, {@code warnoff}, {@code warn}, {@code lang:IDIOMA}, {@code plain}</td><td>ajustes: pantallas
- *       y cambios ({@code warn}, de una versión anterior, solo muestra los ajustes)</td></tr>
- *   <tr><td>{@code pax}, {@code accept}, {@code noop}</td><td>confirmar modo acompañante, aceptar el aviso de uso,
- *       indicador de página</td></tr>
+ *   <tr><td>{@code setr}, {@code setc}, {@code setd}, {@code rad:N}, {@code cnt:N}, {@code pdir:SENTIDO}, {@code warnon}, {@code warnoff}, {@code warn}, {@code lang:IDIOMA}, {@code plain}</td><td>ajustes: pantallas y cambios ({@code warn}, de una versión anterior, solo muestra los ajustes)</td></tr>
+ *   <tr><td>{@code pax}, {@code accept}, {@code noop}</td><td>confirmar modo acompañante, aceptar el aviso de uso, indicador de página</td></tr>
  * </table>
  * Telegram limita cada acción a 64 bytes; {@link Keyboard} lo comprueba al crear el botón.
  *
- * <p>El recorrido completo de una consulta, desde que llega de Telegram hasta que se envía la foto, está descrito paso
- * a paso en {@code docs/incorporacion.md}.
+ * <p>El recorrido completo de una consulta, desde que llega de Telegram hasta que se envía la foto, está descrito paso a paso en {@code docs/incorporacion.md}.
  */
 public final class BotController implements AutoCloseable {
 
@@ -143,8 +111,7 @@ public final class BotController implements AutoCloseable {
     /** Detector de movimiento (modo acompañante). */
     private final MotionGuard motion = new MotionGuard();
     /**
-     * Carriles de procesamiento, uno por usuario: sus acciones se procesan en orden y las de usuarios distintos, en
-     * paralelo, sin que nadie espere a otro.
+     * Carriles de procesamiento, uno por usuario: sus acciones se procesan en orden y las de usuarios distintos, en paralelo, sin que nadie espere a otro.
      */
     private final UserLanes lanes = new UserLanes();
     /** Estado de la conversación de cada usuario activo. */
@@ -152,8 +119,7 @@ public final class BotController implements AutoCloseable {
     /** Pantallas del bot, agrupadas por parte del menú. */
     private final Screens screens;
     /**
-     * Comandos por nombre, en los dos idiomas. Reciben {@code a[0]}, el comando en minúsculas y sin «@bot», y
-     * {@code a[1]} si el comando llevaba texto detrás.
+     * Comandos por nombre, en los dos idiomas. Reciben {@code a[0]}, el comando en minúsculas y sin «@bot», y {@code a[1]} si el comando llevaba texto detrás.
      */
     private final Map<String, ScreenGroup.Handler> commands = new HashMap<>();
     /** Respuestas del modo inline. */
@@ -219,9 +185,7 @@ public final class BotController implements AutoCloseable {
     }
 
     /**
-     * Libera la memoria de los usuarios inactivos: sesiones sin actividad en {@link #SESSION_IDLE}, contadores de
-     * consultas de minutos pasados y ubicaciones en directo caducadas. Así el consumo no crece con el número total de
-     * usuarios, sino solo con los que están usando el bot.
+     * Libera la memoria de los usuarios inactivos: sesiones sin actividad en {@link #SESSION_IDLE}, contadores de consultas de minutos pasados y ubicaciones en directo caducadas. Así el consumo no crece con el número total de usuarios, sino solo con los que están usando el bot.
      */
     void housekeeping() {
         long now = clock.get().getEpochSecond();
@@ -287,8 +251,7 @@ public final class BotController implements AutoCloseable {
      * @param update actualización recibida de {@code getUpdates}
      */
     public void enqueue(JsonNode update) {
-        // La ubicación en directo se registra al recibirla, antes de encolar: si el usuario tiene un álbum en
-        // preparación, el detector de movimiento ya conoce su velocidad cuando se va a enviar.
+        // La ubicación en directo se registra al recibirla, antes de encolar: si el usuario tiene un álbum en preparación, el detector de movimiento ya conoce su velocidad cuando se va a enviar.
         for (String kind : List.of("message", "edited_message")) {
             JsonNode m = update.path(kind);
             if (m.has("location") && m.at("/chat/type").asText().equals("private")) {
@@ -298,8 +261,7 @@ public final class BotController implements AutoCloseable {
         long user = userOf(update);
         var queue = queued.computeIfAbsent(user, k -> new AtomicInteger());
         if (queue.incrementAndGet() > MAX_QUEUED_PER_USER) {
-            // Admisión antes de encolar: quien pulsa sin parar no acumula trabajo sin límite en su carril; lo que
-            // sobra se descarta.
+            // Admisión antes de encolar: quien pulsa sin parar no acumula trabajo sin límite en su carril; lo que sobra se descarta.
             queue.decrementAndGet();
             String callback = update.at("/callback_query/id").asText("");
             if (!callback.isEmpty()) {
@@ -365,8 +327,7 @@ public final class BotController implements AutoCloseable {
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt(); // El bot se está cerrando: no es un error que haya que comunicar.
         } catch (Exception e) {
-            // Solo el tipo de error y dónde ocurrió: el mensaje de una excepción puede contener texto del usuario
-            // (por ejemplo, «For input string: …»), y los registros no deben guardar nada de lo que escriben.
+            // Solo el tipo de error y dónde ocurrió: el mensaje de una excepción puede contener texto del usuario (por ejemplo, «For input string: …»), y los registros no deben guardar nada de lo que escriben.
             log.warn("Error al procesar la actualización {}: {}", update.path("update_id").asLong(), describe(e));
             long chat = chatOf(update);
             if (chat != 0) {
@@ -382,8 +343,7 @@ public final class BotController implements AutoCloseable {
     }
 
     /**
-     * Describe un error para el registro sin su mensaje: tipo de excepción y primera línea del código del bot donde se
-     * produjo (por ejemplo, {@code NumberFormatException en BotController.action:640}), también de su causa.
+     * Describe un error para el registro sin su mensaje: tipo de excepción y primera línea del código del bot donde se produjo (por ejemplo, {@code NumberFormatException en BotController.action:640}), también de su causa.
      *
      * @param e error
      * @return la descripción, sin datos del usuario
@@ -420,8 +380,7 @@ public final class BotController implements AutoCloseable {
     }
 
     /**
-     * Cuenta una acción del usuario en el minuto actual. Devuelve el recuento en lugar de volver a leer el mapa:
-     * {@link #housekeeping()} puede retirar la ventana entretanto desde otro hilo.
+     * Cuenta una acción del usuario en el minuto actual. Devuelve el recuento en lugar de volver a leer el mapa: {@link #housekeeping()} puede retirar la ventana entretanto desde otro hilo.
      *
      * @param user identificador de Telegram del usuario
      * @return las acciones del usuario en este minuto, incluida esta (por encima de {@link #rateLimit}, se descarta)
@@ -433,8 +392,7 @@ public final class BotController implements AutoCloseable {
     }
 
     /**
-     * Si el mensaje es una ubicación en directo (o una actualización de ella), la registra en el detector de
-     * movimiento.
+     * Si el mensaje es una ubicación en directo (o una actualización de ella), la registra en el detector de movimiento.
      *
      * @param user identificador de Telegram del usuario
      * @param m mensaje recibido
@@ -489,8 +447,7 @@ public final class BotController implements AutoCloseable {
     }
 
     /**
-     * Atiende un mensaje de texto: los botones «Menú» y «Atrás» del teclado de respuesta, un comando o lo que el usuario
-     * escribe (búsquedas y nombres). Un mensaje sin texto (una foto, un sticker…) muestra el menú.
+     * Atiende un mensaje de texto: los botones «Menú» y «Atrás» del teclado de respuesta, un comando o lo que el usuario escribe (búsquedas y nombres). Un mensaje sin texto (una foto, un sticker…) muestra el menú.
      *
      * @param ctx contexto de la acción
      * @param text texto sin espacios alrededor, o vacío
@@ -517,8 +474,7 @@ public final class BotController implements AutoCloseable {
     }
 
     /**
-     * Procesa la pulsación de un botón en línea. Siempre responde a Telegram (aunque sea sin texto) para que el botón
-     * deje de mostrar el indicador de carga. Los botones de versiones anteriores del bot llevan al menú.
+     * Procesa la pulsación de un botón en línea. Siempre responde a Telegram (aunque sea sin texto) para que el botón deje de mostrar el indicador de carga. Los botones de versiones anteriores del bot llevan al menú.
      *
      * @param cb pulsación recibida ({@code callback_query})
      * @throws Exception si Telegram rechaza el envío o falla la red
@@ -570,8 +526,7 @@ public final class BotController implements AutoCloseable {
     // ================================================================ Comandos y texto libre
 
     /**
-     * Ejecuta un comando ({@code /camaras}, {@code /cerca}…), en español o en inglés. Los comandos desconocidos
-     * muestran la ayuda.
+     * Ejecuta un comando ({@code /camaras}, {@code /cerca}…), en español o en inglés. Los comandos desconocidos muestran la ayuda.
      *
      * @param ctx contexto de la acción
      * @param text texto del mensaje, empezando por «/»
@@ -634,8 +589,7 @@ public final class BotController implements AutoCloseable {
     }
 
     /**
-     * Comandos de administración ({@code /stats}, {@code /recargar}); a los demás usuarios se les muestra la ayuda, como
-     * con cualquier comando desconocido.
+     * Comandos de administración ({@code /stats}, {@code /recargar}); a los demás usuarios se les muestra la ayuda, como con cualquier comando desconocido.
      *
      * @param ctx contexto de la acción
      * @param command comando en minúsculas
@@ -653,8 +607,7 @@ public final class BotController implements AutoCloseable {
     }
 
     /**
-     * Interpreta un texto libre: primero como respuesta a la pregunta pendiente (nombre de un favorito, hora de una
-     * alerta, coordenadas, PK…) y, si no hay ninguna, como búsqueda de carretera y PK.
+     * Interpreta un texto libre: primero como respuesta a la pregunta pendiente (nombre de un favorito, hora de una alerta, coordenadas, PK…) y, si no hay ninguna, como búsqueda de carretera y PK.
      *
      * @param ctx contexto de la acción
      * @param text texto escrito por el usuario
@@ -724,8 +677,7 @@ public final class BotController implements AutoCloseable {
     }
 
     /**
-     * Respuesta a «¿Origen?» o «¿Destino?» de una ruta: dos coordenadas separadas por «/» o «;» calculan la ruta
-     * directamente; una sola es el punto pedido. Si no se entiende, se vuelve a preguntar.
+     * Respuesta a «¿Origen?» o «¿Destino?» de una ruta: dos coordenadas separadas por «/» o «;» calculan la ruta directamente; una sola es el punto pedido. Si no se entiende, se vuelve a preguntar.
      *
      * @param ctx contexto de la acción
      * @param prompt {@code route-origin} o {@code route-destination}
@@ -750,8 +702,7 @@ public final class BotController implements AutoCloseable {
     }
 
     /**
-     * Busca cámaras por carretera y PK («A-6 km 20»), solo por carretera («A-6») o, si no es ninguna carretera, por
-     * municipio («Getafe»: lo que hay cerca).
+     * Busca cámaras por carretera y PK («A-6 km 20»), solo por carretera («A-6») o, si no es ninguna carretera, por municipio («Getafe»: lo que hay cerca).
      *
      * @param ctx contexto de la acción
      * @param text texto escrito por el usuario
@@ -807,8 +758,7 @@ public final class BotController implements AutoCloseable {
     // ================================================================ Acciones de botones
 
     /**
-     * Ejecuta la acción de un botón. Las acciones son textos cortos con argumentos separados por «:» (véase la tabla de
-     * la clase); las desconocidas muestran el menú.
+     * Ejecuta la acción de un botón. Las acciones son textos cortos con argumentos separados por «:» (véase la tabla de la clase); las desconocidas muestran el menú.
      *
      * @param ctx contexto de la acción
      * @param action acción sin prefijo de versión
@@ -896,10 +846,7 @@ public final class BotController implements AutoCloseable {
     }
 
     /**
-     * Indica si una incidencia afecta a un favorito: dentro del tramo o, si es una cámara, a 5 km o menos de su PK. Las
-     * cámaras sin punto kilométrico (algunas autonómicas y urbanas) se guardan con PK 0, que no es su posición: para
-     * ellas se mide la distancia desde la cámara, con el mismo margen. Si una cámara guardada con PK 0 no está en el
-     * catálogo, no se considera afectada: no se sabe si ese PK es real.
+     * Indica si una incidencia afecta a un favorito: dentro del tramo o, si es una cámara, a 5 km o menos de su PK. Las cámaras sin punto kilométrico (algunas autonómicas y urbanas) se guardan con PK 0, que no es su posición: para ellas se mide la distancia desde la cámara, con el mismo margen. Si una cámara guardada con PK 0 no está en el catálogo, no se considera afectada: no se sabe si ese PK es real.
      *
      * @param f favorito
      * @param i incidencia
@@ -915,8 +862,7 @@ public final class BotController implements AutoCloseable {
                 return point != null && i.distanceKm(point) <= FAVORITE_MARGIN_KM;
             }
             if (known.isEmpty() && f.lo() == 0 && f.hi() == 0) {
-                // Cámara sin PK (se guarda como PK 0) que aún no está en el catálogo (su fuente no ha cargado o la
-                // cámara se ha retirado): no se sabe dónde está, y tomar el PK 0 daría avisos falsos.
+                // Cámara sin PK (se guarda como PK 0) que aún no está en el catálogo (su fuente no ha cargado o la cámara se ha retirado): no se sabe dónde está, y tomar el PK 0 daría avisos falsos.
                 return false;
             }
         }
@@ -951,8 +897,7 @@ public final class BotController implements AutoCloseable {
     @Override
     public void close() {
         janitor.shutdownNow();
-        // Se terminan las acciones ya recibidas (por ejemplo, guardar un favorito) antes de cerrar la base de datos,
-        // con un plazo para no bloquear el apagado.
+        // Se terminan las acciones ya recibidas (por ejemplo, guardar un favorito) antes de cerrar la base de datos, con un plazo para no bloquear el apagado.
         try {
             lanes.shutdown(Duration.ofSeconds(5));
         } catch (InterruptedException e) {

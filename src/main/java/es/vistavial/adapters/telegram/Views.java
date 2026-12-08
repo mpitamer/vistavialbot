@@ -28,9 +28,7 @@ import java.util.stream.Collectors;
 /**
  * Formato de los mensajes (HTML de Telegram) en el idioma del usuario.
  *
- * <p>Pautas de accesibilidad aplicadas: cada icono va acompañado de texto, el color nunca es la única señal, los
- * textos en mayúsculas de las fuentes se convierten a formato de frase y los mensajes usan líneas cortas con la
- * información más importante al principio.
+ * <p>Pautas de accesibilidad aplicadas: cada icono va acompañado de texto, el color nunca es la única señal, los textos en mayúsculas de las fuentes se convierten a formato de frase y los mensajes usan líneas cortas con la información más importante al principio.
  */
 public final class Views {
 
@@ -71,8 +69,7 @@ public final class Views {
      *
      * @param texts textos del idioma
      * @param now instante de referencia
-     * @param plain lectura simplificada: como los emojis se eliminan, el sentido de los botones de cámara se escribe
-     *              con palabras («creciente») en lugar de con una flecha
+     * @param plain lectura simplificada: como los emojis se eliminan, el sentido de los botones de cámara se escribe con palabras («creciente») en lugar de con una flecha
      */
     public Views(Texts texts, Instant now, boolean plain) {
         this.t = texts;
@@ -91,8 +88,7 @@ public final class Views {
     }
 
     /**
-     * Recorta un texto plano a {@code max} caracteres, terminando en «…». Nunca parte un emoji por la mitad (un par
-     * sustituto UTF-16 cortado haría que Telegram rechazara el mensaje).
+     * Recorta un texto plano a {@code max} caracteres, terminando en «…». Nunca parte un emoji por la mitad (un par sustituto UTF-16 cortado haría que Telegram rechazara el mensaje).
      *
      * @param text texto sin etiquetas HTML (para HTML, véase {@link #shortenHtml(String, int)})
      * @param max  longitud máxima, incluido el «…»
@@ -110,9 +106,7 @@ public final class Views {
     }
 
     /**
-     * Recorta un mensaje HTML a {@code max} caracteres quitando líneas completas del final. Cada línea de los mensajes
-     * del bot abre y cierra sus propias etiquetas, así que el resultado sigue siendo HTML válido. Si la primera línea
-     * ya es demasiado larga, se recorta como texto plano tras quitar sus etiquetas.
+     * Recorta un mensaje HTML a {@code max} caracteres quitando líneas completas del final. Cada línea de los mensajes del bot abre y cierra sus propias etiquetas, así que el resultado sigue siendo HTML válido. Si la primera línea ya es demasiado larga, se recorta como texto plano tras quitar sus etiquetas.
      *
      * @param html mensaje en HTML de Telegram
      * @param max longitud máxima, incluidas las etiquetas
@@ -162,8 +156,7 @@ public final class Views {
     }
 
     /**
-     * Una palabra de {@link #sentenceCase}: se conservan las que llevan cifras, las carreteras y «DGT»; las demás pasan
-     * a minúsculas, con la inicial en mayúscula si empiezan frase.
+     * Una palabra de {@link #sentenceCase}: se conservan las que llevan cifras, las carreteras y «DGT»; las demás pasan a minúsculas, con la inicial en mayúscula si empiezan frase.
      *
      * @param word palabra en mayúsculas, no vacía
      * @param capitalise la palabra empieza frase
@@ -223,8 +216,7 @@ public final class Views {
     }
 
     /**
-     * Sentido de circulación: «⬇️ Decreciente». El destino de la señalización («hacia Bailén») no se muestra: con el PK
-     * y el sentido ya se identifica la cámara, y el destino lejano confunde más que orienta.
+     * Sentido de circulación: «⬇️ Decreciente». El destino de la señalización («hacia Bailén») no se muestra: con el PK y el sentido ya se identifica la cámara, y el destino lejano confunde más que orienta.
      *
      * @param c cámara
      * @return el sentido con icono
@@ -262,8 +254,7 @@ public final class Views {
      *
      * @param c cámara
      * @param capturedAt hora de captura de la imagen, o {@code null} si no se conoce
-     * @param fallback no se pudo comprobar si había una imagen más reciente: se muestra la última disponible y se
-     *                 indica así, en lugar de la hora de consulta, para no presentarla como actual
+     * @param fallback no se pudo comprobar si había una imagen más reciente: se muestra la última disponible y se indica así, en lugar de la hora de consulta, para no presentarla como actual
      * @param nearby incidencias que afectan a la cámara
      * @param incidentsUpdated hora de descarga del parte, o {@code null}
      * @param passenger el usuario confirmó que viaja como acompañante (se indica en el pie)
@@ -292,10 +283,7 @@ public final class Views {
     }
 
     /**
-     * Línea de la hora de la imagen: «🕒 Imagen de las 19:59 · hace 1 min». Si es de respaldo (no se pudo comprobar si
-     * había otra más reciente) o tiene más de {@link #STALE_IMAGE}, lo advierte en lugar de presentarla como actual;
-     * si la fuente no publica la hora de captura, indica la de la consulta. La comparten los pies de cámara y de
-     * accidente.
+     * Línea de la hora de la imagen: «🕒 Imagen de las 19:59 · hace 1 min». Si es de respaldo (no se pudo comprobar si había otra más reciente) o tiene más de {@link #STALE_IMAGE}, lo advierte en lugar de presentarla como actual; si la fuente no publica la hora de captura, indica la de la consulta. La comparten los pies de cámara y de accidente.
      *
      * @param capturedAt hora de captura de la imagen, o {@code null} si no se conoce
      * @param fallback la imagen es la última disponible porque no se pudo comprobar si había otra más reciente
@@ -314,11 +302,7 @@ public final class Views {
     }
 
     /**
-     * Pie de foto de la cámara más próxima a un accidente: primero la ficha completa del accidente
-     * ({@link #incidentCard}, con el icono de corte si obligó a cortar la carretera) y después qué cámara es, su sentido,
-     * a qué distancia está del accidente y la hora de la imagen. A diferencia del pie de una cámara, no repite el
-     * semáforo ni las demás incidencias de la zona: la foto se abre por este accidente. Se recorta, sin romper las
-     * etiquetas, a {@link #CAPTION_LIMIT}.
+     * Pie de foto de la cámara más próxima a un accidente: primero la ficha completa del accidente ({@link #incidentCard}, con el icono de corte si obligó a cortar la carretera) y después qué cámara es, su sentido, a qué distancia está del accidente y la hora de la imagen. A diferencia del pie de una cámara, no repite el semáforo ni las demás incidencias de la zona: la foto se abre por este accidente. Se recorta, sin romper las etiquetas, a {@link #CAPTION_LIMIT}.
      *
      * <pre>
      * 💥 Accidente · A-4 PK 26
@@ -351,8 +335,7 @@ public final class Views {
     }
 
     /**
-     * Distancia de una cámara a un accidente: «en el tramo del accidente» si está dentro (menos de 50 m) o «a 0,8 km
-     * del accidente».
+     * Distancia de una cámara a un accidente: «en el tramo del accidente» si está dentro (menos de 50 m) o «a 0,8 km del accidente».
      *
      * @param km distancia en kilómetros
      * @return el texto
@@ -362,9 +345,7 @@ public final class Views {
     }
 
     /**
-     * Línea de un accidente en las listas: «💥 A-4 PK 26 ⬆️ · Getafe (Madrid) · hace 12 min · 📷 a 0,8 km». El icono
-     * es el de su categoría (⛔ si obligó a cortar la carretera); «hace…» cuenta desde el inicio publicado, y se omite si
-     * la fuente no lo indica; la última parte es la distancia a la cámara que se mostraría al pulsarlo.
+     * Línea de un accidente en las listas: «💥 A-4 PK 26 ⬆️ · Getafe (Madrid) · hace 12 min · 📷 a 0,8 km». El icono es el de su categoría (⛔ si obligó a cortar la carretera); «hace…» cuenta desde el inicio publicado, y se omite si la fuente no lo indica; la última parte es la distancia a la cámara que se mostraría al pulsarlo.
      *
      * @param i accidente
      * @param cameraKm distancia hasta la cámara más próxima, o infinito si no hay ninguna cerca
@@ -386,8 +367,7 @@ public final class Views {
     }
 
     /**
-     * Etiqueta de un accidente para su botón: «💥 A-4 PK 26 ⬆️ · 📷 0,8 km», recortada a 60 caracteres para que quepa
-     * en una fila entera del teclado de un móvil.
+     * Etiqueta de un accidente para su botón: «💥 A-4 PK 26 ⬆️ · 📷 0,8 km», recortada a 60 caracteres para que quepa en una fila entera del teclado de un móvil.
      *
      * @param i accidente
      * @param cameraKm distancia hasta la cámara más próxima, o infinito si no hay ninguna cerca
@@ -399,8 +379,7 @@ public final class Views {
     }
 
     /**
-     * Carretera, PK y sentido de un accidente, sin HTML: «A-4 PK 26 ⬆️» (o con el sentido en palabras en la lectura
-     * simplificada). Si la fuente no publica la carretera, el municipio.
+     * Carretera, PK y sentido de un accidente, sin HTML: «A-4 PK 26 ⬆️» (o con el sentido en palabras en la lectura simplificada). Si la fuente no publica la carretera, el municipio.
      *
      * @param i accidente
      * @return el texto
@@ -411,8 +390,7 @@ public final class Views {
     }
 
     /**
-     * Sentido detrás de un texto: su icono («⬆️») o, en lectura simplificada (que quita los emoji), su nombre
-     * («· creciente»), para que no desaparezca.
+     * Sentido detrás de un texto: su icono («⬆️») o, en lectura simplificada (que quita los emoji), su nombre («· creciente»), para que no desaparezca.
      *
      * @param d sentido
      * @return el sufijo, o cadena vacía si el sentido no se conoce
@@ -596,8 +574,7 @@ public final class Views {
     }
 
     /**
-     * Línea de detalle de una ficha: los códigos DATEX II traducidos (sin repetir el tipo) y la gravedad si es alta.
-     * Comparten línea para que cada ficha ocupe menos.
+     * Línea de detalle de una ficha: los códigos DATEX II traducidos (sin repetir el tipo) y la gravedad si es alta. Comparten línea para que cada ficha ocupe menos.
      *
      * @param i incidencia
      * @return la línea, o cadena vacía
@@ -647,8 +624,7 @@ public final class Views {
     }
 
     /**
-     * Lugar de una incidencia: «Las Rozas de Madrid (Madrid)», solo la provincia o solo el municipio si falta el otro
-     * (o si coinciden), o vacío si la fuente no publica ninguno.
+     * Lugar de una incidencia: «Las Rozas de Madrid (Madrid)», solo la provincia o solo el municipio si falta el otro (o si coinciden), o vacío si la fuente no publica ninguno.
      *
      * @param i incidencia
      * @return el lugar en HTML de Telegram, o cadena vacía

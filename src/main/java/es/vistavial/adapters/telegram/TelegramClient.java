@@ -23,8 +23,7 @@ import java.util.UUID;
 /**
  * Cliente mínimo de la Bot API de Telegram sobre {@link HttpClient} del JDK.
  *
- * <p>Envía JSON o {@code multipart/form-data} (para subir imágenes), aplica {@code retry_after} ante el error 429 y
- * nunca incluye el token en los mensajes de error ni en los registros.
+ * <p>Envía JSON o {@code multipart/form-data} (para subir imágenes), aplica {@code retry_after} ante el error 429 y nunca incluye el token en los mensajes de error ni en los registros.
  */
 public final class TelegramClient implements MessageGateway {
 
@@ -144,8 +143,7 @@ public final class TelegramClient implements MessageGateway {
     }
 
     /**
-     * Espera antes de repetir una petición rechazada: solo se repite si Telegram pide esperar (429), quedan intentos y
-     * la espera es corta.
+     * Espera antes de repetir una petición rechazada: solo se repite si Telegram pide esperar (429), quedan intentos y la espera es corta.
      *
      * @param code código de error
      * @param body cuerpo de la respuesta, o {@code null}
@@ -158,8 +156,7 @@ public final class TelegramClient implements MessageGateway {
         }
         int wait = body == null ? 2 : body.at("/parameters/retry_after").asInt(2);
         if (wait > MAX_RETRY_WAIT_SECONDS) {
-            // Una espera larga no se hace aquí (retendría el carril de un usuario): se informa del error y quien llamó
-            // decide (las alertas, por ejemplo, se reintentan en la siguiente comprobación).
+            // Una espera larga no se hace aquí (retendría el carril de un usuario): se informa del error y quien llamó decide (las alertas, por ejemplo, se reintentan en la siguiente comprobación).
             return -1;
         }
         return 1000L * Math.max(1, wait);
@@ -196,8 +193,7 @@ public final class TelegramClient implements MessageGateway {
     }
 
     /**
-     * Petición {@code multipart/form-data} con los parámetros y los ficheros, referenciados como
-     * {@code attach://nombre}.
+     * Petición {@code multipart/form-data} con los parámetros y los ficheros, referenciados como {@code attach://nombre}.
      *
      * @param method método de la Bot API
      * @param fields parámetros

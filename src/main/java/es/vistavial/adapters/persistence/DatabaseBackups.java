@@ -32,17 +32,9 @@ import org.slf4j.LoggerFactory;
 import org.sqlite.SQLiteConfig;
 
 /**
- * Copias de seguridad automáticas de la base de datos de usuarios: una al día, con el nombre
- * {@code vistavial-AAAA-MM-DD.db}, sin detener el bot. Se conservan las {@code keep} más recientes y se borran las
- * anteriores.
+ * Copias de seguridad automáticas de la base de datos de usuarios: una al día, con el nombre {@code vistavial-AAAA-MM-DD.db}, sin detener el bot. Se conservan las {@code keep} más recientes y se borran las anteriores.
  *
- * <p>Se comprueba cada hora (y un minuto después de arrancar) si falta la copia del día, de modo que un equipo que se
- * apaga por la noche también la hace al encenderse. Cada copia se escribe primero con la extensión {@code .tmp} y se
- * renombra al terminar: una copia interrumpida nunca pasa por buena. Además, cada copia se
- * {@linkplain #valid(Path) comprueba} (que sea una base SQLite íntegra con las tablas del bot) antes de darla por buena,
- * y las antiguas solo se borran cuando la del día es válida: un fichero vacío o dañado con el nombre de hoy se aparta
- * (con la extensión {@code .invalid}) y se rehace, sin que desplace a las copias buenas. Para restaurar una, se detiene el bot y se copia
- * sobre {@code data/vistavial.db} (borrando, si existen, {@code vistavial.db-wal} y {@code vistavial.db-shm}).
+ * <p>Se comprueba cada hora (y un minuto después de arrancar) si falta la copia del día, de modo que un equipo que se apaga por la noche también la hace al encenderse. Cada copia se escribe primero con la extensión {@code .tmp} y se renombra al terminar: una copia interrumpida nunca pasa por buena. Además, cada copia se {@linkplain #valid(Path) comprueba} (que sea una base SQLite íntegra con las tablas del bot) antes de darla por buena, y las antiguas solo se borran cuando la del día es válida: un fichero vacío o dañado con el nombre de hoy se aparta (con la extensión {@code .invalid}) y se rehace, sin que desplace a las copias buenas. Para restaurar una, se detiene el bot y se copia sobre {@code data/vistavial.db} (borrando, si existen, {@code vistavial.db-wal} y {@code vistavial.db-shm}).
  */
 public final class DatabaseBackups implements AutoCloseable {
 
@@ -103,12 +95,10 @@ public final class DatabaseBackups implements AutoCloseable {
     }
 
     /**
-     * Hace la copia del día si aún no existe (o si la que hay no es válida) y, con una copia del día válida, borra las
-     * que sobran.
+     * Hace la copia del día si aún no existe (o si la que hay no es válida) y, con una copia del día válida, borra las que sobran.
      *
      * @return la copia creada, o {@code null} si la del día ya existía y es válida
-     * @throws Exception si no se puede crear la carpeta o escribir la copia, o si la copia nueva no es válida (entonces
-     *                   no se borra ninguna de las anteriores)
+     * @throws Exception si no se puede crear la carpeta o escribir la copia, o si la copia nueva no es válida (entonces no se borra ninguna de las anteriores)
      */
     synchronized Path backupIfDue() throws Exception {
         Files.createDirectories(dir);
@@ -138,8 +128,7 @@ public final class DatabaseBackups implements AutoCloseable {
     }
 
     /**
-     * Indica si un fichero es una copia utilizable de la base de datos del bot: una base SQLite que se puede abrir, que
-     * supera {@code PRAGMA quick_check} y que tiene las tablas del bot.
+     * Indica si un fichero es una copia utilizable de la base de datos del bot: una base SQLite que se puede abrir, que supera {@code PRAGMA quick_check} y que tiene las tablas del bot.
      *
      * @param copy fichero que se comprueba
      * @return {@code true} si es una copia válida

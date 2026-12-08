@@ -22,8 +22,7 @@ import java.util.function.UnaryOperator;
 import java.util.regex.Pattern;
 
 /**
- * Base de los grupos de pantallas: da acceso a los servicios del bot y reúne los elementos comunes a todas las
- * pantallas (la fila «‹ Atrás» / «🏠 Menú», la paginación y la comprobación de que el catálogo ya está cargado).
+ * Base de los grupos de pantallas: da acceso a los servicios del bot y reúne los elementos comunes a todas las pantallas (la fila «‹ Atrás» / «🏠 Menú», la paginación y la comprobación de que el catálogo ya está cargado).
  */
 abstract class ScreenGroup {
 
@@ -90,8 +89,7 @@ abstract class ScreenGroup {
     }
 
     /**
-     * Atiende un botón si su acción es de este grupo. {@link BotController} pregunta a cada grupo por turno; los
-     * prefijos no se repiten entre grupos (lo comprueba una prueba), así que el orden no importa.
+     * Atiende un botón si su acción es de este grupo. {@link BotController} pregunta a cada grupo por turno; los prefijos no se repiten entre grupos (lo comprueba una prueba), así que el orden no importa.
      *
      * @param ctx contexto de la acción
      * @param a acción partida por {@code :}; {@code a[0]} es su prefijo
@@ -111,9 +109,7 @@ abstract class ScreenGroup {
     private static final Pattern PROVINCE_HALVES = Pattern.compile("\\s*/\\s*");
 
     /**
-     * Indica si dos nombres de provincia son la misma, sin distinguir tildes ni mayúsculas y aceptando cualquiera de
-     * las dos mitades de un nombre doble: «Alicante», «ALACANT/ALICANTE» y «Alacant» son la misma provincia. Cada
-     * fuente escribe los nombres a su manera, y el usuario puede buscar por cualquiera de ellos.
+     * Indica si dos nombres de provincia son la misma, sin distinguir tildes ni mayúsculas y aceptando cualquiera de las dos mitades de un nombre doble: «Alicante», «ALACANT/ALICANTE» y «Alacant» son la misma provincia. Cada fuente escribe los nombres a su manera, y el usuario puede buscar por cualquiera de ellos.
      *
      * @param a un nombre
      * @param b otro nombre
@@ -139,8 +135,7 @@ abstract class ScreenGroup {
     }
 
     /**
-     * Pide elegir entre varios municipios que coinciden con lo escrito: los {@link NearbyScreens#MAX_MUNICIPALITIES}
-     * con más habitantes, cada uno con su botón. Si hay más, el mensaje lo dice y sugiere escribir el nombre completo.
+     * Pide elegir entre varios municipios que coinciden con lo escrito: los {@link NearbyScreens#MAX_MUNICIPALITIES} con más habitantes, cada uno con su botón. Si hay más, el mensaje lo dice y sugiere escribir el nombre completo.
      *
      * @param ctx contexto de la acción
      * @param text lo que escribió el usuario

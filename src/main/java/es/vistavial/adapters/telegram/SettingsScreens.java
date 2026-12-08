@@ -51,9 +51,7 @@ final class SettingsScreens extends ScreenGroup {
     }
 
     /**
-     * Pantalla de ajustes: cada botón muestra el valor actual y abre una pantalla con la explicación y las opciones
-     * (radio, cámaras, sentido) o cambia el ajuste directamente (avisos, idioma, lectura simplificada). Ningún botón
-     * es un simple título, para que todo lo que parece pulsable haga algo.
+     * Pantalla de ajustes: cada botón muestra el valor actual y abre una pantalla con la explicación y las opciones (radio, cámaras, sentido) o cambia el ajuste directamente (avisos, idioma, lectura simplificada). Ningún botón es un simple título, para que todo lo que parece pulsable haga algo.
      *
      * @param ctx contexto de la acción
      * @throws Exception si Telegram rechaza el envío o falla la red
@@ -123,17 +121,14 @@ final class SettingsScreens extends ScreenGroup {
     }
 
     /**
-     * Activa o desactiva los avisos. Al activarlos, las incidencias vigentes que ya afectan a los favoritos se dan por
-     * avisadas: solo se notifican las que aparezcan después. Si ya estaban activados, no se marca nada. La pantalla de
-     * ajustes solo se redibuja si la orden llegó desde un mensaje de texto; desde una foto basta la confirmación.
+     * Activa o desactiva los avisos. Al activarlos, las incidencias vigentes que ya afectan a los favoritos se dan por avisadas: solo se notifican las que aparezcan después. Si ya estaban activados, no se marca nada. La pantalla de ajustes solo se redibuja si la orden llegó desde un mensaje de texto; desde una foto basta la confirmación.
      *
      * @param ctx contexto de la acción
      * @param enable {@code true} para activarlos
      * @throws Exception si Telegram rechaza el envío o falla la red
      */
     void setWarnings(Ctx ctx, boolean enable) throws Exception {
-        // Acción idempotente: pulsar dos veces «Desactivar avisos» (o un botón de un mensaje antiguo) siempre los deja
-        // desactivados; nunca los vuelve a activar.
+        // Acción idempotente: pulsar dos veces «Desactivar avisos» (o un botón de un mensaje antiguo) siempre los deja desactivados; nunca los vuelve a activar.
         if (enable && !ctx.prefs.warnings()) {
             var favorites = users.favorites(ctx.user);
             var cameras = feeds.cameras();

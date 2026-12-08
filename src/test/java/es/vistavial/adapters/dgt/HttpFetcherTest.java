@@ -32,8 +32,7 @@ class HttpFetcherTest {
     /** Cabecera {@code If-Modified-Since} recibida en la última petición. */
     private final AtomicReference<String> received = new AtomicReference<>();
     /**
-     * Respuestas de error que dará {@code /flaky}, en orden: código de estado y, opcionalmente, la cabecera
-     * {@code Retry-After}. Cuando se acaban responde 200 con el contenido {@code {7}}.
+     * Respuestas de error que dará {@code /flaky}, en orden: código de estado y, opcionalmente, la cabecera {@code Retry-After}. Cuando se acaban responde 200 con el contenido {@code {7}}.
      */
     private final Deque<String[]> errors = new ConcurrentLinkedDeque<>();
     /** Peticiones recibidas en {@code /flaky}. */
@@ -127,8 +126,7 @@ class HttpFetcherTest {
     }
 
     /**
-     * Un servidor que se cuelga a mitad del cuerpo no bloquea la descarga para siempre: la lectura falla al vencer el
-     * plazo y el hilo queda listo para la siguiente (sin la interrupción con la que se cortó la espera).
+     * Un servidor que se cuelga a mitad del cuerpo no bloquea la descarga para siempre: la lectura falla al vencer el plazo y el hilo queda listo para la siguiente (sin la interrupción con la que se cortó la espera).
      */
     @Test
     void abandonsBodiesThatStopArriving() {

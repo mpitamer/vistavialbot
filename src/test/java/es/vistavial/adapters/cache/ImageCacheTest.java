@@ -120,8 +120,7 @@ class ImageCacheTest {
     }
 
     /**
-     * Ante un fallo puntual del servidor se muestra la última imagen; pasado un tiempo, la cámara deja de estar
-     * disponible.
+     * Ante un fallo puntual del servidor se muestra la última imagen; pasado un tiempo, la cámara deja de estar disponible.
      */
     @Test
     void keepsShowingTheLastImageIfTheServerFailsForAWhile() throws Exception {
@@ -137,8 +136,7 @@ class ImageCacheTest {
     }
 
     /**
-     * Una imagen nueva se muestra aunque tenga la misma fecha que la anterior o llegue sin cabeceras; una imagen
-     * idéntica recibida completa conserva el mismo array (para reenviarla en Telegram sin subirla).
+     * Una imagen nueva se muestra aunque tenga la misma fecha que la anterior o llegue sin cabeceras; una imagen idéntica recibida completa conserva el mismo array (para reenviarla en Telegram sin subirla).
      */
     @Test
     void decidesByContentWhenTheServerSendsTheWholeImage() throws Exception {
@@ -161,9 +159,7 @@ class ImageCacheTest {
     }
 
     /**
-     * Si la red de distribución entrega una copia anterior a la imagen guardada, se sigue mostrando la más reciente;
-     * las imágenes posteriores se aceptan con normalidad, y pasado un tiempo prudencial se acepta lo que publique el
-     * servidor para que la cámara no se quede congelada.
+     * Si la red de distribución entrega una copia anterior a la imagen guardada, se sigue mostrando la más reciente; las imágenes posteriores se aceptan con normalidad, y pasado un tiempo prudencial se acepta lo que publique el servidor para que la cámara no se quede congelada.
      */
     @Test
     void neverGoesBackToAnOlderImage() throws Exception {

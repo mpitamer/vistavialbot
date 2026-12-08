@@ -47,8 +47,7 @@ public final class Main {
     }
 
     /**
-     * Arranca el bot y traduce los errores conocidos en mensajes claros y códigos de salida: 1 para errores de Telegram
-     * o inesperados, 2 para errores de configuración.
+     * Arranca el bot y traduce los errores conocidos en mensajes claros y códigos de salida: 1 para errores de Telegram o inesperados, 2 para errores de configuración.
      *
      * @param args no se usan: la configuración se lee de {@code config/application.properties} y del entorno
      */
@@ -69,11 +68,7 @@ public final class Main {
     }
 
     /**
-     * En Windows, el cliente HTTP del JDK crea un socket local (AF_UNIX) en la carpeta temporal del usuario. Algunos
-     * antivirus o políticas de seguridad lo impiden y la conexión falla con «Unable to establish loopback connection».
-     * Para evitarlo se usa una carpeta propia ({@code data/tmp} o, si la ruta es demasiado larga,
-     * {@code %LOCALAPPDATA%\VistaVial\tmp}) salvo que se indique otra con {@code -Djdk.net.unixdomain.tmpdir}. Debe
-     * ejecutarse antes de abrir cualquier conexión.
+     * En Windows, el cliente HTTP del JDK crea un socket local (AF_UNIX) en la carpeta temporal del usuario. Algunos antivirus o políticas de seguridad lo impiden y la conexión falla con «Unable to establish loopback connection». Para evitarlo se usa una carpeta propia ({@code data/tmp} o, si la ruta es demasiado larga, {@code %LOCALAPPDATA%\VistaVial\tmp}) salvo que se indique otra con {@code -Djdk.net.unixdomain.tmpdir}. Debe ejecutarse antes de abrir cualquier conexión.
      */
     private static void prepareSocketDirectory() {
         if (System.getProperty(SOCKET_DIRECTORY) == null) {
@@ -84,8 +79,7 @@ public final class Main {
     }
 
     /**
-     * Carpetas candidatas para el socket local, por orden: {@code data/tmp} del programa y, si se conoce el perfil
-     * local del usuario, {@code %LOCALAPPDATA%\VistaVial\tmp}.
+     * Carpetas candidatas para el socket local, por orden: {@code data/tmp} del programa y, si se conoce el perfil local del usuario, {@code %LOCALAPPDATA%\VistaVial\tmp}.
      *
      * @param install carpeta de instalación, o {@code null} si no se conoce
      * @param localAppData valor de {@code LOCALAPPDATA}, o {@code null}
@@ -103,8 +97,7 @@ public final class Main {
     }
 
     /**
-     * Primera candidata de ruta corta que se puede crear (la crea si no existe). La ruta de un socket local admite poco
-     * más de 100 caracteres, y el nombre del socket ocupa el resto.
+     * Primera candidata de ruta corta que se puede crear (la crea si no existe). La ruta de un socket local admite poco más de 100 caracteres, y el nombre del socket ocupa el resto.
      *
      * @param candidates carpetas, por orden de preferencia
      * @return la carpeta, o vacío si ninguna sirve
@@ -151,8 +144,7 @@ public final class Main {
     }
 
     /**
-     * Conecta todos los componentes y bloquea el hilo recibiendo actualizaciones hasta que se detiene el bot (Ctrl+C o
-     * cierre de la ventana).
+     * Conecta todos los componentes y bloquea el hilo recibiendo actualizaciones hasta que se detiene el bot (Ctrl+C o cierre de la ventana).
      *
      * @throws Exception si falla la configuración, la conexión con Telegram o la base de datos
      */
@@ -247,8 +239,7 @@ public final class Main {
     }
 
     /**
-     * Decide qué hacer con el webhook del bot. Un webhook activo indica que otro despliegue usa este bot: no se le
-     * quita sin permiso explícito.
+     * Decide qué hacer con el webhook del bot. Un webhook activo indica que otro despliegue usa este bot: no se le quita sin permiso explícito.
      *
      * @param webhookUrl dirección del webhook configurado, o vacía si no hay
      * @param allowed la configuración permite quitarlo ({@code telegram.replace.webhook})

@@ -26,10 +26,7 @@ import java.util.regex.Pattern;
 /**
  * Los municipios de España, para buscar lo que hay cerca de uno por su nombre.
  *
- * <p>La lista va incluida en el programa ({@code municipios.tsv}): la relación oficial del INE, con las coordenadas y
- * los nombres en otras lenguas de Wikidata (dominio público). La búsqueda no distingue mayúsculas, tildes, guiones ni
- * apóstrofos; admite los nombres en castellano, catalán, euskera y gallego («Donostia», «San Sebastián»); el artículo
- * inicial es opcional («Coruña», «Hospitalet»), y basta con el principio del nombre si tiene al menos 3 letras.
+ * <p>La lista va incluida en el programa ({@code municipios.tsv}): la relación oficial del INE, con las coordenadas y los nombres en otras lenguas de Wikidata (dominio público). La búsqueda no distingue mayúsculas, tildes, guiones ni apóstrofos; admite los nombres en castellano, catalán, euskera y gallego («Donostia», «San Sebastián»); el artículo inicial es opcional («Coruña», «Hospitalet»), y basta con el principio del nombre si tiene al menos 3 letras.
  */
 public final class Municipalities {
 
@@ -106,9 +103,7 @@ public final class Municipalities {
     }
 
     /**
-     * Lee la lista: una línea por municipio con sus campos separados por tabuladores (código, nombre, provincia,
-     * latitud, longitud, habitantes y, si los hay, otros nombres separados por {@code |}). Las líneas en blanco y las
-     * que empiezan por {@code #} se ignoran.
+     * Lee la lista: una línea por municipio con sus campos separados por tabuladores (código, nombre, provincia, latitud, longitud, habitantes y, si los hay, otros nombres separados por {@code |}). Las líneas en blanco y las que empiezan por {@code #} se ignoran.
      *
      * @param lines líneas de la lista
      * @return los municipios
@@ -158,8 +153,7 @@ public final class Municipalities {
     }
 
     /**
-     * Municipios cuyo nombre coincide con el texto, de más a menos habitantes. Si alguno coincide entero, solo esos;
-     * si no, los que empiezan por el texto (de 3 letras o más).
+     * Municipios cuyo nombre coincide con el texto, de más a menos habitantes. Si alguno coincide entero, solo esos; si no, los que empiezan por el texto (de 3 letras o más).
      *
      * @param text nombre escrito por el usuario
      * @return los municipios encontrados, quizá ninguno

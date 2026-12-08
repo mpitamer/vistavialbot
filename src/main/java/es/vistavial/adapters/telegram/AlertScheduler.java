@@ -42,23 +42,13 @@ import org.slf4j.LoggerFactory;
  *
  * <h2>Garantías de entrega</h2>
  * <ul>
- *   <li>Al revisar un minuto, sus alertas se guardan como <b>entregas pendientes</b> en la misma transacción que el
- *       último minuto revisado: si el bot se detiene entre una cosa y otra, al volver a arrancar se envían igualmente.
- *       Tras un reinicio también se recuperan los minutos en que estuvo parado (como mucho
- *       {@link #MAX_CATCH_UP_MINUTES}).</li>
- *   <li>Cada envío se registra como hecho <b>después</b> de que Telegram lo acepte. Si falla (red, límites de
- *       Telegram), se reintenta en las comprobaciones siguientes hasta {@link #MAX_ATTEMPTS} veces; una alerta pendiente
- *       desde hace más de {@link #PENDING_TTL} ya no se envía. Justo antes de cada envío (después de esperar turno) se
- *       comprueba otra vez que la alerta siga existiendo y no haya caducado.</li>
- *   <li>Una alerta consta de un resumen y de un álbum, y cada parte se registra por separado: si falla el álbum, el
- *       reintento no repite el resumen.</li>
- *   <li>Si Telegram recibe un envío pero la respuesta se pierde por la red, el bot no puede saber si llegó y lo trata
- *       como fallido: puede haber un duplicado, pero nunca una pérdida silenciosa.</li>
- *   <li>Los avisos de incidencias que fallan se reintentan en la comprobación siguiente, aunque no haya parte nuevo,
- *       mientras la incidencia siga activa.</li>
+ *   <li>Al revisar un minuto, sus alertas se guardan como <b>entregas pendientes</b> en la misma transacción que el último minuto revisado: si el bot se detiene entre una cosa y otra, al volver a arrancar se envían igualmente. Tras un reinicio también se recuperan los minutos en que estuvo parado (como mucho {@link #MAX_CATCH_UP_MINUTES}).</li>
+ *   <li>Cada envío se registra como hecho <b>después</b> de que Telegram lo acepte. Si falla (red, límites de Telegram), se reintenta en las comprobaciones siguientes hasta {@link #MAX_ATTEMPTS} veces; una alerta pendiente desde hace más de {@link #PENDING_TTL} ya no se envía. Justo antes de cada envío (después de esperar turno) se comprueba otra vez que la alerta siga existiendo y no haya caducado.</li>
+ *   <li>Una alerta consta de un resumen y de un álbum, y cada parte se registra por separado: si falla el álbum, el reintento no repite el resumen.</li>
+ *   <li>Si Telegram recibe un envío pero la respuesta se pierde por la red, el bot no puede saber si llegó y lo trata como fallido: puede haber un duplicado, pero nunca una pérdida silenciosa.</li>
+ *   <li>Los avisos de incidencias que fallan se reintentan en la comprobación siguiente, aunque no haya parte nuevo, mientras la incidencia siga activa.</li>
  *   <li>Si un usuario bloquea el bot, sus alertas y avisos se suspenden (no se borran) hasta que vuelva a escribir.</li>
- *   <li>Cambios de hora: en marzo, las alertas programadas en la hora que no existe (02:00–02:59) se envían al pasar
- *       a las 03:00; en octubre, las de la hora que se repite se envían solo la primera vez.</li>
+ *   <li>Cambios de hora: en marzo, las alertas programadas en la hora que no existe (02:00–02:59) se envían al pasar a las 03:00; en octubre, las de la hora que se repite se envían solo la primera vez.</li>
  * </ul>
  */
 public final class AlertScheduler implements AutoCloseable {
@@ -75,9 +65,7 @@ public final class AlertScheduler implements AutoCloseable {
     /** Como mucho se recuperan los minutos de los últimos 10 min (por ejemplo, tras suspender el equipo). */
     static final int MAX_CATCH_UP_MINUTES = 10;
     /**
-     * Retroceso del reloj a partir del cual el último minuto revisado se da por erróneo y se sigue desde la hora actual
-     * (si no, no se revisaría ninguna alerta hasta volver a alcanzarlo). Es mayor que la hora repetida de octubre, en
-     * la que sí hay que esperar para no enviar dos veces las alertas de esa hora.
+     * Retroceso del reloj a partir del cual el último minuto revisado se da por erróneo y se sigue desde la hora actual (si no, no se revisaría ninguna alerta hasta volver a alcanzarlo). Es mayor que la hora repetida de octubre, en la que sí hay que esperar para no enviar dos veces las alertas de esa hora.
      */
     static final Duration MAX_CLOCK_BACK = Duration.ofHours(2);
     /** Intentos de entrega de una alerta o aviso antes de desistir. */
@@ -152,15 +140,13 @@ public final class AlertScheduler implements AutoCloseable {
     }
 
     /**
-     * Crea el programador con un repartidor de entregas propio (las pruebas ejecutan cada entrega en el acto o la
-     * retienen).
+     * Crea el programador con un repartidor de entregas propio (las pruebas ejecutan cada entrega en el acto o la retienen).
      *
      * @param users repositorio de usuarios
      * @param feeds fuentes de tráfico
      * @param bot bot que compone y envía los mensajes
      * @param clock reloj
-     * @param dispatcher ejecuta cada entrega en el carril de su usuario, para que muchas alertas a la misma hora se
-     *                   envíen en paralelo sin retrasar la revisión del minuto siguiente
+     * @param dispatcher ejecuta cada entrega en el carril de su usuario, para que muchas alertas a la misma hora se envíen en paralelo sin retrasar la revisión del minuto siguiente
      */
     AlertScheduler(UserRepository users, TrafficSource feeds, BotController bot, Supplier<Instant> clock,
             BiConsumer<Long, Runnable> dispatcher) {
@@ -185,10 +171,7 @@ public final class AlertScheduler implements AutoCloseable {
     /**
      * Ejecuta una comprobación para el instante indicado (público para las pruebas).
      *
-     * <p>Se revisa cada minuto una sola vez, aunque la comprobación se ejecute cada 15 s, y se recuperan los minutos
-     * que se hayan saltado (equipo ocupado, suspendido o bot reiniciado), como mucho los {@link #MAX_CATCH_UP_MINUTES}
-     * últimos. Si el reloj retrocede más de {@link #MAX_CLOCK_BACK}, se sigue desde el minuto actual. Después se envían
-     * las entregas pendientes y los avisos de incidencias, y cada 6 h se purga el registro de envíos.
+     * <p>Se revisa cada minuto una sola vez, aunque la comprobación se ejecute cada 15 s, y se recuperan los minutos que se hayan saltado (equipo ocupado, suspendido o bot reiniciado), como mucho los {@link #MAX_CATCH_UP_MINUTES} últimos. Si el reloj retrocede más de {@link #MAX_CLOCK_BACK}, se sigue desde el minuto actual. Después se envían las entregas pendientes y los avisos de incidencias, y cada 6 h se purga el registro de envíos.
      *
      * @param now instante de la comprobación, en hora de Madrid
      */
@@ -219,8 +202,7 @@ public final class AlertScheduler implements AutoCloseable {
     }
 
     /**
-     * Registra como pendientes las alertas programadas en los minutos de {@code (from, to]} y guarda {@code to} como
-     * último minuto revisado, todo en una transacción.
+     * Registra como pendientes las alertas programadas en los minutos de {@code (from, to]} y guarda {@code to} como último minuto revisado, todo en una transacción.
      *
      * @param from último minuto ya revisado (excluido)
      * @param to minuto actual (incluido)
@@ -246,8 +228,7 @@ public final class AlertScheduler implements AutoCloseable {
     }
 
     /**
-     * Encola las entregas pendientes que no estén ya en curso. Descarta las ya enviadas, las demasiado antiguas y las de
-     * alertas que el usuario ha borrado mientras esperaban.
+     * Encola las entregas pendientes que no estén ya en curso. Descarta las ya enviadas, las demasiado antiguas y las de alertas que el usuario ha borrado mientras esperaban.
      *
      * @param now instante actual, en segundos Unix
      */
@@ -283,12 +264,7 @@ public final class AlertScheduler implements AutoCloseable {
     /**
      * Envía avisos de nuevas incidencias graves (cortes, accidentes) en los favoritos de los usuarios suscritos.
      *
-     * <p>Se calcula para todos cada vez que cambia el parte (de cualquier fuente: {@link TrafficSource#incidentsRevision()})
-     * y, en cada comprobación, para los usuarios cuyo último aviso falló. Solo cuentan las incidencias de datos actuales
-     * ({@link TrafficSource#currentIncidents}, con {@link #MAX_INCIDENT_AGE}): no se avisa con información caducada. Cada
-     * incidencia se avisa una vez por nivel ({@link Incident#warningLevel()}), también si la publican dos fuentes
-     * ({@link TrafficSource#sameAs}): si empeora, se vuelve a avisar. Cada mensaje muestra hasta
-     * {@link #MAX_WARNINGS_PER_MESSAGE} fichas y resume el resto («… y N más»), que se dan igualmente por avisadas.
+     * <p>Se calcula para todos cada vez que cambia el parte (de cualquier fuente: {@link TrafficSource#incidentsRevision()}) y, en cada comprobación, para los usuarios cuyo último aviso falló. Solo cuentan las incidencias de datos actuales ({@link TrafficSource#currentIncidents}, con {@link #MAX_INCIDENT_AGE}): no se avisa con información caducada. Cada incidencia se avisa una vez por nivel ({@link Incident#warningLevel()}), también si la publican dos fuentes ({@link TrafficSource#sameAs}): si empeora, se vuelve a avisar. Cada mensaje muestra hasta {@link #MAX_WARNINGS_PER_MESSAGE} fichas y resume el resto («… y N más»), que se dan igualmente por avisadas.
      *
      * @param now instante actual
      */
@@ -327,8 +303,7 @@ public final class AlertScheduler implements AutoCloseable {
     }
 
     /**
-     * Borra los intentos fallidos de avisos cuyas incidencias ya no se publican: no se volverán a intentar, y sin esto
-     * sus contadores se acumularían mientras el bot siga en marcha.
+     * Borra los intentos fallidos de avisos cuyas incidencias ya no se publican: no se volverán a intentar, y sin esto sus contadores se acumularían mientras el bot siga en marcha.
      *
      * @param severe incidencias graves vigentes
      */
@@ -347,8 +322,7 @@ public final class AlertScheduler implements AutoCloseable {
     }
 
     /**
-     * Incidencias graves agrupadas por carretera, para comprobar cada favorito solo con las de su carretera. Las cámaras
-     * sin PK se comprueban por distancia con todas.
+     * Incidencias graves agrupadas por carretera, para comprobar cada favorito solo con las de su carretera. Las cámaras sin PK se comprueban por distancia con todas.
      */
     private static final class SevereIncidents {
         /** Incidencias graves de datos actuales, en el orden del parte. */
@@ -447,9 +421,7 @@ public final class AlertScheduler implements AutoCloseable {
             }
         });
         if (!queued) {
-            // Alguna de estas incidencias ya se está avisando en otro envío (de un parte anterior). No se descarta el
-            // resto: el usuario se vuelve a revisar en la comprobación siguiente, cuando aquel envío haya terminado, y
-            // entonces el aviso y las claves registradas se calculan de nuevo con las que sigan pendientes.
+            // Alguna de estas incidencias ya se está avisando en otro envío (de un parte anterior). No se descarta el resto: el usuario se vuelve a revisar en la comprobación siguiente, cuando aquel envío haya terminado, y entonces el aviso y las claves registradas se calculan de nuevo con las que sigan pendientes.
             retryWarnings.add(user);
         }
     }
@@ -480,9 +452,7 @@ public final class AlertScheduler implements AutoCloseable {
     }
 
     /**
-     * Nivel más alto de la incidencia del que ya se avisó al usuario (0 si nunca). Reconoce también las claves de
-     * versiones anteriores, para no repetir avisos al actualizar el bot: {@code event:<situación>} (sin nivel, cuenta
-     * como el máximo), {@code event:<situación>:<nivel>} y {@code event:<situación>:<carretera>:<nivel>}.
+     * Nivel más alto de la incidencia del que ya se avisó al usuario (0 si nunca). Reconoce también las claves de versiones anteriores, para no repetir avisos al actualizar el bot: {@code event:<situación>} (sin nivel, cuenta como el máximo), {@code event:<situación>:<nivel>} y {@code event:<situación>:<carretera>:<nivel>}.
      *
      * @param sent claves {@code event:} ya enviadas al usuario
      * @param id identificador de la incidencia (o de su equivalente en otra fuente)
@@ -508,12 +478,9 @@ public final class AlertScheduler implements AutoCloseable {
     /**
      * Encola una entrega en el carril del usuario y la registra como enviada solo si Telegram la acepta.
      *
-     * <p>Primero espera uno de los {@link #MAX_PARALLEL_DELIVERIES} turnos de entrega y solo después entra en el carril
-     * del usuario: mientras espera turno no ocupa el carril, y lo que el usuario pida entretanto no queda detrás.
+     * <p>Primero espera uno de los {@link #MAX_PARALLEL_DELIVERIES} turnos de entrega y solo después entra en el carril del usuario: mientras espera turno no ocupa el carril, y lo que el usuario pida entretanto no queda detrás.
      *
-     * <p>Se reservan <b>todas</b> sus claves mientras está en cola o enviándose: si alguna ya pertenece a otra entrega
-     * en curso, esta no se encola (evita dos mensajes con la misma incidencia cuando dos partes la seleccionan en
-     * distinto orden).
+     * <p>Se reservan <b>todas</b> sus claves mientras está en cola o enviándose: si alguna ya pertenece a otra entrega en curso, esta no se encola (evita dos mensajes con la misma incidencia cuando dos partes la seleccionan en distinto orden).
      *
      * @param user identificador de Telegram del usuario
      * @param keys    claves de envío que se registran al terminar (una por alerta o por incidencia avisada)
@@ -529,8 +496,7 @@ public final class AlertScheduler implements AutoCloseable {
             }
             inFlight.addAll(ids);
         }
-        // Con las claves ya reservadas: quien la pidió pudo leer los envíos justo antes de que otra entrega con las
-        // mismas claves terminara, y la habría repetido.
+        // Con las claves ya reservadas: quien la pidió pudo leer los envíos justo antes de que otra entrega con las mismas claves terminara, y la habría repetido.
         if (keys.stream().allMatch(k -> users.wasSent(user, k))) {
             synchronized (inFlight) {
                 ids.forEach(inFlight::remove);
@@ -569,8 +535,7 @@ public final class AlertScheduler implements AutoCloseable {
                 }
             }
         };
-        // Como mucho unas cuantas entregas a la vez (no cientos de descargas de golpe). Si hay turno libre se encola ya;
-        // si no, un hilo virtual lo espera (por orden de llegada) sin detener la revisión de las alertas.
+        // Como mucho unas cuantas entregas a la vez (no cientos de descargas de golpe). Si hay turno libre se encola ya; si no, un hilo virtual lo espera (por orden de llegada) sin detener la revisión de las alertas.
         if (freePermit()) {
             dispatch(user, task, ids);
         } else {
@@ -616,9 +581,7 @@ public final class AlertScheduler implements AutoCloseable {
     }
 
     /**
-     * Trata un envío fallido. Si el usuario bloqueó el bot o borró su cuenta (Telegram responde 403), se suspenden sus
-     * alertas y avisos sin borrarlos: se reanudan cuando vuelva a escribir al bot. El resto de errores (red, límites de
-     * Telegram) se registran y se reintentan.
+     * Trata un envío fallido. Si el usuario bloqueó el bot o borró su cuenta (Telegram responde 403), se suspenden sus alertas y avisos sin borrarlos: se reanudan cuando vuelva a escribir al bot. El resto de errores (red, límites de Telegram) se registran y se reintentan.
      *
      * @param user identificador de Telegram del usuario
      * @param e error del envío

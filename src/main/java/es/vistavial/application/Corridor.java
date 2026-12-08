@@ -14,8 +14,7 @@ import java.util.List;
 /**
  * Franja de {@code widthKm} kilómetros a cada lado del segmento recto entre origen y destino.
  *
- * <p>Usa una proyección equirrectangular local, precisa para trayectos de cientos de kilómetros. Los elementos
- * encontrados se ordenan según su avance desde el origen.
+ * <p>Usa una proyección equirrectangular local, precisa para trayectos de cientos de kilómetros. Los elementos encontrados se ordenan según su avance desde el origen.
  *
  * @param origin punto de partida
  * @param destination punto de llegada
@@ -108,8 +107,7 @@ public record Corridor(GeoPoint origin, GeoPoint destination, double widthKm) {
     }
 
     /**
-     * {@code true} si el tramo {@code a}–{@code b} pasa a {@link #widthKm()} o menos del recorrido: lo cruza o se
-     * acerca lo suficiente, aunque sus dos extremos queden fuera de la franja.
+     * {@code true} si el tramo {@code a}–{@code b} pasa a {@link #widthKm()} o menos del recorrido: lo cruza o se acerca lo suficiente, aunque sus dos extremos queden fuera de la franja.
      *
      * @param a un extremo del tramo
      * @param b el otro extremo
@@ -131,8 +129,7 @@ public record Corridor(GeoPoint origin, GeoPoint destination, double widthKm) {
     }
 
     /**
-     * Incidencias que afectan al recorrido, ordenadas del origen al destino: las puntuales dentro de la franja y las
-     * que ocupan un tramo que la cruza o se le acerca.
+     * Incidencias que afectan al recorrido, ordenadas del origen al destino: las puntuales dentro de la franja y las que ocupan un tramo que la cruza o se le acerca.
      *
      * @param incidents incidencias candidatas
      * @return las que afectan al recorrido

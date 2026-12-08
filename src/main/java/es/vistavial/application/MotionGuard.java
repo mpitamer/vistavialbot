@@ -10,10 +10,7 @@ import java.util.concurrent.ConcurrentHashMap;
 /**
  * Estima la velocidad de cada usuario a partir de las actualizaciones de su ubicación en tiempo real.
  *
- * <p>Si la velocidad entre dos muestras consecutivas del mismo mensaje supera {@link #SPEED_LIMIT_KMH}, el usuario se
- * considera en movimiento. El bot no bloquea la información: pide al usuario que confirme que viaja como
- * <b>acompañante</b> (no conduce). La confirmación dura mientras siga compartiendo esa misma ubicación en tiempo real;
- * si empieza a compartir otra, o la anterior caduca, se vuelve a pedir.
+ * <p>Si la velocidad entre dos muestras consecutivas del mismo mensaje supera {@link #SPEED_LIMIT_KMH}, el usuario se considera en movimiento. El bot no bloquea la información: pide al usuario que confirme que viaja como <b>acompañante</b> (no conduce). La confirmación dura mientras siga compartiendo esa misma ubicación en tiempo real; si empieza a compartir otra, o la anterior caduca, se vuelve a pedir.
  */
 public final class MotionGuard {
 
@@ -66,8 +63,7 @@ public final class MotionGuard {
     }
 
     /**
-     * Indica si, desde la muestra anterior, el usuario ha ido más rápido que {@link #SPEED_LIMIT_KMH}. Si la ubicación
-     * en directo anterior ya había terminado, no se compara.
+     * Indica si, desde la muestra anterior, el usuario ha ido más rápido que {@link #SPEED_LIMIT_KMH}. Si la ubicación en directo anterior ya había terminado, no se compara.
      *
      * @param previous muestra anterior de la misma ubicación en directo
      * @param point    posición nueva

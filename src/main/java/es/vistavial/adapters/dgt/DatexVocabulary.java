@@ -14,8 +14,7 @@ import java.util.function.Predicate;
 /**
  * Clasifica los códigos DATEX II de una incidencia en una {@link IncidentType}.
  *
- * <p>Las traducciones de cada código para el usuario están en los ficheros {@code messages_*.properties}, con claves
- * {@code datex.<código>}.
+ * <p>Las traducciones de cada código para el usuario están en los ficheros {@code messages_*.properties}, con claves {@code datex.<código>}.
  */
 public final class DatexVocabulary {
 
@@ -78,8 +77,7 @@ public final class DatexVocabulary {
     }
 
     /**
-     * Elige la categoría de mayor impacto que corresponde a alguno de los códigos (un corte prevalece sobre unas obras,
-     * por ejemplo).
+     * Elige la categoría de mayor impacto que corresponde a alguno de los códigos (un corte prevalece sobre unas obras, por ejemplo).
      *
      * @param codes códigos DATEX II de la incidencia, sin distinguir mayúsculas
      * @return la categoría, o {@link IncidentType#OTHER} si ningún código es conocido

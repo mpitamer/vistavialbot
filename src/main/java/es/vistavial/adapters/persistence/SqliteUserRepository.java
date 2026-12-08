@@ -28,11 +28,7 @@ import java.util.stream.Collectors;
 /**
  * Repositorio de usuarios sobre SQLite (un único fichero local).
  *
- * <p>El esquema se crea y migra automáticamente al arrancar. Todas las operaciones se serializan sobre una única
- * conexión. Para atender a muchos usuarios sin convertir cada pulsación en una escritura en disco, las preferencias
- * se guardan en memoria tras leerlas y el contador de consultas se acumula en memoria: se escribe en bloque con la
- * primera consulta que llega pasado un minuto desde la escritura anterior, y también antes de leer los totales, de
- * hacer una copia de seguridad o de cerrar.
+ * <p>El esquema se crea y migra automáticamente al arrancar. Todas las operaciones se serializan sobre una única conexión. Para atender a muchos usuarios sin convertir cada pulsación en una escritura en disco, las preferencias se guardan en memoria tras leerlas y el contador de consultas se acumula en memoria: se escribe en bloque con la primera consulta que llega pasado un minuto desde la escritura anterior, y también antes de leer los totales, de hacer una copia de seguridad o de cerrar.
  */
 public final class SqliteUserRepository implements UserRepository, AutoCloseable {
 
@@ -91,19 +87,16 @@ public final class SqliteUserRepository implements UserRepository, AutoCloseable
     }
 
     /**
-     * Crea las tablas que falten y migra el esquema hasta {@link #SCHEMA_VERSION} (guardada en {@code user_version}).
-     * Las migraciones se aplican en una sola transacción: si algo falla, la base de datos queda como estaba.
+     * Crea las tablas que falten y migra el esquema hasta {@link #SCHEMA_VERSION} (guardada en {@code user_version}). Las migraciones se aplican en una sola transacción: si algo falla, la base de datos queda como estaba.
      *
      * <ul>
      *   <li>Versión 2: lectura simplificada ({@code plain}) y fecha de alta de los usuarios.</li>
-     *   <li>Versión 3: identificadores de alerta que nunca se reutilizan ({@code AUTOINCREMENT}), usuarios que
-     *       bloquearon el bot ({@code blocked}) y estado del programador de alertas ({@code state}).</li>
+     *   <li>Versión 3: identificadores de alerta que nunca se reutilizan ({@code AUTOINCREMENT}), usuarios que bloquearon el bot ({@code blocked}) y estado del programador de alertas ({@code state}).</li>
      *   <li>Versión 4: grupos de favoritos ({@code fav_groups} y la columna {@code favorites.grp}).</li>
      *   <li>Versión 5: entregas de alertas pendientes ({@code pending_alarms}).</li>
      * </ul>
      *
-     * @throws IllegalStateException si la base de datos es de una versión más nueva del bot: abrirla con esta podría
-     *                               estropearla
+     * @throws IllegalStateException si la base de datos es de una versión más nueva del bot: abrirla con esta podría estropearla
      * @throws SQLException si falla una migración (la transacción se deshace)
      */
     private void migrate() throws SQLException {
@@ -216,10 +209,7 @@ public final class SqliteUserRepository implements UserRepository, AutoCloseable
     }
 
     /**
-     * Migración a la versión 3. SQLite reutiliza el identificador más alto de una tabla sin {@code AUTOINCREMENT}
-     * cuando se borra esa fila: una alerta nueva podía heredar el identificador de una borrada y quedar silenciada si
-     * aquella ya se había enviado ese día. Se reconstruye la tabla con {@code AUTOINCREMENT}, empezando por encima de
-     * cualquier identificador usado antes (también los que solo quedan en el registro de envíos).
+     * Migración a la versión 3. SQLite reutiliza el identificador más alto de una tabla sin {@code AUTOINCREMENT} cuando se borra esa fila: una alerta nueva podía heredar el identificador de una borrada y quedar silenciada si aquella ya se había enviado ese día. Se reconstruye la tabla con {@code AUTOINCREMENT}, empezando por encima de cualquier identificador usado antes (también los que solo quedan en el registro de envíos).
      *
      * @param s sentencia de la conexión, dentro de la transacción de migración
      * @throws SQLException si falla la reconstrucción
@@ -363,9 +353,7 @@ public final class SqliteUserRepository implements UserRepository, AutoCloseable
     }
 
     /**
-     * Lee las preferencias de la base de datos y las guarda en la caché. Va bajo el mismo cerrojo que
-     * {@link #update}: si no, una lectura anterior a un cambio podría guardarse en la caché después de que este la
-     * vaciara, y el valor antiguo se quedaría ahí.
+     * Lee las preferencias de la base de datos y las guarda en la caché. Va bajo el mismo cerrojo que {@link #update}: si no, una lectura anterior a un cambio podría guardarse en la caché después de que este la vaciara, y el valor antiguo se quedaría ahí.
      *
      * @param user identificador de Telegram del usuario
      * @return sus preferencias
@@ -500,8 +488,7 @@ public final class SqliteUserRepository implements UserRepository, AutoCloseable
     }
 
     /**
-     * Grupo del usuario (distinto de {@code except}) cuyo nombre es equivalente a {@code name}: sin distinguir
-     * mayúsculas ni tildes. SQLite solo compara sin mayúsculas en ASCII, así que la comparación se hace aquí.
+     * Grupo del usuario (distinto de {@code except}) cuyo nombre es equivalente a {@code name}: sin distinguir mayúsculas ni tildes. SQLite solo compara sin mayúsculas en ASCII, así que la comparación se hace aquí.
      *
      * @param user identificador de Telegram del usuario
      * @param name nombre buscado
@@ -607,8 +594,7 @@ public final class SqliteUserRepository implements UserRepository, AutoCloseable
     }
 
     /**
-     * Repara los grupos al abrir la base de datos: quita de su grupo los favoritos asignados a un grupo de otro usuario
-     * o inexistente, y une los grupos de un mismo usuario con nombres equivalentes (creados por versiones anteriores).
+     * Repara los grupos al abrir la base de datos: quita de su grupo los favoritos asignados a un grupo de otro usuario o inexistente, y une los grupos de un mismo usuario con nombres equivalentes (creados por versiones anteriores).
      */
     private void repairGroups() {
         execute("update favorites set grp = null where grp is not null and not exists "
@@ -670,8 +656,7 @@ public final class SqliteUserRepository implements UserRepository, AutoCloseable
     }
 
     /**
-     * Borra un favorito y lo quita de las alertas que lo incluían; las que se quedan vacías dejan de tener sentido y
-     * se eliminan. Se llama dentro de una transacción.
+     * Borra un favorito y lo quita de las alertas que lo incluían; las que se quedan vacías dejan de tener sentido y se eliminan. Se llama dentro de una transacción.
      *
      * @param user identificador de Telegram del usuario
      * @param id identificador del favorito
@@ -851,9 +836,7 @@ public final class SqliteUserRepository implements UserRepository, AutoCloseable
     }
 
     /**
-     * Copia completa y coherente de la base de datos en {@code target}, sin detener el bot: SQLite la escribe a partir
-     * de una lectura consistente ({@code VACUUM INTO}), incluido lo que aún está en el registro WAL. Antes se guardan
-     * las consultas acumuladas en memoria.
+     * Copia completa y coherente de la base de datos en {@code target}, sin detener el bot: SQLite la escribe a partir de una lectura consistente ({@code VACUUM INTO}), incluido lo que aún está en el registro WAL. Antes se guardan las consultas acumuladas en memoria.
      *
      * @param target fichero de destino, que no debe existir
      * @throws SQLException si no se puede escribir la copia

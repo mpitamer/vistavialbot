@@ -15,8 +15,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * Recibe actualizaciones con {@code getUpdates} (long polling), adecuado para ejecutar el bot en local sin exponer
- * ningún puerto. Los errores de red se reintentan con espera exponencial (máximo 30 s).
+ * Recibe actualizaciones con {@code getUpdates} (long polling), adecuado para ejecutar el bot en local sin exponer ningún puerto. Los errores de red se reintentan con espera exponencial (máximo 30 s).
  */
 public final class LongPollingSource implements UpdateSource {
 
@@ -70,8 +69,7 @@ public final class LongPollingSource implements UpdateSource {
                 if (e.code() == 401 || e.code() == 404) {
                     throw e;
                 }
-                // 409: otra instancia está leyendo actualizaciones. Al reiniciar el bot, la anterior puede tardar unos
-                // segundos en cerrarse; solo se abandona si el conflicto persiste.
+                // 409: otra instancia está leyendo actualizaciones. Al reiniciar el bot, la anterior puede tardar unos segundos en cerrarse; solo se abandona si el conflicto persiste.
                 if (e.code() == 409 && ++conflicts > MAX_CONFLICTS) {
                     throw e;
                 }
@@ -93,16 +91,14 @@ public final class LongPollingSource implements UpdateSource {
      * @return la espera siguiente, en segundos
      */
     private int pause(int seconds, Exception cause) {
-        // Se registra el código de Telegram (409 = otra instancia, 429 = límite, 5xx = Telegram) para poder
-        // diagnosticar; nunca la URL, que contiene el token.
+        // Se registra el código de Telegram (409 = otra instancia, 429 = límite, 5xx = Telegram) para poder diagnosticar; nunca la URL, que contiene el token.
         String reason = cause instanceof TelegramException t ? "Telegram " + t.code() + ": " + t.description()
                 : cause.getClass().getSimpleName();
         log.warn("Conexión con Telegram interrumpida ({}). Reintento en {} s.", reason, seconds);
         try {
             Thread.sleep(1000L * seconds);
         } catch (InterruptedException e) {
-            // Se detiene el bot durante la espera: se conserva la interrupción y el bucle termina, sin que run() la
-            // propague como si fuera un error.
+            // Se detiene el bot durante la espera: se conserva la interrupción y el bucle termina, sin que run() la propague como si fuera un error.
             Thread.currentThread().interrupt();
         }
         return Math.min(30, seconds * 2);
@@ -114,8 +110,7 @@ public final class LongPollingSource implements UpdateSource {
     }
 
     /**
-     * Detiene la recepción desde otro hilo (por ejemplo, al cerrar la ventana del bot): {@link #run} termina y el
-     * resto de recursos se cierran en orden al salir de su bloque.
+     * Detiene la recepción desde otro hilo (por ejemplo, al cerrar la ventana del bot): {@link #run} termina y el resto de recursos se cierran en orden al salir de su bloque.
      */
     public void stop() {
         running = false;

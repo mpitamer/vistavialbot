@@ -12,9 +12,7 @@ import java.util.List;
 /** Estado efímero de la conversación de un usuario (no se persiste). */
 final class Session {
     /**
-     * Pregunta pendiente que espera un texto: {@code pk}, {@code rename}, {@code group-new}, {@code group-rename},
-     * {@code alarm-time}, {@code incident-search}, {@code route-origin}, {@code route-destination} o {@code accidents}
-     * (ubicación para los accidentes cercanos); vacía si no hay ninguna.
+     * Pregunta pendiente que espera un texto: {@code pk}, {@code rename}, {@code group-new}, {@code group-rename}, {@code alarm-time}, {@code incident-search}, {@code route-origin}, {@code route-destination} o {@code accidents} (ubicación para los accidentes cercanos); vacía si no hay ninguna.
      */
     String prompt = "";
     /** Argumento de la pregunta pendiente (la carretera del PK, el favorito o el grupo que se renombra). */
@@ -34,8 +32,7 @@ final class Session {
     /** Acción que se repite cuando el usuario confirma que viaja como acompañante. */
     String pending = "";
     /**
-     * Versión de {@link #album}: los botones de álbum la llevan, y uno de un mensaje anterior a la lista actual se
-     * reconoce como caducado en lugar de enviar las cámaras de otra lista.
+     * Versión de {@link #album}: los botones de álbum la llevan, y uno de un mensaje anterior a la lista actual se reconoce como caducado en lugar de enviar las cámaras de otra lista.
      */
     int albumSeq;
     /** Destino del botón «Atrás» tras un álbum y en la petición de confirmar el modo acompañante. */
@@ -49,8 +46,7 @@ final class Session {
     /** Cámaras de la última búsqueda «Cerca de mí», entre las que se eligen las que se guardan en un grupo. */
     List<Camera> nearCameras = List.of();
     /**
-     * Versión de {@link #nearCameras}: los botones la llevan y, si se hizo otra búsqueda después, un botón de un
-     * mensaje anterior se reconoce como caducado en lugar de actuar sobre la lista nueva.
+     * Versión de {@link #nearCameras}: los botones la llevan y, si se hizo otra búsqueda después, un botón de un mensaje anterior se reconoce como caducado en lugar de actuar sobre la lista nueva.
      */
     int nearSeq;
     /** Identificadores de las cámaras marcadas para guardarlas en un grupo. */
@@ -58,13 +54,11 @@ final class Session {
     /** Favorito que se va a mover de grupo (0 si se están guardando cámaras cercanas). */
     long groupFavorite;
     /**
-     * Destino de «Atrás» al elegir el grupo cuando se guarda la cámara que se estaba viendo ({@code cam:ID}); vacío en
-     * los demás casos.
+     * Destino de «Atrás» al elegir el grupo cuando se guarda la cámara que se estaba viendo ({@code cam:ID}); vacío en los demás casos.
      */
     String groupBack = "";
     /**
-     * Lista de accidentes, con su página, a la que vuelve «Atrás» desde la foto, la ficha o el álbum de un accidente
-     * ({@code ace:0}, {@code acn:1}…); la elección de zona si aún no se ha abierto ninguna.
+     * Lista de accidentes, con su página, a la que vuelve «Atrás» desde la foto, la ficha o el álbum de un accidente ({@code ace:0}, {@code acn:1}…); la elección de zona si aún no se ha abierto ninguna.
      */
     String accidentBack = "acc";
     /** Última actividad (segundos Unix), para liberar las sesiones inactivas. */

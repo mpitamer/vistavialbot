@@ -19,9 +19,7 @@ import java.util.regex.Pattern;
 public record RoadQuery(String road, double pk, Direction direction) {
 
     /**
-     * Carretera (letras y número, o «N» y número romano), PK opcionalmente precedido de «km» o «pk» y sentido opcional.
-     * El número de la carretera se lee entero (cuantificador posesivo): si no, {@code C-32} se partía en la carretera
-     * C-3 y el PK 2.
+     * Carretera (letras y número, o «N» y número romano), PK opcionalmente precedido de «km» o «pk» y sentido opcional. El número de la carretera se lee entero (cuantificador posesivo): si no, {@code C-32} se partía en la carretera C-3 y el PK 2.
      */
     private static final Pattern QUERY = Pattern.compile(
             "(?iu)^\\s*([a-zñ]{1,5}\\s*-?\\s*\\d++[a-z]?|n\\s*-?\\s*[ivx]{1,4})\\s*(?:,|\\s)?\\s*(?:(?:km|pk|p\\.k\\.)\\s*)?"

@@ -29,8 +29,7 @@ public record GeoPoint(double lat, double lon) {
     }
 
     /**
-     * Distancia en kilómetros desde este punto hasta el segmento recto {@code a}–{@code b}: la distancia al punto del
-     * segmento más próximo. Usa una proyección equirrectangular local, precisa para tramos de decenas de kilómetros.
+     * Distancia en kilómetros desde este punto hasta el segmento recto {@code a}–{@code b}: la distancia al punto del segmento más próximo. Usa una proyección equirrectangular local, precisa para tramos de decenas de kilómetros.
      *
      * @param a un extremo del segmento
      * @param b el otro extremo

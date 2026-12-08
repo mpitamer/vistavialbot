@@ -109,9 +109,7 @@ final class IncidentScreens extends ScreenGroup {
     }
 
     /**
-     * Busca incidencias por carretera (nombre completo, como lo normaliza {@link Roads#key}) o, si no hay ninguna, por
-     * provincia: sin distinguir tildes ni mayúsculas, basta una de las dos formas de un nombre doble o, desde tres
-     * letras, el principio del nombre.
+     * Busca incidencias por carretera (nombre completo, como lo normaliza {@link Roads#key}) o, si no hay ninguna, por provincia: sin distinguir tildes ni mayúsculas, basta una de las dos formas de un nombre doble o, desde tres letras, el principio del nombre.
      *
      * @param ctx contexto de la acción
      * @param text texto escrito por el usuario
@@ -154,8 +152,7 @@ final class IncidentScreens extends ScreenGroup {
      * Lista paginada de incidencias.
      *
      * @param ctx contexto de la acción
-     * @param mode {@code n} cerca de la última ubicación, {@code p} provincia, {@code r} carretera, {@code f} las que
-     *             afectan a los favoritos; cualquier otro valor ({@code w}), vialidad invernal
+     * @param mode {@code n} cerca de la última ubicación, {@code p} provincia, {@code r} carretera, {@code f} las que afectan a los favoritos; cualquier otro valor ({@code w}), vialidad invernal
      * @param filter provincia o carretera según {@code mode} (se ignora en los demás modos)
      * @param page página, desde 0
      * @throws Exception si Telegram rechaza el envío o falla la red

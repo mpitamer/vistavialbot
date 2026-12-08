@@ -15,9 +15,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * Un «carril» por usuario: sus tareas se ejecutan de una en una y en orden, y las de usuarios distintos, en paralelo y
- * sin un número fijo de carriles. Así, alguien que espera una descarga lenta o el turno de envío a Telegram no retrasa
- * a nadie más. Cada carril es un hilo virtual que solo existe mientras su usuario tiene tareas pendientes.
+ * Un «carril» por usuario: sus tareas se ejecutan de una en una y en orden, y las de usuarios distintos, en paralelo y sin un número fijo de carriles. Así, alguien que espera una descarga lenta o el turno de envío a Telegram no retrasa a nadie más. Cada carril es un hilo virtual que solo existe mientras su usuario tiene tareas pendientes.
  */
 final class UserLanes implements AutoCloseable {
 
@@ -92,8 +90,7 @@ final class UserLanes implements AutoCloseable {
             } catch (RuntimeException | StackOverflowError e) {
                 log.warn("Error inesperado al atender a un usuario: {}", e.toString());
             } catch (Error e) {
-                // Sin esto el carril se quedaría «en marcha» sin hilo que lo atienda y el usuario no volvería a recibir
-                // respuesta: se libera para que la próxima tarea lo reanude.
+                // Sin esto el carril se quedaría «en marcha» sin hilo que lo atienda y el usuario no volvería a recibir respuesta: se libera para que la próxima tarea lo reanude.
                 lanes.computeIfPresent(user, (key, lane) -> {
                     lane.running = false;
                     return lane.tasks.isEmpty() ? null : lane;

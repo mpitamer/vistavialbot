@@ -16,8 +16,7 @@ public interface ImageProvider {
      *
      * @param jpeg       bytes JPEG
      * @param capturedAt hora de la imagen según el servidor ({@code Last-Modified}), o {@code null}
-     * @param fallback   no se pudo obtener una imagen nueva (falló la red o el servidor, o la imagen recibida era
-     *                   ilegible o negra) y esta es la última válida que se tenía
+     * @param fallback   no se pudo obtener una imagen nueva (falló la red o el servidor, o la imagen recibida era ilegible o negra) y esta es la última válida que se tenía
      */
     record Snapshot(byte[] jpeg, Instant capturedAt, boolean fallback) {
 
@@ -43,8 +42,7 @@ public interface ImageProvider {
     Snapshot image(Camera camera) throws IOException, InterruptedException;
 
     /**
-     * Como {@link #image(Camera)}, pero con {@code refresh} se comprueba en el servidor si hay una imagen más reciente
-     * aunque la de la caché sea de hace pocos segundos (botón «Actualizar»).
+     * Como {@link #image(Camera)}, pero con {@code refresh} se comprueba en el servidor si hay una imagen más reciente aunque la de la caché sea de hace pocos segundos (botón «Actualizar»).
      *
      * @param camera cámara cuya imagen se pide
      * @param refresh {@code true} para comprobar en el servidor si hay una imagen más reciente
@@ -57,8 +55,7 @@ public interface ImageProvider {
     }
 
     /**
-     * Indica si la imagen de la cámara está en caché y {@link #image(Camera)} la devolvería al momento, sin consultar
-     * al servidor. Sirve para no mostrar «enviando foto…» cuando la respuesta va a ser inmediata.
+     * Indica si la imagen de la cámara está en caché y {@link #image(Camera)} la devolvería al momento, sin consultar al servidor. Sirve para no mostrar «enviando foto…» cuando la respuesta va a ser inmediata.
      *
      * @param camera cámara
      * @return {@code true} si se serviría desde la caché sin esperar a la red

@@ -132,8 +132,7 @@ class ApplicationTest {
     }
 
     /**
-     * La ruta incluye un corte que la cruza aunque sus dos extremos queden fuera de la franja, y uno paralelo dentro del
-     * margen; descarta uno paralelo lejano.
+     * La ruta incluye un corte que la cruza aunque sus dos extremos queden fuera de la franja, y uno paralelo dentro del margen; descarta uno paralelo lejano.
      */
     @Test
     void routesIncludeSectionsThatCrossThem() {
@@ -148,8 +147,7 @@ class ApplicationTest {
     }
 
     /**
-     * Un tramo alcanza la ruta si la cruza en cualquier punto (también en diagonal y lejos del centro) o se acerca a
-     * menos del margen; cruzar la prolongación de la ruta, antes del origen o después del destino, no cuenta.
+     * Un tramo alcanza la ruta si la cruza en cualquier punto (también en diagonal y lejos del centro) o se acerca a menos del margen; cruzar la prolongación de la ruta, antes del origen o después del destino, no cuenta.
      */
     @Test
     void sectionsReachTheRouteOnlyWhereItRuns() {
@@ -165,8 +163,7 @@ class ApplicationTest {
     }
 
     /**
-     * El avance se mide sobre el plano proyectado: en una ruta en diagonal, un punto de la esquina avanza según la
-     * proporción real entre grados de longitud y de latitud a esa altura.
+     * El avance se mide sobre el plano proyectado: en una ruta en diagonal, un punto de la esquina avanza según la proporción real entre grados de longitud y de latitud a esa altura.
      */
     @Test
     void measuresProgressAlongTheRoute() {

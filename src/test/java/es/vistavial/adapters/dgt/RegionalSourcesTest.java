@@ -41,8 +41,7 @@ class RegionalSourcesTest {
     }
 
     /**
-     * Gobierno Vasco: accidente con posición, obras con tramo y coordenadas en ambos extremos, obras publicadas solo
-     * con carretera y PK, vehículo averiado y una prueba deportiva que aún no ha empezado (no se incluye).
+     * Gobierno Vasco: accidente con posición, obras con tramo y coordenadas en ambos extremos, obras publicadas solo con carretera y PK, vehículo averiado y una prueba deportiva que aún no ha empezado (no se incluye).
      */
     @Test
     void readsBasqueIncidents() throws Exception {
@@ -76,8 +75,7 @@ class RegionalSourcesTest {
     }
 
     /**
-     * Servei Català de Trànsit: una retención (tipo de registro sin código propio), unas obras con la calzada cortada
-     * y unas obras sin coordenadas. Su sentido es un punto cardinal: no se afirma que afecte a los dos.
+     * Servei Català de Trànsit: una retención (tipo de registro sin código propio), unas obras con la calzada cortada y unas obras sin coordenadas. Su sentido es un punto cardinal: no se afirma que afecte a los dos.
      */
     @Test
     void readsCatalanIncidents() throws Exception {
@@ -107,9 +105,7 @@ class RegionalSourcesTest {
     }
 
     /**
-     * Catálogo de Euskadi en dos páginas: se convierten las coordenadas UTM, se corrige el dominio antiguo de las
-     * imágenes del Gobierno Vasco y se omiten las cámaras sin imagen, con ruta relativa, de servidores que no sirven
-     * imágenes (Bilbao, Vitoria-Gasteiz) y las repetidas por otro organismo.
+     * Catálogo de Euskadi en dos páginas: se convierten las coordenadas UTM, se corrige el dominio antiguo de las imágenes del Gobierno Vasco y se omiten las cámaras sin imagen, con ruta relativa, de servidores que no sirven imágenes (Bilbao, Vitoria-Gasteiz) y las repetidas por otro organismo.
      */
     @Test
     void readsBasqueCameras() throws Exception {
@@ -190,8 +186,7 @@ class RegionalSourcesTest {
     }
 
     /**
-     * Parte combinado: las incidencias autonómicas que repiten una de la DGT se descartan, y las que no tienen
-     * coordenadas se sitúan junto a la cámara de su carretera con el PK más próximo (si está cerca).
+     * Parte combinado: las incidencias autonómicas que repiten una de la DGT se descartan, y las que no tienen coordenadas se sitúan junto a la cámara de su carretera con el PK más próximo (si está cerca).
      */
     @Test
     void combinesRegionalIncidentsWithTheDgtOnes() {
@@ -223,8 +218,7 @@ class RegionalSourcesTest {
     }
 
     /**
-     * Fusión con la DGT: un accidente en el sentido contrario es otro accidente; si alguno de los dos no indica sentido,
-     * o coinciden, es la misma incidencia publicada dos veces.
+     * Fusión con la DGT: un accidente en el sentido contrario es otro accidente; si alguno de los dos no indica sentido, o coinciden, es la misma incidencia publicada dos veces.
      */
     @Test
     void keepsIncidentsInOppositeDirections() {
@@ -240,8 +234,7 @@ class RegionalSourcesTest {
     }
 
     /**
-     * Una incidencia de la DGT caducada que repite una autonómica vigente no la oculta para los avisos: con el parte de
-     * la DGT actual cuenta la versión de la DGT; caducado, la autonómica. Las dos constan como la misma incidencia.
+     * Una incidencia de la DGT caducada que repite una autonómica vigente no la oculta para los avisos: con el parte de la DGT actual cuenta la versión de la DGT; caducado, la autonómica. Las dos constan como la misma incidencia.
      */
     @Test
     void usesTheRegionalCopyWhenTheDgtReportIsStale() {
@@ -265,8 +258,7 @@ class RegionalSourcesTest {
     }
 
     /**
-     * Antigüedad de los datos autonómicos: para decidir si están al día cuenta cuándo se leyeron; para mostrarla, la
-     * fecha de su documento, aunque se acabe de descargar.
+     * Antigüedad de los datos autonómicos: para decidir si están al día cuenta cuándo se leyeron; para mostrarla, la fecha de su documento, aunque se acabe de descargar.
      */
     @Test
     void showsWhenRegionalDataWasPublished() {
@@ -282,8 +274,7 @@ class RegionalSourcesTest {
     }
 
     /**
-     * Repetidos dentro de una fuente autonómica: sin PK, dos incidencias en sitios distintos no se confunden; sin PK ni
-     * posición, cada registro se conserva; el mismo registro publicado dos veces sí se cuenta una vez.
+     * Repetidos dentro de una fuente autonómica: sin PK, dos incidencias en sitios distintos no se confunden; sin PK ni posición, cada registro se conserva; el mismo registro publicado dos veces sí se cuenta una vez.
      */
     @Test
     void keepsDistinctRegionalIncidentsWithoutKilometrePoint() {
@@ -316,8 +307,7 @@ class RegionalSourcesTest {
     }
 
     /**
-     * El catálogo del SCT incluye cámaras de otros organismos: cada una cita el suyo. La de Andorra trae una
-     * descripción compuesta (carretera, PK y lugar) y la urbana de Terrassa se agrupa por municipio.
+     * El catálogo del SCT incluye cámaras de otros organismos: cada una cita el suyo. La de Andorra trae una descripción compuesta (carretera, PK y lugar) y la urbana de Terrassa se agrupa por municipio.
      */
     @Test
     void namesCamerasOfOtherOrganisationsInTheCatalanCatalogue() throws Exception {
@@ -357,8 +347,7 @@ class RegionalSourcesTest {
     }
 
     /**
-     * Caducidad de las incidencias autonómicas: sin contacto correcto durante 30 minutos, o con un documento de más de 2
-     * horas aunque se siga descargando sin errores.
+     * Caducidad de las incidencias autonómicas: sin contacto correcto durante 30 minutos, o con un documento de más de 2 horas aunque se siga descargando sin errores.
      */
     @Test
     void expiresStaleRegionalIncidents() {
@@ -385,9 +374,7 @@ class RegionalSourcesTest {
     }
 
     /**
-     * Un catálogo de Euskadi incompleto se rechaza entero (se conserva el anterior): más páginas que el límite, una
-     * página que dice ser otra o menos elementos de los anunciados. Una última página cuyas cámaras se descartan todas
-     * (sin imagen utilizable) no es un catálogo incompleto.
+     * Un catálogo de Euskadi incompleto se rechaza entero (se conserva el anterior): más páginas que el límite, una página que dice ser otra o menos elementos de los anunciados. Una última página cuyas cámaras se descartan todas (sin imagen utilizable) no es un catálogo incompleto.
      */
     @Test
     void rejectsIncompleteBasqueCatalogues() throws Exception {
@@ -412,8 +399,7 @@ class RegionalSourcesTest {
     }
 
     /**
-     * Un registro autonómico sin identificador recibe uno calculado con sus datos, no con su posición en la situación:
-     * no cambia si la fuente reordena los registros o añade otro.
+     * Un registro autonómico sin identificador recibe uno calculado con sus datos, no con su posición en la situación: no cambia si la fuente reordena los registros o añade otro.
      */
     @Test
     void givesStableIdsToRecordsWithoutOne() {
@@ -429,8 +415,7 @@ class RegionalSourcesTest {
     }
 
     /**
-     * Confianza TLS: se añade la raíz de Izenpe (servidores del Gobierno Vasco), comprobada por su huella, sin perder
-     * ninguna de las autoridades de Java.
+     * Confianza TLS: se añade la raíz de Izenpe (servidores del Gobierno Vasco), comprobada por su huella, sin perder ninguna de las autoridades de Java.
      */
     @Test
     void trustsTheBasqueCertificateAuthorityToo() throws Exception {

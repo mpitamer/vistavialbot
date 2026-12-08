@@ -17,8 +17,7 @@ import java.util.ResourceBundle;
 /**
  * Textos de la interfaz en el idioma del usuario ({@code messages_es.properties}, {@code messages_en.properties}).
  *
- * <p>Los marcadores {@code {0}}, {@code {1}}… se sustituyen literalmente; los argumentos deben llegar ya escapados para
- * HTML cuando proceda (véase {@link Views#html(String)}).
+ * <p>Los marcadores {@code {0}}, {@code {1}}… se sustituyen literalmente; los argumentos deben llegar ya escapados para HTML cuando proceda (véase {@link Views#html(String)}).
  */
 public final class Texts {
 
@@ -84,8 +83,7 @@ public final class Texts {
     }
 
     /**
-     * Texto de {@code key} con los argumentos sustituidos. La sustitución es literal, sin
-     * {@link java.text.MessageFormat}: los apóstrofos no se duplican en los textos.
+     * Texto de {@code key} con los argumentos sustituidos. La sustitución es literal, sin {@link java.text.MessageFormat}: los apóstrofos no se duplican en los textos.
      *
      * @param key clave del texto
      * @param args valores de los marcadores {@code {0}}, {@code {1}}…, en orden

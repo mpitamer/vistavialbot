@@ -19,8 +19,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Pantallas que parten de una ubicación: «Cerca de mí» (cámaras e incidencias cercanas a la ubicación enviada o a un
- * municipio), paneles de mensaje variable y rutas entre dos puntos.
+ * Pantallas que parten de una ubicación: «Cerca de mí» (cámaras e incidencias cercanas a la ubicación enviada o a un municipio), paneles de mensaje variable y rutas entre dos puntos.
  */
 final class NearbyScreens extends ScreenGroup {
 
@@ -65,8 +64,7 @@ final class NearbyScreens extends ScreenGroup {
      * Pide una ubicación con un teclado de respuesta («Enviar mi ubicación», «Atrás», «Menú»).
      *
      * @param ctx contexto de la acción
-     * @param purpose {@code near}, {@code accidents} (para los accidentes cercanos), {@code route-origin} o
-     *                {@code route-destination}
+     * @param purpose {@code near}, {@code accidents} (para los accidentes cercanos), {@code route-origin} o {@code route-destination}
      * @throws Exception si Telegram rechaza el envío o falla la red
      */
     void askLocation(Ctx ctx, String purpose) throws Exception {
@@ -107,8 +105,7 @@ final class NearbyScreens extends ScreenGroup {
     }
 
     /**
-     * Ubicación recibida: origen o destino de una ruta, accidentes cercanos o, por defecto, búsqueda de lo que hay
-     * cerca.
+     * Ubicación recibida: origen o destino de una ruta, accidentes cercanos o, por defecto, búsqueda de lo que hay cerca.
      *
      * @param ctx contexto de la acción
      * @param point ubicación recibida
@@ -145,8 +142,7 @@ final class NearbyScreens extends ScreenGroup {
     // ================================================================ Municipios
 
     /**
-     * Busca un municipio por su nombre y muestra lo que hay cerca de él. Si coinciden varios, se elige entre los más
-     * poblados.
+     * Busca un municipio por su nombre y muestra lo que hay cerca de él. Si coinciden varios, se elige entre los más poblados.
      *
      * @param ctx contexto de la acción
      * @param text nombre escrito por el usuario

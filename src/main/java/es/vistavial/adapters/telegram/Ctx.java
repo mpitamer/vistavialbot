@@ -8,8 +8,7 @@ import es.vistavial.adapters.telegram.Messenger.Target;
 import es.vistavial.ports.UserRepository.Preferences;
 
 /**
- * Contexto de la actualización en curso: quién la envía, dónde se responde, sus preferencias y textos, y el estado de
- * su conversación. Se crea al recibir cada mensaje o pulsación y lo reciben todas las pantallas.
+ * Contexto de la actualización en curso: quién la envía, dónde se responde, sus preferencias y textos, y el estado de su conversación. Se crea al recibir cada mensaje o pulsación y lo reciben todas las pantallas.
  */
 final class Ctx {
     /** Servicios compartidos del bot. */
@@ -57,8 +56,7 @@ final class Ctx {
     }
 
     /**
-     * Contexto para el mismo usuario y destino con las preferencias recién leídas, para redibujar una pantalla después
-     * de cambiarlas.
+     * Contexto para el mismo usuario y destino con las preferencias recién leídas, para redibujar una pantalla después de cambiarlas.
      *
      * @return el nuevo contexto
      */
@@ -76,9 +74,7 @@ final class Ctx {
     }
 
     /**
-     * Confirma la pulsación a Telegram en este momento, con {@code text} como notificación breve (puede estar
-     * vacío). Las acciones que descargan varias imágenes lo hacen al empezar: si esperasen a terminar, el botón se
-     * quedaría «cargando» y Telegram descartaría la respuesta pasados unos segundos.
+     * Confirma la pulsación a Telegram en este momento, con {@code text} como notificación breve (puede estar vacío). Las acciones que descargan varias imágenes lo hacen al empezar: si esperasen a terminar, el botón se quedaría «cargando» y Telegram descartaría la respuesta pasados unos segundos.
      *
      * @param text notificación breve, o cadena vacía
      */
@@ -99,8 +95,7 @@ final class Ctx {
     }
 
     /**
-     * Marca de la opción elegida. En lectura simplificada los emojis se eliminan, así que se usa «✓», que no es un
-     * emoji y los lectores de pantalla leen como «marca de verificación».
+     * Marca de la opción elegida. En lectura simplificada los emojis se eliminan, así que se usa «✓», que no es un emoji y los lectores de pantalla leen como «marca de verificación».
      *
      * @param on {@code true} si la opción está elegida
      * @return la marca seguida de un espacio («✓ » o «✅ »), o cadena vacía si no está elegida

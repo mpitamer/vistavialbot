@@ -25,8 +25,7 @@ import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 /**
- * Alertas programadas («Mi trayecto»): lista, creación en tres pasos (favoritos, días y hora) y entrega de las alertas
- * y de los avisos de incidencias graves que envía {@link AlertScheduler}.
+ * Alertas programadas («Mi trayecto»): lista, creación en tres pasos (favoritos, días y hora) y entrega de las alertas y de los avisos de incidencias graves que envía {@link AlertScheduler}.
  */
 final class AlertScreens extends ScreenGroup {
 
@@ -324,8 +323,7 @@ final class AlertScreens extends ScreenGroup {
     }
 
     /**
-     * Fecha de los datos de incidencias de un trayecto: la más antigua de las zonas que recorre (la DGT y, si pasa por
-     * Cataluña o el País Vasco, la de su organismo), o {@code null} si de alguna no hay datos.
+     * Fecha de los datos de incidencias de un trayecto: la más antigua de las zonas que recorre (la DGT y, si pasa por Cataluña o el País Vasco, la de su organismo), o {@code null} si de alguna no hay datos.
      *
      * @param cameras cámaras del trayecto
      * @return el instante, o {@code null}

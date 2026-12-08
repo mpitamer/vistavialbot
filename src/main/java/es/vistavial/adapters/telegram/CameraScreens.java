@@ -25,8 +25,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * Cámaras: elección por tipo de vía, carretera, tramo de 50 km, sentido o PK; la ficha de cada cámara con su imagen y
- * sus botones; y los álbumes de hasta 10 cámaras.
+ * Cámaras: elección por tipo de vía, carretera, tramo de 50 km, sentido o PK; la ficha de cada cámara con su imagen y sus botones; y los álbumes de hasta 10 cámaras.
  */
 final class CameraScreens extends ScreenGroup {
 
@@ -38,9 +37,7 @@ final class CameraScreens extends ScreenGroup {
     /** Longitud, en km, de los tramos en que se divide una carretera. */
     private static final int RANGE_SIZE = 50;
     /**
-     * Descargas de imágenes simultáneas de un mismo álbum. Con 5, un álbum de 10 cámaras se descarga en dos tandas: casi
-     * todo el beneficio del paralelismo sin lanzar de golpe 10 peticiones por álbum cuando se entregan muchas alertas a
-     * la vez (como mucho 16 entregas simultáneas × 5 = 80 peticiones).
+     * Descargas de imágenes simultáneas de un mismo álbum. Con 5, un álbum de 10 cámaras se descarga en dos tandas: casi todo el beneficio del paralelismo sin lanzar de golpe 10 peticiones por álbum cuando se entregan muchas alertas a la vez (como mucho 16 entregas simultáneas × 5 = 80 peticiones).
      */
     static final int PARALLEL_IMAGE_DOWNLOADS = 5;
 
@@ -138,8 +135,7 @@ final class CameraScreens extends ScreenGroup {
     }
 
     /**
-     * Tramos de 50 km de una carretera con su número de cámaras; deja pendiente la pregunta «escribe un PK». Las
-     * carreteras sin PK (cámaras urbanas) muestran la lista de cámaras paginada.
+     * Tramos de 50 km de una carretera con su número de cámaras; deja pendiente la pregunta «escribe un PK». Las carreteras sin PK (cámaras urbanas) muestran la lista de cámaras paginada.
      *
      * @param ctx contexto de la acción
      * @param roadKey clave de la carretera en el catálogo
@@ -260,8 +256,7 @@ final class CameraScreens extends ScreenGroup {
     }
 
     /**
-     * Busca la cámara más próxima a un PK. Si no hay en el sentido preferido, busca en ambos; si hay cámara en ambos
-     * sentidos del mismo punto, deja elegir.
+     * Busca la cámara más próxima a un PK. Si no hay en el sentido preferido, busca en ambos; si hay cámara en ambos sentidos del mismo punto, deja elegir.
      *
      * @param ctx contexto de la acción
      * @param roadKey clave de la carretera en el catálogo
@@ -293,9 +288,7 @@ final class CameraScreens extends ScreenGroup {
     }
 
     /**
-     * Muestra las cámaras más próximas a un PK: la única que hay, una lista si hay varias empatadas o, si puede elegir
-     * sentido y hay otra cámara en el mismo punto del sentido contrario, las dos. Si la más próxima está a más de
-     * 500 m del PK pedido, se avisa.
+     * Muestra las cámaras más próximas a un PK: la única que hay, una lista si hay varias empatadas o, si puede elegir sentido y hay otra cámara en el mismo punto del sentido contrario, las dos. Si la más próxima está a más de 500 m del PK pedido, se avisa.
      *
      * @param ctx contexto de la acción
      * @param roadKey clave de la carretera
@@ -397,9 +390,7 @@ final class CameraScreens extends ScreenGroup {
     // ================================================================ Ficha de cámara
 
     /**
-     * Teclado de una cámara: PK anterior y siguiente, imagen (actualizar, otro sentido), herramientas (mapa,
-     * incidencias) y navegación general. Como mucho dos botones de texto largo por fila, para que ninguno se recorte en
-     * un móvil, y solo los botones que llevan a algún sitio.
+     * Teclado de una cámara: PK anterior y siguiente, imagen (actualizar, otro sentido), herramientas (mapa, incidencias) y navegación general. Como mucho dos botones de texto largo por fila, para que ninguno se recorte en un móvil, y solo los botones que llevan a algún sitio.
      *
      * @param ctx contexto de la acción
      * @param c cámara
@@ -430,8 +421,7 @@ final class CameraScreens extends ScreenGroup {
     }
 
     /**
-     * Pie de foto de una cámara con las incidencias que la afectan (a menos de 5 km de su tramo o en su mismo tramo de
-     * PK) y la nota pendiente del contexto.
+     * Pie de foto de una cámara con las incidencias que la afectan (a menos de 5 km de su tramo o en su mismo tramo de PK) y la nota pendiente del contexto.
      *
      * @param ctx contexto de la acción
      * @param c cámara
@@ -457,8 +447,7 @@ final class CameraScreens extends ScreenGroup {
     }
 
     /**
-     * Muestra una cámara con su pie de foto y su teclado; si el usuario se desplaza y no ha confirmado que viaja como
-     * acompañante, primero se lo pregunta.
+     * Muestra una cámara con su pie de foto y su teclado; si el usuario se desplaza y no ha confirmado que viaja como acompañante, primero se lo pregunta.
      *
      * @param ctx contexto de la acción
      * @param c cámara
@@ -498,9 +487,7 @@ final class CameraScreens extends ScreenGroup {
     }
 
     /**
-     * Obtiene la imagen de una cámara para enviarla como foto. Si está en caché la respuesta es inmediata y el indicador
-     * «enviando foto…» sobra; si no, el indicador viaja mientras se descarga y este método no vuelve hasta que Telegram
-     * lo ha recibido, para que nunca llegue después de la foto (ni de un mensaje de error).
+     * Obtiene la imagen de una cámara para enviarla como foto. Si está en caché la respuesta es inmediata y el indicador «enviando foto…» sobra; si no, el indicador viaja mientras se descarga y este método no vuelve hasta que Telegram lo ha recibido, para que nunca llegue después de la foto (ni de un mensaje de error).
      *
      * @param ctx contexto de la acción
      * @param c cámara
@@ -531,8 +518,7 @@ final class CameraScreens extends ScreenGroup {
     }
 
     /**
-     * Registra un botón {@code prefijo:idCámara}. Si la cámara ya no está en el catálogo, se avisa y se vuelve a los
-     * tipos de vía.
+     * Registra un botón {@code prefijo:idCámara}. Si la cámara ya no está en el catálogo, se avisa y se vuelve a los tipos de vía.
      *
      * @param prefix prefijo de la acción
      * @param handler lo que hace con la cámara
@@ -632,8 +618,7 @@ final class CameraScreens extends ScreenGroup {
     }
 
     /**
-     * Cambia los botones del mensaje pulsado sin tocar su foto ni su texto (por ejemplo, «Guardada en favoritos» tras
-     * guardar la cámara).
+     * Cambia los botones del mensaje pulsado sin tocar su foto ni su texto (por ejemplo, «Guardada en favoritos» tras guardar la cámara).
      *
      * @param ctx contexto de la acción
      * @param keyboard botones nuevos
@@ -662,8 +647,7 @@ final class CameraScreens extends ScreenGroup {
     }
 
     /**
-     * Guarda la lista de cámaras de la pantalla actual para el botón de álbum y devuelve la acción de ese botón, con la
-     * versión de la lista. Si la lista no ha cambiado, conserva la versión (los botones ya enviados siguen valiendo).
+     * Guarda la lista de cámaras de la pantalla actual para el botón de álbum y devuelve la acción de ese botón, con la versión de la lista. Si la lista no ha cambiado, conserva la versión (los botones ya enviados siguen valiendo).
      *
      * @param ctx contexto de la acción
      * @param cameras cámaras de la pantalla
@@ -679,8 +663,7 @@ final class CameraScreens extends ScreenGroup {
     }
 
     /**
-     * Envía hasta 10 cámaras como álbum. Telegram no admite botones en los álbumes, así que después se envía un
-     * mensaje breve con «Atrás» y «Menú» para no obligar a volver a mensajes anteriores.
+     * Envía hasta 10 cámaras como álbum. Telegram no admite botones en los álbumes, así que después se envía un mensaje breve con «Atrás» y «Menú» para no obligar a volver a mensajes anteriores.
      *
      * @param ctx contexto de la acción
      * @param cameras cámaras
@@ -692,8 +675,7 @@ final class CameraScreens extends ScreenGroup {
     }
 
     /**
-     * Envía las cámaras {@code offset … offset + 9} de la lista como álbum (Telegram admite 10 fotos por álbum). Si
-     * quedan más, el mensaje de navegación ofrece «Siguientes», que envía el bloque siguiente.
+     * Envía las cámaras {@code offset … offset + 9} de la lista como álbum (Telegram admite 10 fotos por álbum). Si quedan más, el mensaje de navegación ofrece «Siguientes», que envía el bloque siguiente.
      *
      * @param ctx contexto de la acción
      * @param cameras cámaras
@@ -755,8 +737,7 @@ final class CameraScreens extends ScreenGroup {
     }
 
     /**
-     * Mensaje tras un álbum: cuántas fotos se enviaron, cuántas no estaban disponibles y, si la lista no cabe en un
-     * álbum, qué parte se ha enviado.
+     * Mensaje tras un álbum: cuántas fotos se enviaron, cuántas no estaban disponibles y, si la lista no cabe en un álbum, qué parte se ha enviado.
      *
      * @param ctx contexto de la acción
      * @param sent fotos enviadas
@@ -779,10 +760,7 @@ final class CameraScreens extends ScreenGroup {
     }
 
     /**
-     * Descarga las imágenes de varias cámaras a la vez, como mucho {@link #PARALLEL_IMAGE_DOWNLOADS} simultáneas. Cada
-     * descarga espera sobre todo a la red (una ida y vuelta al servidor de la cámara); hacerlas a la vez reduce el
-     * tiempo de un álbum de 10 cámaras de la suma de las 10 esperas a poco más que la más lenta (medido con cámaras
-     * reales de la A-4: de 190–480 ms a unos 65 ms).
+     * Descarga las imágenes de varias cámaras a la vez, como mucho {@link #PARALLEL_IMAGE_DOWNLOADS} simultáneas. Cada descarga espera sobre todo a la red (una ida y vuelta al servidor de la cámara); hacerlas a la vez reduce el tiempo de un álbum de 10 cámaras de la suma de las 10 esperas a poco más que la más lenta (medido con cámaras reales de la A-4: de 190–480 ms a unos 65 ms).
      *
      * @param cameras cámaras, en el orden del álbum
      * @return la imagen de cada cámara en el mismo orden, o {@code null} en las que no están disponibles

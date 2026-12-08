@@ -17,15 +17,12 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Instantánea inmutable de un parte de incidencias: la lista, su fecha de publicación y los índices para buscarlas.
- * Se publica de una vez, de modo que una consulta nunca combina la lista de un parte con el índice o la fecha de otro.
+ * Instantánea inmutable de un parte de incidencias: la lista, su fecha de publicación y los índices para buscarlas. Se publica de una vez, de modo que una consulta nunca combina la lista de un parte con el índice o la fecha de otro.
  *
  * <p>Índices:
  * <ul>
  *   <li>Por posición de inicio, en una {@link GeoGrid}: todas las que tienen posición. Basta para las puntuales.</li>
- *   <li>Por tramo: las incidencias que ocupan un tramo (un corte de 15 km, unas obras largas) se comprueban por su
- *       distancia al tramo, de modo que un punto a mitad del tramo las encuentra aunque esté lejos de su inicio. Cada
- *       tramo guarda su rectángulo envolvente para descartar enseguida los lejanos.</li>
+ *   <li>Por tramo: las incidencias que ocupan un tramo (un corte de 15 km, unas obras largas) se comprueban por su distancia al tramo, de modo que un punto a mitad del tramo las encuentra aunque esté lejos de su inicio. Cada tramo guarda su rectángulo envolvente para descartar enseguida los lejanos.</li>
  *   <li>Por carretera, para buscar las de una carretera sin recorrer todo el parte.</li>
  * </ul>
  */
@@ -114,8 +111,7 @@ public final class IncidentIndex {
     }
 
     /**
-     * Incidencias a {@code radiusKm} o menos de {@code point}, medidos hasta su tramo si lo tienen, ordenadas de más a
-     * menos cercana.
+     * Incidencias a {@code radiusKm} o menos de {@code point}, medidos hasta su tramo si lo tienen, ordenadas de más a menos cercana.
      *
      * @param point punto de referencia
      * @param radiusKm radio de búsqueda en kilómetros

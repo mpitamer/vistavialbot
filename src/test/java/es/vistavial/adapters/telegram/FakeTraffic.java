@@ -70,8 +70,7 @@ final class FakeTraffic implements TrafficSource, ImageProvider {
     }
 
     /**
-     * Todas las autonómicas, también las que repiten una de la DGT, que se usan para avisar si el parte de la DGT ha
-     * caducado (como el parte real); con {@code null}, las del parte filtradas por {@link #current}.
+     * Todas las autonómicas, también las que repiten una de la DGT, que se usan para avisar si el parte de la DGT ha caducado (como el parte real); con {@code null}, las del parte filtradas por {@link #current}.
      */
     volatile List<Incident> regional;
     /** Identificadores de la misma incidencia en la otra fuente. */

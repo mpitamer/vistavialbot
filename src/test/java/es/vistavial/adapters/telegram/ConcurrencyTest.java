@@ -48,8 +48,7 @@ class ConcurrencyTest {
     }
 
     /**
-     * Con el cubo vacío y un envío en segundo plano esperando, la respuesta a un usuario sale antes: el segundo plano
-     * solo usa el ritmo que sobra.
+     * Con el cubo vacío y un envío en segundo plano esperando, la respuesta a un usuario sale antes: el segundo plano solo usa el ritmo que sobra.
      */
     @Test
     void answersUsersBeforeBackgroundSends() throws Exception {

@@ -21,8 +21,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.regex.Pattern;
 
 /**
- * Telegram falso para las pruebas: registra cada llamada y comprueba que cumple las reglas de la Bot API (HTML
- * válido, longitudes máximas, {@code callback_data} de 64 bytes como máximo y botones con texto).
+ * Telegram falso para las pruebas: registra cada llamada y comprueba que cumple las reglas de la Bot API (HTML válido, longitudes máximas, {@code callback_data} de 64 bytes como máximo y botones con texto).
  */
 final class RecordingGateway implements MessageGateway {
 
@@ -137,9 +136,7 @@ final class RecordingGateway implements MessageGateway {
     }
 
     /**
-     * Comprueba que el último mensaje visible enviado desde {@code from} permite volver al menú (botón en línea con la
-     * acción {@code menu} o botón «Menú» en un teclado de respuesta). La única excepción es la bienvenida, que exige
-     * aceptar el aviso de uso.
+     * Comprueba que el último mensaje visible enviado desde {@code from} permite volver al menú (botón en línea con la acción {@code menu} o botón «Menú» en un teclado de respuesta). La única excepción es la bienvenida, que exige aceptar el aviso de uso.
      */
     void assertCanGoHome(int from) {
         var screens = Set.of("sendMessage", "editMessageText", "sendPhoto", "editMessageMedia", "sendVenue");

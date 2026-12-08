@@ -20,9 +20,7 @@ import java.util.regex.Pattern;
 /**
  * Envía y edita mensajes de Telegram aplicando las preferencias de presentación del usuario.
  *
- * <p>Al navegar por los menús se edita el mensaje existente en lugar de enviar otro, para no llenar el chat. Si el
- * usuario activó la «lectura simplificada», se eliminan los emojis de textos y botones: los lectores de pantalla los
- * leen en voz alta («flecha hacia arriba», «círculo rojo»…) y entorpecen la escucha.
+ * <p>Al navegar por los menús se edita el mensaje existente en lugar de enviar otro, para no llenar el chat. Si el usuario activó la «lectura simplificada», se eliminan los emojis de textos y botones: los lectores de pantalla los leen en voz alta («flecha hacia arriba», «círculo rojo»…) y entorpecen la escucha.
  */
 public final class Messenger {
 
@@ -68,8 +66,7 @@ public final class Messenger {
     /** Cliente de la Bot API. */
     private final MessageGateway api;
     /**
-     * {@code file_id} de cada imagen ya subida. La clave es el propio array de la caché de imágenes (los arrays se
-     * comparan por identidad), así que la entrada desaparece sola cuando la imagen caduca y se descarta.
+     * {@code file_id} de cada imagen ya subida. La clave es el propio array de la caché de imágenes (los arrays se comparan por identidad), así que la entrada desaparece sola cuando la imagen caduca y se descarta.
      */
     private final Map<byte[], String> uploaded = Collections.synchronizedMap(new WeakHashMap<>());
 
@@ -107,9 +104,7 @@ public final class Messenger {
     }
 
     /**
-     * Indica si un carácter es parte de un emoji o un símbolo que se quita en lectura simplificada: pictogramas,
-     * selector de variación (U+FE0F), unión (U+200D), tecla (U+20E3), flechas (U+2190–21FF, U+2B00–2BFF), letras de
-     * bandera (U+1F1E6–1F1FF) y viñeta «•» (U+2022).
+     * Indica si un carácter es parte de un emoji o un símbolo que se quita en lectura simplificada: pictogramas, selector de variación (U+FE0F), unión (U+200D), tecla (U+20E3), flechas (U+2190–21FF, U+2B00–2BFF), letras de bandera (U+1F1E6–1F1FF) y viñeta «•» (U+2022).
      *
      * @param cp punto de código
      * @return {@code true} si se quita
@@ -119,8 +114,7 @@ public final class Messenger {
     }
 
     /**
-     * Indica si un carácter es uno de los que acompañan a los emojis: selector de variación (U+FE0F), unión (U+200D),
-     * tecla (U+20E3) o viñeta «•» (U+2022).
+     * Indica si un carácter es uno de los que acompañan a los emojis: selector de variación (U+FE0F), unión (U+200D), tecla (U+20E3) o viñeta «•» (U+2022).
      *
      * @param cp punto de código
      * @return {@code true} si lo es
@@ -226,8 +220,7 @@ public final class Messenger {
     }
 
     /**
-     * Muestra una foto. Si el origen ya es una foto se sustituye ({@code editMessageMedia}); si era un menú de texto,
-     * se envía la foto y se borra el menú para mantener el chat ordenado.
+     * Muestra una foto. Si el origen ya es una foto se sustituye ({@code editMessageMedia}); si era un menú de texto, se envía la foto y se borra el menú para mantener el chat ordenado.
      *
      * @param target destino
      * @param jpeg imagen en JPEG
@@ -281,9 +274,7 @@ public final class Messenger {
     }
 
     /**
-     * Envía una petición con imágenes. Las que ya se subieron antes (la misma imagen de la caché, pedida por otro
-     * usuario) se envían por su {@code file_id}, sin volver a subirlas: con muchos usuarios mirando las mismas cámaras
-     * se ahorra casi todo el tráfico de subida. Si Telegram rechaza un {@code file_id}, se repite subiendo los datos.
+     * Envía una petición con imágenes. Las que ya se subieron antes (la misma imagen de la caché, pedida por otro usuario) se envían por su {@code file_id}, sin volver a subirlas: con muchos usuarios mirando las mismas cámaras se ahorra casi todo el tráfico de subida. Si Telegram rechaza un {@code file_id}, se repite subiendo los datos.
      *
      * @param method método de la Bot API
      * @param fields parámetros, que {@code placer} completa con las referencias de las imágenes
@@ -412,8 +403,7 @@ public final class Messenger {
     }
 
     /**
-     * Empieza a mostrar «enviando foto…» sin esperar a Telegram, para que el indicador viaje mientras se descargan las
-     * imágenes en lugar de retrasar la respuesta una ida y vuelta (unos 60–100 ms).
+     * Empieza a mostrar «enviando foto…» sin esperar a Telegram, para que el indicador viaje mientras se descargan las imágenes en lugar de retrasar la respuesta una ida y vuelta (unos 60–100 ms).
      *
      * @param chatId chat
      * @param action acción de {@code sendChatAction}, p. ej. {@code upload_photo}
@@ -424,9 +414,7 @@ public final class Messenger {
     }
 
     /**
-     * Indicador «enviando foto…» que se envía en paralelo con la preparación de la respuesta (véase
-     * {@link #typingWhile(long, String)}). Antes de enviar la respuesta hay que llamar a {@link #await()}: si el
-     * indicador llegase después de la foto, Telegram lo mostraría unos segundos sobre una respuesta ya enviada.
+     * Indicador «enviando foto…» que se envía en paralelo con la preparación de la respuesta (véase {@link #typingWhile(long, String)}). Antes de enviar la respuesta hay que llamar a {@link #await()}: si el indicador llegase después de la foto, Telegram lo mostraría unos segundos sobre una respuesta ya enviada.
      */
     public static final class Typing {
         /** Hilo que envía el indicador, o {@code null} si no se envía ninguno. */
@@ -457,8 +445,7 @@ public final class Messenger {
     }
 
     /**
-     * Muestra «escribiendo…» o «enviando foto…» mientras se prepara una respuesta lenta y espera la confirmación de
-     * Telegram.
+     * Muestra «escribiendo…» o «enviando foto…» mientras se prepara una respuesta lenta y espera la confirmación de Telegram.
      *
      * @param chatId chat
      * @param action acción de {@code sendChatAction}, p. ej. {@code typing} o {@code upload_photo}

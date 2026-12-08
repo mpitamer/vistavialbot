@@ -132,9 +132,7 @@ public final class Roads {
     }
 
     /**
-     * Convierte un texto escrito todo en mayúsculas en uno con mayúscula inicial en cada palabra, más fácil de leer
-     * (también para los lectores de pantalla): «PUERTO DE LA CRUZ» pasa a «Puerto de la Cruz». Los artículos y
-     * preposiciones que no van al principio quedan en minúscula. Un texto que ya tiene minúsculas solo se recorta.
+     * Convierte un texto escrito todo en mayúsculas en uno con mayúscula inicial en cada palabra, más fácil de leer (también para los lectores de pantalla): «PUERTO DE LA CRUZ» pasa a «Puerto de la Cruz». Los artículos y preposiciones que no van al principio quedan en minúscula. Un texto que ya tiene minúsculas solo se recorta.
      *
      * @param text texto; puede ser {@code null}
      * @return el texto convertido, o cadena vacía si es {@code null} o está en blanco
@@ -152,8 +150,7 @@ public final class Roads {
     }
 
     /**
-     * Pone en mayúscula la primera letra de cada palabra: la del principio y la que sigue a un espacio, guion, barra,
-     * paréntesis de apertura o apóstrofo.
+     * Pone en mayúscula la primera letra de cada palabra: la del principio y la que sigue a un espacio, guion, barra, paréntesis de apertura o apóstrofo.
      *
      * @param lower texto en minúsculas
      * @return el texto con las iniciales en mayúscula

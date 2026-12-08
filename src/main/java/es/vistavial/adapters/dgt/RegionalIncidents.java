@@ -27,18 +27,12 @@ import javax.xml.stream.XMLStreamException;
 /**
  * Incidencias de Cataluña y del País Vasco que la DGT republica en su Punto de Acceso Nacional, en DATEX II 1.0.
  *
- * <p>Las publican el Servei Català de Trànsit ({@code datex2/sct}) y la Dirección de Tráfico del Gobierno Vasco
- * ({@code datex2/dt-gv}), y solo incluyen las situaciones vigentes. Frente a las de la DGT (DATEX II 3.7) tienen tres
- * diferencias que el bot explica al usuario:
+ * <p>Las publican el Servei Català de Trànsit ({@code datex2/sct}) y la Dirección de Tráfico del Gobierno Vasco ({@code datex2/dt-gv}), y solo incluyen las situaciones vigentes. Frente a las de la DGT (DATEX II 3.7) tienen tres diferencias que el bot explica al usuario:
  *
  * <ul>
- *   <li><b>No publican la gravedad</b>: la categoría (corte, accidente, obras…) sale del tipo de registro y de sus
- *   códigos, y el semáforo se basa solo en ella.</li>
- *   <li><b>Algunas no publican coordenadas</b>, solo carretera y PK. Se buscan por carretera y PK (favoritos, cámaras de
- *   esa carretera) y, si hay cámaras cerca de ese PK, se sitúan junto a ellas (véase
- *   {@code TrafficFeeds#locate}).</li>
- *   <li><b>El Servei Català de Trànsit no indica el sentido respecto al PK</b>: solo si afecta a los dos sentidos o, si
- *   no, el punto cardinal («hacia el norte»), así que las que afectan a uno solo se muestran sin sentido.</li>
+ *   <li><b>No publican la gravedad</b>: la categoría (corte, accidente, obras…) sale del tipo de registro y de sus códigos, y el semáforo se basa solo en ella.</li>
+ *   <li><b>Algunas no publican coordenadas</b>, solo carretera y PK. Se buscan por carretera y PK (favoritos, cámaras de esa carretera) y, si hay cámaras cerca de ese PK, se sitúan junto a ellas (véase {@code TrafficFeeds#locate}).</li>
+ *   <li><b>El Servei Català de Trànsit no indica el sentido respecto al PK</b>: solo si afecta a los dos sentidos o, si no, el punto cardinal («hacia el norte»), así que las que afectan a uno solo se muestran sin sentido.</li>
  * </ul>
  */
 public final class RegionalIncidents {
@@ -61,8 +55,7 @@ public final class RegionalIncidents {
             "networkManagementType", "publicEventType", "disturbanceActivityType", "equipmentOrSystemFaultType");
 
     /**
-     * Código que resume cada tipo de registro ({@code xsi:type}) cuando el registro no trae ningún código propio, como
-     * las retenciones del Servei Català de Trànsit ({@code AbnormalTraffic} sin {@code abnormalTrafficType}).
+     * Código que resume cada tipo de registro ({@code xsi:type}) cuando el registro no trae ningún código propio, como las retenciones del Servei Català de Trànsit ({@code AbnormalTraffic} sin {@code abnormalTrafficType}).
      */
     private static final Map<String, String> RECORD_TYPES = Map.ofEntries(
             Map.entry("abnormaltraffic", "abnormalTraffic"),
@@ -94,15 +87,12 @@ public final class RegionalIncidents {
     }
 
     /**
-     * Incidencias vigentes en {@code now} de una publicación DATEX II 1.0 de situaciones: una por cada registro
-     * ({@code situationRecord}) vigente. Los registros repetidos en varias situaciones (misma carretera, tramo,
-     * sentido y códigos) se cuentan una vez.
+     * Incidencias vigentes en {@code now} de una publicación DATEX II 1.0 de situaciones: una por cada registro ({@code situationRecord}) vigente. Los registros repetidos en varias situaciones (misma carretera, tramo, sentido y códigos) se cuentan una vez.
      *
      * @param in contenido XML
      * @param now instante con el que se decide la vigencia
      * @param source   organismo que se cita como fuente
-     * @param relative la fuente publica de forma fiable el sentido respecto al PK ({@code directionRelative}); el
-     *                 Servei Català de Trànsit pone siempre «ambos»
+     * @param relative la fuente publica de forma fiable el sentido respecto al PK ({@code directionRelative}); el Servei Català de Trànsit pone siempre «ambos»
      * @return las incidencias vigentes y la fecha de publicación
      * @throws XMLStreamException si el documento no es una publicación de situaciones o ninguna se puede interpretar
      */
@@ -116,10 +106,7 @@ public final class RegionalIncidents {
     }
 
     /**
-     * Clave con la que se reconocen los registros repetidos (el Servei Català de Trànsit publica algunas incidencias
-     * dos veces, con situaciones distintas): misma carretera, tramo, posición, sentido y códigos. Sin PK ni posición no
-     * hay forma de saber si dos registros son la misma incidencia, así que se conservan todos (la clave es su
-     * identificador).
+     * Clave con la que se reconocen los registros repetidos (el Servei Català de Trànsit publica algunas incidencias dos veces, con situaciones distintas): misma carretera, tramo, posición, sentido y códigos. Sin PK ni posición no hay forma de saber si dos registros son la misma incidencia, así que se conservan todos (la clave es su identificador).
      *
      * @param i incidencia
      * @return la clave
@@ -163,10 +150,7 @@ public final class RegionalIncidents {
     }
 
     /**
-     * Un registro vigente como incidencia, o {@code null} si no indica ni carretera ni posición. Si el registro no trae
-     * identificador, se calcula uno con sus datos estables (carretera, PK, posición, sentido, códigos e inicio), que no
-     * cambia si la fuente reordena los registros o añade otro a la situación (dos registros idénticos reciben el mismo, y
-     * se cuentan una vez).
+     * Un registro vigente como incidencia, o {@code null} si no indica ni carretera ni posición. Si el registro no trae identificador, se calcula uno con sus datos estables (carretera, PK, posición, sentido, códigos e inicio), que no cambia si la fuente reordena los registros o añade otro a la situación (dos registros idénticos reciben el mismo, y se cuentan una vez).
      *
      * @param situationId identificador de la situación
      * @param record registro
@@ -230,9 +214,7 @@ public final class RegionalIncidents {
     }
 
     /**
-     * Códigos del registro. Si la circulación es imposible ({@code impactOnTraffic = impossible}) se añade
-     * {@code roadClosed}: así lo publican, por ejemplo, las obras con la calzada cortada y las pruebas deportivas. Si el
-     * registro no trae ningún código, se usa el de su tipo.
+     * Códigos del registro. Si la circulación es imposible ({@code impactOnTraffic = impossible}) se añade {@code roadClosed}: así lo publican, por ejemplo, las obras con la calzada cortada y las pruebas deportivas. Si el registro no trae ningún código, se usa el de su tipo.
      *
      * @param record registro
      * @return los códigos, en orden de aparición y sin repetir
@@ -271,10 +253,7 @@ public final class RegionalIncidents {
     }
 
     /**
-     * Sentido respecto al PK. Un punto cardinal ({@code tpegDirection}, «northBound») indica un solo sentido, pero no
-     * cuál respecto al PK: el sentido queda como desconocido en lugar de afirmar que afecta a los dos. Si no, se usa
-     * {@code directionRelative} cuando la fuente lo publica de forma fiable y, si no, solo se distingue «ambos
-     * sentidos» ({@code bothWays}).
+     * Sentido respecto al PK. Un punto cardinal ({@code tpegDirection}, «northBound») indica un solo sentido, pero no cuál respecto al PK: el sentido queda como desconocido en lugar de afirmar que afecta a los dos. Si no, se usa {@code directionRelative} cuando la fuente lo publica de forma fiable y, si no, solo se distingue «ambos sentidos» ({@code bothWays}).
      *
      * @param record registro
      * @param relative si el sentido relativo al PK de la fuente es fiable

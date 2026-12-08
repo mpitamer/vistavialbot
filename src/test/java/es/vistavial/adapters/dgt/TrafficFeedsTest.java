@@ -34,8 +34,7 @@ class TrafficFeedsTest {
     private TrafficFeeds feeds;
 
     /**
-     * Arranca un servidor que responde {@code /NOMBRE} con el documento de prueba {@code datex/NOMBRE} y
-     * {@code /NOMBRE?_page=N} con {@code datex/NOMBRE_N.json} (catálogo paginado de Euskadi); 404 si no existe.
+     * Arranca un servidor que responde {@code /NOMBRE} con el documento de prueba {@code datex/NOMBRE} y {@code /NOMBRE?_page=N} con {@code datex/NOMBRE_N.json} (catálogo paginado de Euskadi); 404 si no existe.
      */
     @BeforeEach
     void start() throws Exception {
@@ -98,8 +97,7 @@ class TrafficFeedsTest {
     }
 
     /**
-     * Al arrancar se descargan todas las fuentes activadas: las cámaras de la DGT, el SCT, Euskadi y Vitoria forman un
-     * solo catálogo, los paneles muestran su mensaje, cada fuente consta como correcta y «Actualizar» las repite.
+     * Al arrancar se descargan todas las fuentes activadas: las cámaras de la DGT, el SCT, Euskadi y Vitoria forman un solo catálogo, los paneles muestran su mensaje, cada fuente consta como correcta y «Actualizar» las repite.
      */
     @Test
     void downloadsEverySourceIntoOneCatalog() throws Exception {
@@ -140,8 +138,7 @@ class TrafficFeedsTest {
     }
 
     /**
-     * Las fuentes autonómicas se pueden desactivar (Vitoria lo está por defecto) y una fuente que falla consta con su
-     * error sin impedir que las demás se carguen.
+     * Las fuentes autonómicas se pueden desactivar (Vitoria lo está por defecto) y una fuente que falla consta con su error sin impedir que las demás se carguen.
      */
     @Test
     void skipsDisabledSourcesAndReportsFailures() throws Exception {
