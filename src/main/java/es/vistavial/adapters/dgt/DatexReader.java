@@ -310,8 +310,7 @@ public final class DatexReader {
             String tag = xml.getLocalName();
             path.push(tag);
             text.setLength(0);
-            String type = xml.getAttributeValue("http://www.w3.org/2001/XMLSchema-instance", "type");
-            if (tag.equalsIgnoreCase(publication) || type != null && localName(type).equalsIgnoreCase(publication)) {
+            if (isPublication(tag)) {
                 recognised = true;
             }
             if (row == null && tag.equals(rowElement)) {
@@ -324,12 +323,33 @@ public final class DatexReader {
                 partDepth = path.size();
             }
             if (row != null) {
-                for (int i = 0; i < xml.getAttributeCount(); i++) {
-                    String key = tag + "@" + xml.getAttributeLocalName(i);
-                    row.add(key, xml.getAttributeValue(i));
-                    if (part != null) {
-                        part.add(key, xml.getAttributeValue(i));
-                    }
+                addAttributes(tag);
+            }
+        }
+
+        /**
+         * Indica si el elemento que se abre es la publicación esperada, por su nombre o por su {@code xsi:type}.
+         *
+         * @param tag nombre local del elemento
+         * @return {@code true} si identifica el documento
+         */
+        private boolean isPublication(String tag) {
+            String type = xml.getAttributeValue("http://www.w3.org/2001/XMLSchema-instance", "type");
+            return tag.equalsIgnoreCase(publication) || type != null && localName(type).equalsIgnoreCase(publication);
+        }
+
+        /**
+         * Copia los atributos del elemento que se abre en la fila y, si la hay, en la subfila, con clave
+         * «elemento@atributo».
+         *
+         * @param tag nombre local del elemento
+         */
+        private void addAttributes(String tag) {
+            for (int i = 0; i < xml.getAttributeCount(); i++) {
+                String key = tag + "@" + xml.getAttributeLocalName(i);
+                row.add(key, xml.getAttributeValue(i));
+                if (part != null) {
+                    part.add(key, xml.getAttributeValue(i));
                 }
             }
         }
