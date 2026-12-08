@@ -15,6 +15,7 @@ import es.vistavial.domain.Municipality;
 import es.vistavial.domain.Region;
 import es.vistavial.domain.Roads;
 import es.vistavial.ports.ImageProvider.Snapshot;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -135,36 +136,14 @@ final class AccidentScreens extends ScreenGroup {
             askLocation(ctx);
             return;
         }
-        List<Incident> list = switch (mode) {
-            // Ya vienen de la más cercana a la más lejana.
-            case "n" -> feeds.incidentsNear(origin, ctx.prefs.radiusKm()).stream()
-                    .filter(Incident::accident).toList();
-            case "f" -> inFavorites(ctx, accidents());
-            case "r" -> feeds.incidentsOnRoad(filter).stream().filter(Incident::accident)
-                    .sorted(Comparator.comparingDouble(Incident::lowPk)).toList();
-            case "p" -> accidents().stream().filter(i -> sameProvince(i.province(), filter)).toList();
-            default -> accidents();
-        };
-        String title = switch (mode) {
-            case "n" -> ctx.s.locationName == null ? t.get("accidents.titleNear", ctx.prefs.radiusKm())
-                    : t.get("accidents.titlePlace", Views.html(ctx.s.locationName));
-            case "f" -> t.get("accidents.titleFavorites");
-            case "r" -> t.get("accidents.titleRoad", Views.html(list.isEmpty() ? filter : list.getFirst().road()));
-            case "p" -> t.get("accidents.titleProvince", Views.html(filter));
-            default -> t.get("accidents.titleSpain");
-        };
-        Optional<Region> region = switch (mode) {
-            case "n" -> Region.of(origin);
-            case "p" -> Region.ofProvince(filter);
-            default -> Optional.empty();
-        };
-        String prefix = switch (mode) {
-            case "r", "p" -> "ac" + mode + ":" + filter + ":";
-            default -> "ac" + mode + ":";
-        };
+        Listing listing = listing(ctx, mode, filter, origin);
+        List<Incident> list = listing.incidents();
+        Optional<Region> region = listing.region();
+        String prefix = listing.pagePrefix();
         ctx.s.accidentBack = prefix + page;
         var lines = new ArrayList<String>();
-        lines.add(title + " · " + t.get("data.updated", ctx.v.age(feeds.incidentsPublished(region.orElse(null)))));
+        Instant published = feeds.incidentsPublished(region.orElse(null));
+        lines.add(listing.title() + " · " + t.get("data.updated", ctx.v.age(published)));
         lines.add(list.isEmpty() ? t.get("accidents.none") : ctx.v.count(list.size(), "accidents"));
         var keyboard = new Keyboard();
         var catalog = feeds.cameras();
@@ -188,8 +167,43 @@ final class AccidentScreens extends ScreenGroup {
         if (mode.equals("n")) {
             keyboard.row(t.get("btn.otherLocation"), "acl");
         }
-        keyboard.add(backRow(ctx, "acc"));
+        keyboard.add(backRow(ctx, listing.back()));
         out.text(ctx.target.photo() ? ctx.target.asNew() : ctx.target, String.join("\n", lines), keyboard);
+    }
+
+    /**
+     * Accidentes, título y región de la lista {@code mode}.
+     *
+     * @param ctx contexto de la acción
+     * @param mode modo de la lista (véase {@link #list})
+     * @param filter carretera o provincia
+     * @param origin última ubicación del usuario (modo {@code n})
+     * @return la lista
+     */
+    private Listing listing(Ctx ctx, String mode, String filter, GeoPoint origin) {
+        var t = ctx.t;
+        return switch (mode) {
+            // Ya vienen de la más cercana a la más lejana.
+            case "n" -> new Listing(feeds.incidentsNear(origin, ctx.prefs.radiusKm()).stream()
+                    .filter(Incident::accident).toList(), ctx.s.locationName == null
+                            ? t.get("accidents.titleNear", ctx.prefs.radiusKm())
+                            : t.get("accidents.titlePlace", Views.html(ctx.s.locationName)),
+                    Region.of(origin), "acn:", "acc");
+            case "f" -> new Listing(inFavorites(ctx, accidents()), t.get("accidents.titleFavorites"), Optional.empty(),
+                    "acf:", "acc");
+            case "r" -> {
+                var list = feeds.incidentsOnRoad(filter).stream().filter(Incident::accident)
+                        .sorted(Comparator.comparingDouble(Incident::lowPk)).toList();
+                String road = list.isEmpty() ? filter : list.getFirst().road();
+                yield new Listing(list, t.get("accidents.titleRoad", Views.html(road)), Optional.empty(),
+                        "acr:" + filter + ":", "acc");
+            }
+            case "p" -> new Listing(accidents().stream().filter(i -> sameProvince(i.province(), filter)).toList(),
+                    t.get("accidents.titleProvince", Views.html(filter)), Region.ofProvince(filter),
+                    "acp:" + filter + ":", "acc");
+            default -> new Listing(accidents(), t.get("accidents.titleSpain"), Optional.empty(), "ac" + mode + ":",
+                    "acc");
+        };
     }
 
     /**

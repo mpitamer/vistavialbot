@@ -21,6 +21,7 @@ import java.util.Optional;
 import java.util.TreeMap;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /** Incidencias: menú, provincias, carreteras, búsqueda y listas paginadas. */
 final class IncidentScreens extends ScreenGroup {
@@ -151,38 +152,13 @@ final class IncidentScreens extends ScreenGroup {
             screens.nearby.askLocation(ctx, "near");
             return;
         }
-        List<Incident> list = switch (mode) {
-            case "n" -> feeds.incidentsNear(origin, ctx.prefs.radiusKm());
-            case "p" -> feeds.incidents().stream().filter(i -> sameProvince(i.province(), filter))
-                    .sorted(byImpact()).toList();
-            case "f" -> {
-                var favorites = users.favorites(ctx.user);
-                var cameras = feeds.cameras();
-                yield feeds.incidents().stream()
-                        .filter(i -> BotController.affectsAny(favorites, i, cameras))
-                        .sorted(byImpact()).toList();
-            }
-            case "r" -> feeds.incidentsOnRoad(filter).stream() // Índice por carretera: sin recorrer todo el parte.
-                    .sorted(Comparator.comparingDouble(Incident::lowPk)).toList();
-            default -> feeds.incidents().stream().filter(IncidentScreens::isWinter).sorted(byImpact()).toList();
-        };
-        String title = switch (mode) {
-            case "n" -> t.get("incidents.titleNear", ctx.prefs.radiusKm());
-            case "p" -> t.get("incidents.titleProvince", Views.html(filter));
-            case "r" -> t.get("incidents.titleRoad", Views.html(list.isEmpty() ? filter : list.getFirst().road()));
-            case "f" -> t.get("incidents.titleFavorites");
-            default -> t.get("incidents.titleWinter");
-        };
-        // Cataluña y el País Vasco: datos de sus organismos, con su propia antigüedad y diferencias que conviene
-        // explicar.
-        Optional<Region> region = switch (mode) {
-            case "n" -> Region.of(origin);
-            case "p" -> Region.ofProvince(filter);
-            default -> Optional.empty();
-        };
+        Listing listing = listing(ctx, mode, filter, origin);
+        List<Incident> list = listing.incidents();
+        Optional<Region> region = listing.region();
         Instant updated = feeds.incidentsUpdated(region.orElse(null));
         var lines = new ArrayList<String>();
-        lines.add(title + " · " + t.get("data.updated", ctx.v.age(feeds.incidentsPublished(region.orElse(null)))));
+        Instant published = feeds.incidentsPublished(region.orElse(null));
+        lines.add(listing.title() + " · " + t.get("data.updated", ctx.v.age(published)));
         lines.add(ctx.v.levelLine(list, updated, "scope.none"));
         if (!list.isEmpty()) {
             lines.add(ctx.v.breakdown(list));
@@ -203,26 +179,58 @@ final class IncidentScreens extends ScreenGroup {
             lines.add(t.get("coverage.winter"));
         }
         var keyboard = new Keyboard();
-        String prefix = switch (mode) {
-            case "n" -> "in:";
-            case "p" -> "ip:" + filter + ":";
-            case "r" -> "ir:" + filter + ":";
-            case "f" -> "if:";
-            default -> "iw:";
-        };
-        pager(ctx, keyboard, prefix, page, list.size(), 5);
+        pager(ctx, keyboard, listing.pagePrefix(), page, list.size(), 5);
         if (mode.equals("r") && feeds.cameras().hasRoad(filter)) {
             keyboard.row(t.get("btn.roadCameras"), "road:" + filter);
         }
-        String backAction = switch (mode) {
-            case "n" -> ctx.s.nearBack;
-            case "p" -> "iprov:0";
-            case "r" -> "iroads:0";
-            case "f" -> "favs:0";
-            default -> "inc";
-        };
-        keyboard.add(backRow(ctx, backAction));
+        keyboard.add(backRow(ctx, listing.back()));
         out.text(ctx.target, String.join("\n", lines), keyboard);
+    }
+
+    /**
+     * Incidencias, título y botones de la lista {@code mode}.
+     *
+     * @param ctx contexto de la acción
+     * @param mode modo de la lista (véase {@link #incidents})
+     * @param filter provincia o carretera
+     * @param origin última ubicación del usuario (modo {@code n})
+     * @return la lista
+     */
+    private Listing listing(Ctx ctx, String mode, String filter, GeoPoint origin) {
+        var t = ctx.t;
+        return switch (mode) {
+            case "n" -> new Listing(feeds.incidentsNear(origin, ctx.prefs.radiusKm()),
+                    t.get("incidents.titleNear", ctx.prefs.radiusKm()), Region.of(origin), "in:", ctx.s.nearBack);
+            case "p" -> new Listing(byImpact(feeds.incidents().stream().filter(i -> sameProvince(i.province(), filter))),
+                    t.get("incidents.titleProvince", Views.html(filter)), Region.ofProvince(filter),
+                    "ip:" + filter + ":", "iprov:0");
+            case "r" -> {
+                var list = feeds.incidentsOnRoad(filter).stream() // Índice por carretera: sin recorrer todo el parte.
+                        .sorted(Comparator.comparingDouble(Incident::lowPk)).toList();
+                String road = list.isEmpty() ? filter : list.getFirst().road();
+                yield new Listing(list, t.get("incidents.titleRoad", Views.html(road)), Optional.empty(),
+                        "ir:" + filter + ":", "iroads:0");
+            }
+            case "f" -> {
+                var favorites = users.favorites(ctx.user);
+                var cameras = feeds.cameras();
+                yield new Listing(byImpact(feeds.incidents().stream()
+                        .filter(i -> BotController.affectsAny(favorites, i, cameras))),
+                        t.get("incidents.titleFavorites"), Optional.empty(), "if:", "favs:0");
+            }
+            default -> new Listing(byImpact(feeds.incidents().stream().filter(IncidentScreens::isWinter)),
+                    t.get("incidents.titleWinter"), Optional.empty(), "iw:", "inc");
+        };
+    }
+
+    /**
+     * Ordena por {@link #byImpact()}.
+     *
+     * @param incidents incidencias
+     * @return la lista ordenada
+     */
+    private static List<Incident> byImpact(Stream<Incident> incidents) {
+        return incidents.sorted(byImpact()).toList();
     }
 
     /**

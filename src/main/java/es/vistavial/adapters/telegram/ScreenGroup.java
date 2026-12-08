@@ -5,13 +5,16 @@
 package es.vistavial.adapters.telegram;
 
 import es.vistavial.adapters.telegram.Keyboard.Button;
+import es.vistavial.domain.Incident;
 import es.vistavial.domain.Municipality;
+import es.vistavial.domain.Region;
 import es.vistavial.domain.Roads;
 import es.vistavial.ports.ImageProvider;
 import es.vistavial.ports.TrafficSource;
 import es.vistavial.ports.UserRepository;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.function.UnaryOperator;
 import java.util.regex.Pattern;
 
@@ -107,6 +110,19 @@ abstract class ScreenGroup {
         String query = Views.html(Views.shorten(text.strip(), 40));
         out.text(ctx.target, found.size() > max ? ctx.t.get("municipality.many", query, found.size(), max)
                 : ctx.t.get("municipality.choose", query, found.size()), keyboard);
+    }
+
+    /**
+     * Lo que distingue cada lista de incidencias o de accidentes (cerca, por provincia, por carretera…).
+     *
+     * @param incidents elementos de la lista, ya ordenados
+     * @param title título del mensaje
+     * @param region comunidad cuyos datos publica su propio organismo (con su antigüedad y sus diferencias), si la hay
+     * @param pagePrefix acción de las páginas, a la que se añade el número
+     * @param back acción del botón «Atrás»
+     */
+    record Listing(List<Incident> incidents, String title, Optional<Region> region, String pagePrefix,
+            String back) {
     }
 
     /**
