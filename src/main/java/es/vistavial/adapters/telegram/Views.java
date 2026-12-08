@@ -659,7 +659,7 @@ public final class Views {
         if (!place.isBlank() && !province.isBlank() && !place.equalsIgnoreCase(province)) {
             return html(place + " (" + province + ")");
         }
-        return province.isBlank() && place.isBlank() ? "" : html(province.isBlank() ? place : province);
+        return html(province.isBlank() ? place : province);
     }
 
     /**

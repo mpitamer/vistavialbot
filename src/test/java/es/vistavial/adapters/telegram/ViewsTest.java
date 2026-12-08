@@ -50,6 +50,19 @@ class ViewsTest {
         String entity = Views.shortenHtml("<b>Tráfico &amp; obras " + "z".repeat(40) + "</b>", 19);
         assertFalse(entity.contains("&a") && !entity.contains("&amp;"), entity);
         RecordingGateway.checkHtml(entity);
+        assertEquals("Tráfico…", Views.shortenHtml("<b>Tráfico &amp; obras " + "z".repeat(40) + "</b>", 12));
+        assertEquals("…", Views.shortenHtml("<b>&amp;" + "z".repeat(40) + "</b>", 4), "Entidad al principio");
+    }
+
+    /** Los límites son exactos: lo que cabe justo no se recorta, y el «…» cuenta. */
+    @Test
+    void shortensAtExactlyTheLimit() {
+        assertEquals("abcde", Views.shorten("abcde", 5));
+        assertEquals("abcd…", Views.shorten("abcdef", 5));
+        assertEquals("…", Views.shorten("ab", 1));
+        assertEquals("abc", Views.shortenHtml("abc", 3));
+        assertEquals("aaaa\nbbbb\n…", Views.shortenHtml("aaaa\nbbbb\ncccc\ndddd", 11), "Cabe justo con el «\\n…»");
+        assertEquals("aaaa\n…", Views.shortenHtml("aaaa\nbbbb\ncccc\ndddd", 10));
     }
 
     /**
@@ -144,6 +157,25 @@ class ViewsTest {
                 "Servei Català de Trànsit");
         assertTrue(es.caption(camera, NOW, List.of(), NOW).contains("no indica hacia qué sentido"));
         assertFalse(es.caption(camera("a", 10, Direction.UP), NOW, List.of(), NOW).contains("no indica hacia"));
+        var noPk = new Camera("sct-2", "C-31", Double.NaN, Direction.UNKNOWN, new GeoPoint(41.3, 2.0), "Sitges",
+                "Barcelona", "u", "Servei Català de Trànsit");
+        String town = es.caption(noPk, NOW, List.of(), NOW);
+        assertFalse(town.contains("no indica hacia"), "Sin PK no se habla de sentidos: " + town);
+        assertTrue(town.contains("📌 Sitges") && !town.contains("Barcelona"), "Sin PK, el lugar es el destino: " + town);
+    }
+
+    /** El pie de foto muestra dos incidencias cercanas y resume el resto. */
+    @Test
+    void captionsSummariseMoreThanTwoIncidents() {
+        var c = camera("x", 25.3, Direction.DOWN);
+        var near = List.of(incident("1", "A-6", 21, 22, IncidentType.CLOSURE, c.point()),
+                incident("2", "A-6", 23, 24, IncidentType.CLOSURE, c.point()),
+                incident("3", "A-6", 27, 28, IncidentType.CLOSURE, c.point()));
+        String caption = es.caption(c, NOW, near, NOW);
+        assertTrue(caption.contains("PK 21–22") && caption.contains("PK 23–24"), caption);
+        assertFalse(caption.contains("PK 27–28"), caption);
+        assertTrue(caption.contains("… y 1 más"), caption);
+        assertFalse(es.caption(c, NOW, near.subList(0, 2), NOW).contains("más"), "Dos caben sin resumen");
     }
 
     /** El español y el inglés definen exactamente los mismos textos. */

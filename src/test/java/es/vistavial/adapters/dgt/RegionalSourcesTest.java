@@ -154,6 +154,13 @@ class RegionalSourcesTest {
         GeoPoint p = RegionalParsers.utm(30, 488646.1852153114, 4798913.92459496);
         assertEquals(43.34299, p.lat(), 1e-6);
         assertEquals(-3.140078, p.lon(), 1e-6);
+        // Lejos del meridiano central pesan los términos de orden alto. Referencia: series de Krüger (Karney, 2011).
+        GeoPoint west = RegionalParsers.utm(30, 230_000, 4_800_000);
+        assertEquals(43.304385288, west.lat(), 1e-7);
+        assertEquals(-6.328910539, west.lon(), 1e-7);
+        GeoPoint east = RegionalParsers.utm(30, 760_000, 4_700_000);
+        assertEquals(42.408765613, east.lat(), 1e-7);
+        assertEquals(0.159584073, east.lon(), 1e-7);
         assertEquals(new GeoPoint(43.2, -2.9), RegionalParsers.euskadiPoint(43.2, -2.9), "Ya en grados");
         assertNull(RegionalParsers.euskadiPoint(0, 0));
         assertNull(RegionalParsers.euskadiPoint(Double.NaN, 1));
