@@ -22,7 +22,7 @@ import java.util.Map;
  *
  * <p>Índices:
  * <ul>
- *   <li>Por posición, en una {@link GeoGrid}, para las incidencias puntuales.</li>
+ *   <li>Por posición de inicio, en una {@link GeoGrid}: todas las que tienen posición. Basta para las puntuales.</li>
  *   <li>Por tramo: las incidencias que ocupan un tramo (un corte de 15 km, unas obras largas) se comprueban por su
  *       distancia al tramo, de modo que un punto a mitad del tramo las encuentra aunque esté lejos de su inicio. Cada
  *       tramo guarda su rectángulo envolvente para descartar enseguida los lejanos.</li>

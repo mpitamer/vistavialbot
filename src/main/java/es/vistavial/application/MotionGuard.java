@@ -17,8 +17,10 @@ import java.util.concurrent.ConcurrentHashMap;
  */
 public final class MotionGuard {
 
-    /** Velocidad a partir de la cual se considera que el usuario se desplaza en un vehículo. */
+    /** Velocidad por encima de la cual se considera que el usuario se desplaza en un vehículo. */
     public static final double SPEED_LIMIT_KMH = 10;
+    /** Valor de {@code live_period} con el que Telegram indica una ubicación en directo sin fin. */
+    private static final long LIVE_PERIOD_FOREVER = 0x7FFFFFFF;
 
     /**
      * Última muestra de la ubicación en directo de un usuario.
@@ -49,7 +51,7 @@ public final class MotionGuard {
      * @param point         posición
      * @param startedAt     inicio de la ubicación en directo (segundos Unix)
      * @param time          instante de esta muestra (segundos Unix)
-     * @param livePeriodSec duración de la ubicación en directo
+     * @param livePeriodSec duración de la ubicación en directo en segundos ({@code 0x7FFFFFFF}: sin fin)
      */
     public void update(long user, long messageId, GeoPoint point, long startedAt, long time, long livePeriodSec) {
         samples.compute(user, (k, previous) -> {
@@ -60,7 +62,7 @@ public final class MotionGuard {
             boolean moving = sameSession
                     && previous.expires >= time
                     && speedKmh(previous.point, point, time - previous.time) > SPEED_LIMIT_KMH;
-            long expires = livePeriodSec >= 0x7FFFFFFF ? Long.MAX_VALUE : startedAt + livePeriodSec;
+            long expires = livePeriodSec >= LIVE_PERIOD_FOREVER ? Long.MAX_VALUE : startedAt + livePeriodSec;
             return new Sample(messageId, point, time, expires, moving, sameSession && previous.passenger);
         });
     }

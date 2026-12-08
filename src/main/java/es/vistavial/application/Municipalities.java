@@ -106,11 +106,13 @@ public final class Municipalities {
     }
 
     /**
-     * Lee la lista: una línea por municipio con código, nombre, provincia, latitud, longitud, habitantes y otros
-     * nombres separados por {@code |}, separados por tabuladores. Las líneas que empiezan por {@code #} se ignoran.
+     * Lee la lista: una línea por municipio con sus campos separados por tabuladores (código, nombre, provincia,
+     * latitud, longitud, habitantes y, si los hay, otros nombres separados por {@code |}). Las líneas en blanco y las
+     * que empiezan por {@code #} se ignoran.
      *
      * @param lines líneas de la lista
      * @return los municipios
+     * @throws RuntimeException si una línea no tiene ese formato (le faltan campos o un número no es válido)
      */
     static Municipalities parse(List<String> lines) {
         var entries = new ArrayList<Entry>();

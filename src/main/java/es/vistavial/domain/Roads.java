@@ -132,10 +132,12 @@ public final class Roads {
     }
 
     /**
-     * Convierte «LAS PALMAS» en «Las Palmas» para facilitar la lectura (también a lectores de pantalla).
+     * Convierte un texto escrito todo en mayúsculas en uno con mayúscula inicial en cada palabra, más fácil de leer
+     * (también para los lectores de pantalla): «PUERTO DE LA CRUZ» pasa a «Puerto de la Cruz». Los artículos y
+     * preposiciones que no van al principio quedan en minúscula. Un texto que ya tiene minúsculas solo se recorta.
      *
-     * @param text texto en mayúsculas
-     * @return el texto con la primera letra de cada palabra en mayúscula
+     * @param text texto; puede ser {@code null}
+     * @return el texto convertido, o cadena vacía si es {@code null} o está en blanco
      */
     public static String titleCase(String text) {
         if (text == null || text.isBlank()) {

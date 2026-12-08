@@ -67,7 +67,8 @@ public record Incident(String id, String road, double fromPk, double toPk, Direc
     }
 
     /**
-     * {@code true} si se conoce el tramo completo: su inicio y su final están en sitios distintos.
+     * {@code true} si se conoce el tramo completo: su inicio y su final distan más de 50 m (por debajo, las dos
+     * posiciones son la misma con el redondeo de la fuente y se trata como puntual).
      *
      * @return {@code true} si es un tramo con dos posiciones distintas
      */
@@ -145,7 +146,8 @@ public record Incident(String id, String road, double fromPk, double toPk, Direc
     }
 
     /**
-     * Incidencias que justifican un aviso proactivo: cortes, accidentes o gravedad máxima fuera de obras.
+     * Incidencias que justifican un aviso proactivo: cortes, accidentes o gravedad máxima salvo en obras y
+     * restricciones.
      *
      * @return {@code true} si merece un aviso
      */

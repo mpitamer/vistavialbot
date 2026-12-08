@@ -44,6 +44,7 @@ public record Corridor(GeoPoint origin, GeoPoint destination, double widthKm) {
      *
      * @param text coordenadas en grados decimales
      * @return el punto
+     * @throws IllegalArgumentException si no son dos números o están fuera de rango
      */
     static GeoPoint point(String text) {
         String[] latLon = text.strip().split("\\s*,\\s*|\\s+", -1);

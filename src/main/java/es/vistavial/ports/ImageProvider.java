@@ -16,12 +16,13 @@ public interface ImageProvider {
      *
      * @param jpeg       bytes JPEG
      * @param capturedAt hora de la imagen según el servidor ({@code Last-Modified}), o {@code null}
-     * @param fallback   el servidor falló al comprobar si había una imagen nueva y esta es la última que se obtuvo
+     * @param fallback   no se pudo obtener una imagen nueva (falló la red o el servidor, o la imagen recibida era
+     *                   ilegible o negra) y esta es la última válida que se tenía
      */
     record Snapshot(byte[] jpeg, Instant capturedAt, boolean fallback) {
 
         /**
-         * Imagen obtenida (o comprobada) correctamente ahora.
+         * Imagen que no es de respaldo: se obtuvo o se confirmó con el servidor en la última comprobación.
          *
          * @param jpeg imagen en JPEG
          * @param capturedAt instante en que la fuente generó la imagen, o {@code null} si no se conoce

@@ -23,6 +23,10 @@ public interface UpdateSource extends AutoCloseable {
      */
     void run(Consumer<JsonNode> receiver) throws Exception;
 
+    /**
+     * Pide a {@link #run} que termine; se puede llamar desde otro hilo. Redeclarado sin {@code throws}: detener la
+     * recepción no puede fallar.
+     */
     @Override
     void close();
 }
