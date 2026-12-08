@@ -146,15 +146,26 @@ public final class Roads {
         if (!text.equals(text.toUpperCase(Locale.ROOT))) {
             return text.strip();
         }
-        var out = new StringBuilder();
+        return capitalizeWords(text.strip().toLowerCase(Locale.of("es")))
+                .replace(" De ", " de ").replace(" Del ", " del ").replace(" La ", " la ")
+                .replace(" Las ", " las ").replace(" Los ", " los ").replace(" Y ", " y ");
+    }
+
+    /**
+     * Pone en mayúscula la primera letra de cada palabra: la del principio y la que sigue a un espacio, guion, barra,
+     * paréntesis de apertura o apóstrofo.
+     *
+     * @param lower texto en minúsculas
+     * @return el texto con las iniciales en mayúscula
+     */
+    private static String capitalizeWords(String lower) {
+        var out = new StringBuilder(lower.length());
         boolean start = true;
-        for (char c : text.strip().toLowerCase(Locale.of("es")).toCharArray()) {
+        for (char c : lower.toCharArray()) {
             out.append(start ? Character.toUpperCase(c) : c);
             start = c == ' ' || c == '-' || c == '/' || c == '(' || c == '\'';
         }
-        return out.toString()
-                .replace(" De ", " de ").replace(" Del ", " del ").replace(" La ", " la ")
-                .replace(" Las ", " las ").replace(" Los ", " los ").replace(" Y ", " y ");
+        return out.toString();
     }
 
     /**
