@@ -15,6 +15,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.WeakHashMap;
 import java.util.function.UnaryOperator;
+import java.util.regex.Pattern;
 
 /**
  * Envía y edita mensajes de Telegram aplicando las preferencias de presentación del usuario.
@@ -109,13 +110,20 @@ public final class Messenger {
                 out.appendCodePoint(cp);
             }
         });
-        return out.toString()
-                .replaceAll("(?m)^[ \\t·]+", "")
-                .replaceAll("[ \\t]{2,}", " ")
-                .replaceAll("(?m)[ \\t]+$", "")
-                .replaceAll("\\(\\s*\\)", "")
-                .strip();
+        String s = LEADING.matcher(out).replaceAll("");
+        s = REPEATED_SPACES.matcher(s).replaceAll(" ");
+        s = TRAILING.matcher(s).replaceAll("");
+        return EMPTY_PARENTHESES.matcher(s).replaceAll("").strip();
     }
+
+    /** Espacios y viñetas «·» al principio de cada línea, que quedan al quitar el emoji que las seguía. */
+    private static final Pattern LEADING = Pattern.compile("(?m)^[ \\t·]+");
+    /** Dos o más espacios seguidos. */
+    private static final Pattern REPEATED_SPACES = Pattern.compile("[ \\t]{2,}");
+    /** Espacios al final de cada línea. */
+    private static final Pattern TRAILING = Pattern.compile("(?m)[ \\t]+$");
+    /** Paréntesis que se han quedado vacíos. */
+    private static final Pattern EMPTY_PARENTHESES = Pattern.compile("\\(\\s*\\)");
 
     /**
      * Transformación de los textos según las preferencias del destino: sin emojis en lectura simplificada.
@@ -430,7 +438,7 @@ public final class Messenger {
      * @param chatId chat
      * @param action acción de {@code sendChatAction}, p. ej. {@code typing} o {@code upload_photo}
      */
-    public void typing(long chatId, String action) {
+    private void typing(long chatId, String action) {
         try {
             api.call("sendChatAction", Map.of("chat_id", chatId, "action", action));
         } catch (InterruptedException e) {

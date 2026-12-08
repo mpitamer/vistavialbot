@@ -196,8 +196,8 @@ class RegionalSourcesTest {
         var far = regional("A-8", 150, 150, IncidentType.VEHICLE, null);
         var camera = new Camera("eus-1", "A-8", 107, Direction.UNKNOWN, new GeoPoint(43.2, -2.7), "", "", "u",
                 "Gobierno Vasco");
-        var all = TrafficFeeds.combine(List.of(dgt), List.of(repeated, otherType, near, far),
-                new CameraCatalog(List.of(camera)));
+        var all = TrafficFeeds.merge(List.of(dgt), List.of(repeated, otherType, near, far),
+                new CameraCatalog(List.of(camera))).all();
 
         assertEquals(4, all.size(), "Se descarta solo la que repite la de la DGT");
         assertSame(dgt, all.getFirst());
@@ -228,7 +228,7 @@ class RegionalSourcesTest {
         assertFalse(TrafficFeeds.sameIncident(dgt, opposite));
         assertTrue(TrafficFeeds.sameIncident(dgt, same), "Republicación del mismo accidente");
         assertTrue(TrafficFeeds.sameIncident(dgt, unknown), "Sin sentido no hay contradicción");
-        var all = TrafficFeeds.combine(List.of(dgt), List.of(opposite, same), new CameraCatalog(List.of()));
+        var all = TrafficFeeds.merge(List.of(dgt), List.of(opposite, same), new CameraCatalog(List.of())).all();
         assertEquals(List.of(dgt, opposite), all);
     }
 

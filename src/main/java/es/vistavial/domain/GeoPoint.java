@@ -14,6 +14,8 @@ public record GeoPoint(double lat, double lon) {
 
     /** Diámetro medio de la Tierra. */
     private static final double EARTH_DIAMETER_KM = 12_742;
+    /** Kilómetros por grado de latitud (y de longitud en el ecuador), para las proyecciones locales. */
+    public static final double KM_PER_DEGREE = 111.195;
 
     /**
      * Comprueba que las coordenadas existan: latitud entre -90 y 90 y longitud entre -180 y 180.
@@ -35,12 +37,11 @@ public record GeoPoint(double lat, double lon) {
      * @return la distancia en kilómetros
      */
     public double distanceToSegmentKm(GeoPoint a, GeoPoint b) {
-        double kmPerDegree = 111.195;
         double cos = Math.cos(Math.toRadians((a.lat + b.lat) / 2));
-        double bx = (b.lon - a.lon) * kmPerDegree * cos;
-        double by = (b.lat - a.lat) * kmPerDegree;
-        double px = (lon - a.lon) * kmPerDegree * cos;
-        double py = (lat - a.lat) * kmPerDegree;
+        double bx = (b.lon - a.lon) * KM_PER_DEGREE * cos;
+        double by = (b.lat - a.lat) * KM_PER_DEGREE;
+        double px = (lon - a.lon) * KM_PER_DEGREE * cos;
+        double py = (lat - a.lat) * KM_PER_DEGREE;
         double squared = bx * bx + by * by;
         double t = squared == 0 ? 0 : Math.clamp((px * bx + py * by) / squared, 0, 1);
         return Math.hypot(px - t * bx, py - t * by);

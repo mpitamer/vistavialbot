@@ -801,20 +801,10 @@ public final class BotController implements AutoCloseable {
      * @return la forma normalizada
      */
     private static String replyKey(String text) {
-        return Messenger.stripEmoji(text).replaceAll("[‹›]", "").strip().toLowerCase(Locale.ROOT);
+        return Messenger.stripEmoji(text).replace("‹", "").replace("›", "").strip().toLowerCase(Locale.ROOT);
     }
 
     // ================================================================ Entregas programadas
-
-    /**
-     * Entrega una alerta programada: resumen de incidencias de los favoritos y álbum de cámaras.
-     *
-     * @param alarm alerta que se entrega
-     * @throws Exception si Telegram rechaza el envío o falla la red
-     */
-    public void deliverAlarm(Alarm alarm) throws Exception {
-        deliverAlarm(alarm, false, () -> { });
-    }
 
     /**
      * Entrega una alerta programada en dos partes, resumen y álbum, para poder reintentar solo la que falle.
@@ -854,17 +844,6 @@ public final class BotController implements AutoCloseable {
             }
         }
         return i.affects(f.road(), f.lo(), f.hi(), f.isSegment() ? 0 : FAVORITE_MARGIN_KM);
-    }
-
-    /**
-     * Envía un aviso de incidencias graves en los favoritos del usuario.
-     *
-     * @param user identificador de Telegram del usuario
-     * @param incidents incidencias que se muestran con su ficha
-     * @throws Exception si Telegram rechaza el envío o falla la red
-     */
-    public void deliverWarning(long user, List<Incident> incidents) throws Exception {
-        deliverWarning(user, incidents, Set.of(), 0);
     }
 
     /**

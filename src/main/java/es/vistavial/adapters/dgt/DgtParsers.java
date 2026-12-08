@@ -23,14 +23,15 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import javax.xml.stream.XMLStreamException;
 
 /** Interpretación de las publicaciones DATEX II 3.7 del Punto de Acceso Nacional de la DGT. */
 public final class DgtParsers {
 
-    /** Organismo que se cita como fuente de los datos. */
-    public static final String SOURCE = TrafficSource.DGT;
+    /** Espacios en blanco seguidos. */
+    private static final Pattern SPACES = Pattern.compile("\\s+");
 
     /** Campos DATEX II que describen la naturaleza de una incidencia, por orden de especificidad. */
     private static final List<String> DETAIL_FIELDS = List.of("roadOrCarriagewayOrLaneManagementType", "accidentType",
@@ -80,7 +81,7 @@ public final class DgtParsers {
             }
             return new Camera(id, road, r.number("kilometerPoint"),
                     Direction.parse(r.first("tpegDirectionRoad", "tpegDirection")), point,
-                    r.first("roadDestination"), r.first("province"), url, SOURCE);
+                    r.first("roadDestination"), r.first("province"), url, TrafficSource.DGT);
         });
     }
 
@@ -123,7 +124,7 @@ public final class DgtParsers {
         return DatexReader.read(in, "vmsControllerStatus", "VmsPublication", r -> {
             String id = r.first("vmsControllerReference@id");
             String text = r.all("textLine").stream()
-                    .map(line -> line.replaceAll("\\s+", " ").strip())
+                    .map(line -> SPACES.matcher(line).replaceAll(" ").strip())
                     .filter(line -> !line.isEmpty())
                     .distinct()
                     .collect(Collectors.joining(" · "));
@@ -400,7 +401,7 @@ public final class DgtParsers {
         return new Incident(id, road(first, situation), lo, Double.isFinite(hi) ? hi : lo, section.getFirst().direction(),
                 point, first.first("from.municipality", "municipality"), first.first("from.province", "province"),
                 DatexVocabulary.classify(details), List.copyOf(details), severity, start, end,
-                String.join(" ", comments), SOURCE, endPoint);
+                String.join(" ", comments), TrafficSource.DGT, endPoint);
     }
 
     /**

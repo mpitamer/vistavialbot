@@ -51,6 +51,10 @@ public final class Views {
     private static final Pattern SPACES = Pattern.compile("\\s+");
     /** Etiquetas HTML, que se quitan al recortar un mensaje como texto plano. */
     private static final Pattern TAGS = Pattern.compile("<[^>]+>");
+    /** Palabras que conservan las mayúsculas al pasar a frase: las que llevan cifras y las carreteras («A-6»). */
+    private static final Pattern KEPT_WORD = Pattern.compile(".*\\d.*|[A-Z]{1,2}-.*");
+    /** Paso de minúscula a mayúscula dentro de un código DATEX II («roadClosed»). */
+    private static final Pattern CAMEL_CASE = Pattern.compile("([a-z])([A-Z])");
 
     /**
      * Vistas sin lectura simplificada.
@@ -74,15 +78,6 @@ public final class Views {
         this.t = texts;
         this.now = now;
         this.plain = plain;
-    }
-
-    /**
-     * Textos del idioma de estas vistas.
-     *
-     * @return los textos
-     */
-    public Texts texts() {
-        return t;
     }
 
     /**
@@ -157,14 +152,14 @@ public final class Views {
         if (text == null || text.isBlank() || !text.equals(text.toUpperCase(Locale.ROOT))) {
             return text == null ? "" : text.strip();
         }
-        var words = text.strip().split("\\s+");
+        var words = SPACES.split(text.strip());
         var out = new StringBuilder();
         boolean capitalise = true;
         for (String word : words) {
             if (!out.isEmpty()) {
                 out.append(' ');
             }
-            boolean keep = word.matches(".*\\d.*") || word.matches("[A-Z]{1,2}-.*") || word.equals("DGT");
+            boolean keep = KEPT_WORD.matcher(word).matches() || word.equals("DGT");
             String w = keep ? word : word.toLowerCase(Locale.of("es"));
             if (capitalise && !keep && !w.isEmpty()) {
                 w = Character.toUpperCase(w.charAt(0)) + w.substring(1);
@@ -515,7 +510,7 @@ public final class Views {
         if (t.has(key)) {
             return t.get(key);
         }
-        return code.replaceAll("([a-z])([A-Z])", "$1 $2").toLowerCase(Locale.ROOT);
+        return CAMEL_CASE.matcher(code).replaceAll("$1 $2").toLowerCase(Locale.ROOT);
     }
 
     /**
@@ -670,14 +665,5 @@ public final class Views {
      */
     public String age(Instant updated) {
         return updated == null ? t.get("age.unknown") : t.age(updated, now);
-    }
-
-    /**
-     * Instante de referencia de estas vistas.
-     *
-     * @return el instante
-     */
-    public Instant now() {
-        return now;
     }
 }

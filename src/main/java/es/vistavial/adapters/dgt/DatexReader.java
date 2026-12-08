@@ -181,6 +181,16 @@ public final class DatexReader {
     }
 
     /**
+     * Nombre sin el prefijo de espacio de nombres: {@code "sit:Accident"} → {@code "Accident"}.
+     *
+     * @param qualified nombre con prefijo o sin él
+     * @return lo que sigue al último {@code :}, o el nombre entero si no lo hay
+     */
+    static String localName(String qualified) {
+        return qualified.substring(qualified.lastIndexOf(':') + 1);
+    }
+
+    /**
      * Lee el documento.
      *
      * @param <T> tipo de las filas interpretadas
@@ -232,7 +242,7 @@ public final class DatexReader {
                         text.setLength(0);
                         String type = xml.getAttributeValue("http://www.w3.org/2001/XMLSchema-instance", "type");
                         if (tag.equalsIgnoreCase(publication)
-                                || type != null && type.replaceFirst("^.*:", "").equalsIgnoreCase(publication)) {
+                                || type != null && localName(type).equalsIgnoreCase(publication)) {
                             recognised = true;
                         }
                         if (row == null && tag.equals(rowElement)) {

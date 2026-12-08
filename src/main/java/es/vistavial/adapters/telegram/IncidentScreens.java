@@ -19,6 +19,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.TreeMap;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 /** Incidencias: menú, provincias, carreteras, búsqueda y listas paginadas. */
@@ -128,8 +129,11 @@ final class IncidentScreens extends ScreenGroup {
      */
     static boolean isWinter(Incident i) {
         return i.type() == IncidentType.WINTER
-                || i.details().stream().anyMatch(d -> d.toLowerCase(Locale.ROOT).matches(".*(snow|chain|frost|icy|blackice|freezing).*|ice"));
+                || i.details().stream().anyMatch(d -> WINTER_CODES.matcher(d.toLowerCase(Locale.ROOT)).matches());
     }
+
+    /** Códigos DATEX II de vialidad invernal; «ice» solo entero, para no confundirlo con «service» o «police». */
+    private static final Pattern WINTER_CODES = Pattern.compile(".*(snow|chain|frost|icy|blackice|freezing).*|ice");
 
     /**
      * Lista paginada de incidencias.

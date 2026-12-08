@@ -76,6 +76,16 @@ public final class RegionalParsers {
     private static final Pattern TRAFIKOA_OLD = Pattern.compile("^https?://www\\.trafikoa\\.(?:eus|net)/");
     /** Servidor actual de las imágenes del Gobierno Vasco. */
     static final String TRAFIKOA_HOST = "https://apps.trafikoa.euskadi.eus/";
+    /** Código interno que el catálogo vasco antepone al nombre: «CCTV 12 - Zarautz». */
+    private static final Pattern CCTV_PREFIX = Pattern.compile("^CCTV\\s*\\d+\\s*-\\s*");
+    /** Guion con espacios alrededor en un nombre de carretera: «N - 637». */
+    private static final Pattern ROAD_HYPHEN = Pattern.compile("\\s*-\\s*");
+    /** Espacios en blanco seguidos. */
+    private static final Pattern SPACES = Pattern.compile("\\s+");
+    /** Carretera sin guion entre letras y número: «A8». */
+    private static final Pattern ROAD_WITHOUT_HYPHEN = Pattern.compile("^([A-Z]{1,3})(\\d+)$");
+    /** Radial con número arábigo, que la DGT escribe en romanos: «N-1» es la N-I. */
+    private static final Pattern RADIAL = Pattern.compile("^N-([1-6])$");
 
     /** Organismo de cada {@code sourceId} de Open Data Euskadi (véase {@code /traffic/v1.0/sources}). */
     private static final Map<String, String> EUSKADI_SOURCES = Map.of(
@@ -330,7 +340,7 @@ public final class RegionalParsers {
         if (point == null || !nearEuskadi(point)) {
             return null; // Sin posición o con una absurda (el catálogo sitúa alguna cámara en Francia).
         }
-        String name = node.path("cameraName").asText("").replaceFirst("^CCTV\\s*\\d+\\s*-\\s*", "").strip();
+        String name = CCTV_PREFIX.matcher(node.path("cameraName").asText("")).replaceFirst("").strip();
         String road = regionalRoad(node.path("road").asText(""));
         double pk = euskadiPk(node.path("kilometer").asText(""));
         if (road.isBlank()) {
@@ -461,12 +471,13 @@ public final class RegionalParsers {
      * @return el nombre con el formato de la DGT
      */
     static String regionalRoad(String raw) {
-        String road = raw.strip().replaceAll("\\s*-\\s*", "-").replaceAll("\\s+", " ").toUpperCase(Locale.ROOT);
-        var matcher = Pattern.compile("^([A-Z]{1,3})(\\d+)$").matcher(road);
+        String road = ROAD_HYPHEN.matcher(raw.strip()).replaceAll("-");
+        road = SPACES.matcher(road).replaceAll(" ").toUpperCase(Locale.ROOT);
+        var matcher = ROAD_WITHOUT_HYPHEN.matcher(road);
         if (matcher.matches()) {
             road = matcher.group(1) + "-" + matcher.group(2);
         }
-        var radial = Pattern.compile("^N-([1-6])$").matcher(road);
+        var radial = RADIAL.matcher(road);
         if (radial.matches()) {
             road = "N-" + new String[] {"I", "II", "III", "IV", "V", "VI"}[Integer.parseInt(radial.group(1)) - 1];
         }

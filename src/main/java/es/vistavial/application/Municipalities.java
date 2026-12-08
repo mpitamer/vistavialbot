@@ -21,6 +21,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Predicate;
+import java.util.regex.Pattern;
 
 /**
  * Los municipios de España, para buscar lo que hay cerca de uno por su nombre.
@@ -39,6 +40,8 @@ public final class Municipalities {
     private static final int MIN_PREFIX = 3;
     /** Longitud máxima del texto que se busca. */
     private static final int MAX_QUERY = 60;
+    /** Lo que no es letra ni cifra (guiones, apóstrofos, barras…), que cuenta como espacio. */
+    private static final Pattern NOT_ALPHANUMERIC = Pattern.compile("[^\\p{L}\\p{N}]+");
 
     /**
      * Municipio con las formas normalizadas de todos sus nombres.
@@ -192,7 +195,7 @@ public final class Municipalities {
      * @return el texto normalizado
      */
     static String normalize(String text) {
-        return Roads.fold(text).replaceAll("[^\\p{L}\\p{N}]+", " ").strip();
+        return NOT_ALPHANUMERIC.matcher(Roads.fold(text)).replaceAll(" ").strip();
     }
 
     /**

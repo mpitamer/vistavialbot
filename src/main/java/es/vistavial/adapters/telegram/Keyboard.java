@@ -34,10 +34,9 @@ public final class Keyboard {
      * Botón de un teclado.
      *
      * @param text texto del botón
-     * @param action acción sin prefijo de versión, o {@code null} si es un enlace
-     * @param url dirección web, o {@code null} si es una acción
+     * @param action acción, sin prefijo de versión
      */
-    public record Button(String text, String action, String url) {
+    public record Button(String text, String action) {
         /**
          * Botón que ejecuta {@code action} en el bot.
          *
@@ -46,18 +45,7 @@ public final class Keyboard {
          * @return el botón
          */
         public static Button of(String text, String action) {
-            return new Button(text, action, null);
-        }
-
-        /**
-         * Botón que abre una dirección web.
-         *
-         * @param text texto del botón
-         * @param url dirección web
-         * @return el botón
-         */
-        public static Button link(String text, String url) {
-            return new Button(text, null, url);
+            return new Button(text, action);
         }
     }
 
@@ -222,8 +210,7 @@ public final class Keyboard {
      * @param button botón
      */
     private static void validate(Button button) {
-        if (button.action != null
-                && encode(button.action).getBytes(StandardCharsets.UTF_8).length > MAX_CALLBACK_BYTES) {
+        if (encode(button.action).getBytes(StandardCharsets.UTF_8).length > MAX_CALLBACK_BYTES) {
             throw new IllegalArgumentException("Acción demasiado larga: " + button.action);
         }
     }
@@ -288,11 +275,7 @@ public final class Keyboard {
                     Button b = row.get(i);
                     var button = new LinkedHashMap<String, String>();
                     button.put("text", texts.get(i));
-                    if (b.url != null) {
-                        button.put("url", b.url);
-                    } else {
-                        button.put("callback_data", encode(b.action));
-                    }
+                    button.put("callback_data", encode(b.action));
                     line.add(button);
                 }
                 json.add(line);

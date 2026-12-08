@@ -25,6 +25,16 @@ public final class Roads {
 
     /** Prefijo, número (arábigo o romano) y resto del nombre. */
     private static final Pattern NAME = Pattern.compile("^([A-Z]+)-?([0-9]+|[IVXLCDM]+)?(.*)$");
+    /** Separadores que no cuentan al comparar nombres: espacios, guiones y subrayados. */
+    private static final Pattern SEPARATORS = Pattern.compile("[\\s–—_\\-]");
+    /** Espacios en blanco. */
+    private static final Pattern SPACES = Pattern.compile("\\s");
+    /** Autopistas y autovías, sobre la clave: A6, AP7. */
+    private static final Pattern HIGHWAY = Pattern.compile("AP?\\d.*");
+    /** Nacionales, sobre la clave: N6, NVI. */
+    private static final Pattern NATIONAL = Pattern.compile("N(\\d|[IVX]).*");
+    /** Marcas diacríticas que deja la descomposición NFD (tildes, diéresis). */
+    private static final Pattern MARKS = Pattern.compile("\\p{M}");
 
     /** Orden natural: A-1, A-2 … A-10, AP-7; N-I, N-II … N-VI, N-100. */
     public static final Comparator<String> NATURAL = Comparator.comparing(Roads::prefix)
@@ -42,7 +52,7 @@ public final class Roads {
      * @return la clave, o cadena vacía
      */
     public static String key(String name) {
-        return name == null ? "" : name.toUpperCase(Locale.ROOT).replaceAll("[\\s–—_\\-]", "");
+        return name == null ? "" : SEPARATORS.matcher(name.toUpperCase(Locale.ROOT)).replaceAll("");
     }
 
     /**
@@ -53,10 +63,10 @@ public final class Roads {
      */
     public static Group group(String name) {
         String k = key(name);
-        if (k.matches("A[P]?\\d.*")) {
+        if (HIGHWAY.matcher(k).matches()) {
             return Group.HIGHWAY;
         }
-        if (k.matches("N(\\d|[IVX]).*")) {
+        if (NATIONAL.matcher(k).matches()) {
             return Group.NATIONAL;
         }
         return Group.OTHER;
@@ -69,7 +79,7 @@ public final class Roads {
      * @return el resultado del patrón, o {@code null}
      */
     private static Matcher parts(String name) {
-        Matcher m = NAME.matcher(name.toUpperCase(Locale.ROOT).replaceAll("\\s", ""));
+        Matcher m = NAME.matcher(SPACES.matcher(name.toUpperCase(Locale.ROOT)).replaceAll(""));
         return m.matches() ? m : null;
     }
 
@@ -156,7 +166,7 @@ public final class Roads {
      * @return el texto normalizado, o cadena vacía
      */
     public static String fold(String text) {
-        return Normalizer.normalize(text == null ? "" : text, Normalizer.Form.NFD)
-                .replaceAll("\\p{M}", "").strip().toLowerCase(Locale.ROOT);
+        String decomposed = Normalizer.normalize(text == null ? "" : text, Normalizer.Form.NFD);
+        return MARKS.matcher(decomposed).replaceAll("").strip().toLowerCase(Locale.ROOT);
     }
 }

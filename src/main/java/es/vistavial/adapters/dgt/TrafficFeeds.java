@@ -323,22 +323,10 @@ public final class TrafficFeeds implements TrafficSource, AutoCloseable {
     }
 
     /**
-     * Parte combinado: las incidencias de la DGT y las autonómicas que no repiten ninguna de ellas (la DGT publica
+     * Combina las fuentes: las incidencias de la DGT y las autonómicas que no repiten ninguna de ellas (la DGT publica
      * algunas de Cataluña). Las autonómicas sin coordenadas se sitúan junto a la cámara de su carretera con el PK más
-     * próximo, si está a {@link #LOCATE_MAX_KM} o menos.
-     *
-     * @param dgt incidencias de la DGT
-     * @param regional incidencias autonómicas
-     * @param cameras catálogo, para situar las que no tienen coordenadas
-     * @return el parte combinado
-     */
-    static List<Incident> combine(List<Incident> dgt, List<Incident> regional, CameraCatalog cameras) {
-        return merge(dgt, regional, cameras).all();
-    }
-
-    /**
-     * Combina las fuentes como {@link #combine} y además conserva todas las autonómicas y qué incidencias de una fuente
-     * repiten las de la otra: si el parte de la DGT caduca, sus incidencias dejan de avisarse, pero las autonómicas que
+     * próximo, si está a {@link #LOCATE_MAX_KM} o menos. Además conserva todas las autonómicas y qué incidencias de una
+     * fuente repiten las de la otra: si el parte de la DGT caduca, sus incidencias dejan de avisarse, pero las autonómicas que
      * las repetían siguen vigentes y deben poder avisarse (sin repetir lo ya avisado con el otro identificador).
      *
      * @param dgt incidencias de la DGT

@@ -23,9 +23,6 @@ import java.util.List;
  */
 public record Corridor(GeoPoint origin, GeoPoint destination, double widthKm) {
 
-    /** Kilómetros por grado de latitud. */
-    private static final double KM_PER_DEGREE = 111.195;
-
     /**
      * Interpreta {@code "40.42,-3.70 / 40.49,-3.87"}.
      *
@@ -71,7 +68,8 @@ public record Corridor(GeoPoint origin, GeoPoint destination, double widthKm) {
      * @return la coordenada x en kilómetros
      */
     private double x(GeoPoint p) {
-        return (p.lon() - origin.lon()) * KM_PER_DEGREE * Math.cos(Math.toRadians((origin.lat() + destination.lat()) / 2));
+        double cos = Math.cos(Math.toRadians((origin.lat() + destination.lat()) / 2));
+        return (p.lon() - origin.lon()) * GeoPoint.KM_PER_DEGREE * cos;
     }
 
     /**
@@ -81,7 +79,7 @@ public record Corridor(GeoPoint origin, GeoPoint destination, double widthKm) {
      * @return la coordenada y en kilómetros
      */
     private double y(GeoPoint p) {
-        return (p.lat() - origin.lat()) * KM_PER_DEGREE;
+        return (p.lat() - origin.lat()) * GeoPoint.KM_PER_DEGREE;
     }
 
     /**
@@ -104,8 +102,7 @@ public record Corridor(GeoPoint origin, GeoPoint destination, double widthKm) {
      * @return {@code true} si está a {@link #widthKm()} o menos del segmento
      */
     public boolean contains(GeoPoint p) {
-        double t = progress(p);
-        return Math.hypot(x(p) - t * x(destination), y(p) - t * y(destination)) <= widthKm;
+        return p.distanceToSegmentKm(origin, destination) <= widthKm;
     }
 
     /**

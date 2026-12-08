@@ -247,7 +247,7 @@ public final class RegionalIncidents {
         }
         boolean coded = details.stream().anyMatch(d -> !d.equals("roadClosed"));
         if (!coded) {
-            String type = record.first("situationRecord@type").replaceFirst("^.*:", "").toLowerCase(Locale.ROOT);
+            String type = DatexReader.localName(record.first("situationRecord@type")).toLowerCase(Locale.ROOT);
             String code = RECORD_TYPES.get(type);
             if (code != null) {
                 details.add(code);
