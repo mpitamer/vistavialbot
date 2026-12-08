@@ -23,6 +23,7 @@ import es.vistavial.ports.UserRepository;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -844,6 +845,18 @@ public final class BotController implements AutoCloseable {
             }
         }
         return i.affects(f.road(), f.lo(), f.hi(), f.isSegment() ? 0 : FAVORITE_MARGIN_KM);
+    }
+
+    /**
+     * Indica si una incidencia afecta a alguno de los favoritos, con el criterio de {@link #affects}.
+     *
+     * @param favorites favoritos del usuario
+     * @param i incidencia
+     * @param cameras catálogo actual
+     * @return {@code true} si afecta al menos a uno
+     */
+    static boolean affectsAny(Collection<Favorite> favorites, Incident i, CameraCatalog cameras) {
+        return favorites.stream().anyMatch(f -> affects(f, i, cameras));
     }
 
     /**

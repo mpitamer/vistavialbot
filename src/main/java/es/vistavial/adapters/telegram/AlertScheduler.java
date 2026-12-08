@@ -409,7 +409,7 @@ public final class AlertScheduler implements AutoCloseable {
         var escalated = new HashSet<String>();
         Set<String> sent = null;
         for (Incident i : severe.candidates(favorites, cameras)) {
-            if (favorites.stream().noneMatch(f -> BotController.affects(f, i, cameras))) {
+            if (!BotController.affectsAny(favorites, i, cameras)) {
                 continue;
             }
             if (sent == null) {

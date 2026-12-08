@@ -95,7 +95,7 @@ final class AccidentScreens extends ScreenGroup {
                 .row(t.get("btn.byLocation"), "acl")
                 .row(t.get("btn.accidentsFavorites", t.integer(inFavorites(ctx, all).size())), "acf:0")
                 .row(t.get("btn.accidentsSpain", t.integer(all.size())), "ace:0")
-                .add(back(ctx, "menu").rows().getFirst()));
+                .add(backRow(ctx, "menu")));
     }
 
     /**
@@ -188,7 +188,7 @@ final class AccidentScreens extends ScreenGroup {
         if (mode.equals("n")) {
             keyboard.row(t.get("btn.otherLocation"), "acl");
         }
-        keyboard.add(back(ctx, "acc").rows().getFirst());
+        keyboard.add(backRow(ctx, "acc"));
         out.text(ctx.target.photo() ? ctx.target.asNew() : ctx.target, String.join("\n", lines), keyboard);
     }
 
@@ -225,7 +225,7 @@ final class AccidentScreens extends ScreenGroup {
             return;
         }
         if (!found.isEmpty()) {
-            chooseMunicipality(ctx, text, found, "acm:", back(ctx, "acc").rows().getFirst());
+            chooseMunicipality(ctx, text, found, "acm:", backRow(ctx, "acc"));
             return;
         }
         out.text(ctx.target, ctx.t.get("accidents.notFound", Views.html(Views.shorten(text.strip(), 40))),
@@ -300,7 +300,7 @@ final class AccidentScreens extends ScreenGroup {
                 keyboard.row(t.get("btn.accidentCameras", cameras.size()), "aco:" + key);
             }
         }
-        keyboard.add(back(ctx, ctx.s.accidentBack).rows().getFirst());
+        keyboard.add(backRow(ctx, ctx.s.accidentBack));
         out.text(ctx.target.photo() ? ctx.target.asNew() : ctx.target, String.join("\n", lines), keyboard);
     }
 
@@ -336,7 +336,7 @@ final class AccidentScreens extends ScreenGroup {
             if (zoneCameras > 1) {
                 keyboard.row(ctx.t.get("btn.accidentCameras", zoneCameras), "aco:" + key);
             }
-            keyboard.add(back(ctx, ctx.s.accidentBack).rows().getFirst());
+            keyboard.add(backRow(ctx, ctx.s.accidentBack));
             out.text(ctx.target.photo() ? ctx.target.asNew() : ctx.target,
                     ctx.v.incidentCard(i, null) + "\n\n" + ctx.t.get("camera.unavailable", ctx.v.cameraTitle(c)),
                     keyboard);
@@ -374,7 +374,7 @@ final class AccidentScreens extends ScreenGroup {
         }
         return new Keyboard().add(view)
                 .row(t.get(saved ? "btn.saved" : "btn.save"), "acs:" + key, t.get("btn.cameraDetails"), "cam:" + c.id())
-                .add(back(ctx, ctx.s.accidentBack).rows().getFirst());
+                .add(backRow(ctx, ctx.s.accidentBack));
     }
 
     /**
@@ -464,7 +464,7 @@ final class AccidentScreens extends ScreenGroup {
         }
         var cameras = feeds.cameras();
         return accidents.stream()
-                .filter(i -> favorites.stream().anyMatch(f -> BotController.affects(f, i, cameras))).toList();
+                .filter(i -> BotController.affectsAny(favorites, i, cameras)).toList();
     }
 
     /**

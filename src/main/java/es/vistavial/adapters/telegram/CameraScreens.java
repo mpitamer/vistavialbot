@@ -72,7 +72,7 @@ final class CameraScreens extends ScreenGroup {
             keyboard.row(t.get("group." + group.name()) + " (" + count + ")", "grp:" + group.name() + ":0");
         }
         out.text(ctx.target, t.get("cameras.groups", t.integer(feeds.cameras().size())), keyboard.add(
-                back(ctx, "menu").rows().getFirst()));
+                backRow(ctx, "menu")));
     }
 
     /**
@@ -91,7 +91,7 @@ final class CameraScreens extends ScreenGroup {
                 .toList();
         var keyboard = new Keyboard().grid(buttons, 3);
         pager(ctx, keyboard, "grp:" + group.name() + ":", page, names.size(), 15);
-        keyboard.add(back(ctx, "types").rows().getFirst());
+        keyboard.add(backRow(ctx, "types"));
         out.text(ctx.target, ctx.t.get("cameras.roads", ctx.t.get("group." + group.name()), names.size()), keyboard);
     }
 
@@ -144,7 +144,7 @@ final class CameraScreens extends ScreenGroup {
             // Si no, las cámaras sin PK de una carretera que también tiene otras con PK no se podrían elegir.
             keyboard.row(t.get("range.noPk", withoutPk), "rnp:" + roadKey + ":0");
         }
-        keyboard.add(back(ctx, "grp:" + Roads.group(name).name() + ":0").rows().getFirst());
+        keyboard.add(backRow(ctx, "grp:" + Roads.group(name).name() + ":0"));
         out.text(ctx.target, t.get("road.ranges", Views.html(name), cameras.size()), keyboard);
     }
 
@@ -198,7 +198,7 @@ final class CameraScreens extends ScreenGroup {
         keyboard.row(ctx.v.direction(Direction.BOTH) + " (" + all.size() + ")",
                 "rl:" + roadKey + ":" + lo + ":BOTH:0");
         keyboard.row(t.get("btn.saveSegment"), "segfav:" + roadKey + ":" + lo);
-        keyboard.add(back(ctx, "road:" + roadKey).rows().getFirst());
+        keyboard.add(backRow(ctx, "road:" + roadKey));
         out.text(ctx.target, t.get("range.directions", Views.html(name), lo, lo + RANGE_SIZE), keyboard);
     }
 
@@ -341,7 +341,7 @@ final class CameraScreens extends ScreenGroup {
         }
         pager(ctx, keyboard, pagePrefix, page, list.size(), 8);
         keyboard.row(ctx.t.get("btn.album", Math.min(list.size(), 10)), albumAction(ctx, list, 0));
-        keyboard.add(back(ctx, backAction).rows().getFirst());
+        keyboard.add(backRow(ctx, backAction));
         out.text(ctx.target, title, keyboard);
     }
 
@@ -435,7 +435,7 @@ final class CameraScreens extends ScreenGroup {
             String back = c.hasPk() && feeds.cameras().hasRoad(c.road())
                     ? "rng:" + Roads.key(c.road()) + ":" + (int) Math.floor(c.pk() / RANGE_SIZE) * RANGE_SIZE
                     : "types";
-            keyboard.add(back(ctx, back).rows().getFirst());
+            keyboard.add(backRow(ctx, back));
             out.text(ctx.target.photo() ? ctx.target.asNew() : ctx.target,
                     ctx.t.get("camera.unavailable", ctx.v.cameraTitle(c)), keyboard);
             return;
@@ -659,7 +659,7 @@ final class CameraScreens extends ScreenGroup {
         if (end < cameras.size()) {
             navigation.row(ctx.t.get("btn.albumNext", Math.min(10, cameras.size() - end)), nextAction);
         }
-        navigation.add(back(ctx, ctx.s.albumBack).rows().getFirst());
+        navigation.add(backRow(ctx, ctx.s.albumBack));
         out.text(ctx.target.asNew(), String.join("\n", note), navigation);
     }
 

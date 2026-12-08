@@ -49,7 +49,7 @@ final class IncidentScreens extends ScreenGroup {
                 .row(t.get("btn.byLocation"), "loc:inc", t.get("btn.winter"), "iw:0")
                 .row(t.get("btn.byProvince"), "iprov:0", t.get("btn.byRoad"), "iroads:0")
                 .row(t.get("btn.search"), "isearch")
-                .add(back(ctx, "menu").rows().getFirst()));
+                .add(backRow(ctx, "menu")));
     }
 
     /**
@@ -69,7 +69,7 @@ final class IncidentScreens extends ScreenGroup {
                 .toList();
         var keyboard = new Keyboard().grid(buttons, 2);
         pager(ctx, keyboard, "iprov:", page, names.size(), 18);
-        keyboard.add(back(ctx, "inc").rows().getFirst());
+        keyboard.add(backRow(ctx, "inc"));
         out.text(ctx.target, ctx.t.get("incidents.provinces", names.size()), keyboard);
     }
 
@@ -91,7 +91,7 @@ final class IncidentScreens extends ScreenGroup {
                 .toList();
         var keyboard = new Keyboard().grid(buttons, 3);
         pager(ctx, keyboard, "iroads:", page, names.size(), 18);
-        keyboard.add(back(ctx, "inc").rows().getFirst());
+        keyboard.add(backRow(ctx, "inc"));
         out.text(ctx.target, ctx.t.get("incidents.roads", names.size()), keyboard);
     }
 
@@ -159,7 +159,7 @@ final class IncidentScreens extends ScreenGroup {
                 var favorites = users.favorites(ctx.user);
                 var cameras = feeds.cameras();
                 yield feeds.incidents().stream()
-                        .filter(i -> favorites.stream().anyMatch(f -> BotController.affects(f, i, cameras)))
+                        .filter(i -> BotController.affectsAny(favorites, i, cameras))
                         .sorted(byImpact()).toList();
             }
             case "r" -> feeds.incidentsOnRoad(filter).stream() // Índice por carretera: sin recorrer todo el parte.
@@ -221,7 +221,7 @@ final class IncidentScreens extends ScreenGroup {
             case "f" -> "favs:0";
             default -> "inc";
         };
-        keyboard.add(back(ctx, backAction).rows().getFirst());
+        keyboard.add(backRow(ctx, backAction));
         out.text(ctx.target, String.join("\n", lines), keyboard);
     }
 

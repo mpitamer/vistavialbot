@@ -57,6 +57,16 @@ final class Ctx {
     }
 
     /**
+     * Contexto para el mismo usuario y destino con las preferencias recién leídas, para redibujar una pantalla después
+     * de cambiarlas.
+     *
+     * @return el nuevo contexto
+     */
+    Ctx reloaded() {
+        return new Ctx(screens, user, target, screens.users.preferences(user), null);
+    }
+
+    /**
      * El usuario se desplaza y no ha confirmado que viaja como acompañante.
      *
      * @return {@code true} si hay que pedirle confirmación antes de mostrar imágenes

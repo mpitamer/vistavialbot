@@ -81,7 +81,7 @@ final class AlertScreens extends ScreenGroup {
             keyboard.row(t.get("btn.deleteAlarm", alarm.clock(), ctx.v.days(alarm.days())), "adel:" + alarm.id());
         }
         keyboard.row(t.get("btn.newAlarm"), "an");
-        keyboard.add(back(ctx, "menu").rows().getFirst());
+        keyboard.add(backRow(ctx, "menu"));
         out.text(ctx.target, String.join("\n", lines), keyboard);
     }
 
@@ -107,7 +107,7 @@ final class AlertScreens extends ScreenGroup {
         var list = users.favorites(ctx.user);
         if (list.isEmpty()) {
             out.text(ctx.target, t.get("alerts.needFavorites"),
-                    new Keyboard().row(t.get("btn.cameras"), "types").add(back(ctx, "alerts").rows().getFirst()));
+                    new Keyboard().row(t.get("btn.cameras"), "types").add(backRow(ctx, "alerts")));
             return;
         }
         var keyboard = new Keyboard();
@@ -119,7 +119,7 @@ final class AlertScreens extends ScreenGroup {
         if (!ctx.s.alarmFavorites.isEmpty()) {
             keyboard.row(t.get("btn.continue"), "ad");
         }
-        keyboard.add(back(ctx, "alerts").rows().getFirst());
+        keyboard.add(backRow(ctx, "alerts"));
         out.text(ctx.target, t.get("alerts.step1"), keyboard);
     }
 
@@ -164,7 +164,7 @@ final class AlertScreens extends ScreenGroup {
         if (!ctx.s.alarmDays.isEmpty()) {
             keyboard.row(t.get("btn.continueDays", ctx.v.days(ctx.s.alarmDays)), "atime");
         }
-        keyboard.add(back(ctx, "an").rows().getFirst());
+        keyboard.add(backRow(ctx, "an"));
         out.text(ctx.target, t.get("alerts.step2"), keyboard);
     }
 
@@ -197,7 +197,7 @@ final class AlertScreens extends ScreenGroup {
         for (String time : List.of("06:30", "07:00", "07:30", "08:00", "08:30", "09:00", "14:00", "18:00")) {
             buttons.add(Button.of(time, "atm:" + time));
         }
-        return new Keyboard().grid(buttons, 4).add(back(ctx, "ad").rows().getFirst());
+        return new Keyboard().grid(buttons, 4).add(backRow(ctx, "ad"));
     }
 
     /**
@@ -259,7 +259,7 @@ final class AlertScreens extends ScreenGroup {
         var favorites = users.favorites(alarm.user()).stream().filter(f -> alarm.favorites().contains(f.id())).toList();
         var cameras = feeds.cameras();
         var affecting = feeds.incidents().stream()
-                .filter(i -> favorites.stream().anyMatch(f -> BotController.affects(f, i, cameras)))
+                .filter(i -> BotController.affectsAny(favorites, i, cameras))
                 .sorted(IncidentScreens.byImpact()).toList();
         var tripCameras = screens.favorites.expand(alarm.user(), alarm.favorites());
         var lines = new ArrayList<String>();

@@ -173,7 +173,7 @@ final class FavoriteScreens extends ScreenGroup {
         out.text(ctx.target, t.get("favorites.edit", Views.html(f.label()), groupName), new Keyboard()
                 .row(t.get("btn.renameFavorite"), "fr:" + id, t.get("btn.moveToGroup"), "fgm:" + id)
                 .row(t.get("btn.remove"), "fd:" + id)
-                .add(back(ctx, g.map(x -> "fg:" + x.id()).orElse("favs:0")).rows().getFirst()));
+                .add(backRow(ctx, g.map(x -> "fg:" + x.id()).orElse("favs:0"))));
     }
 
     // ================================================================ Grupos de favoritos
@@ -198,7 +198,7 @@ final class FavoriteScreens extends ScreenGroup {
         if (!ctx.s.groupCameras.isEmpty()) {
             keyboard.row(t.get("btn.continue"), "ngc");
         }
-        keyboard.add(back(ctx, "near").rows().getFirst());
+        keyboard.add(backRow(ctx, "near"));
         out.text(ctx.target, t.get("groups.pick"), keyboard);
     }
 
@@ -300,7 +300,7 @@ final class FavoriteScreens extends ScreenGroup {
             what += "\n" + (single ? t.get("groups.willMoveOne") : t.get("groups.willMove", moving));
         }
         String back = !ctx.s.groupBack.isEmpty() ? ctx.s.groupBack : favoriteId == 0 ? "ngl" : "fe:" + favoriteId;
-        keyboard.add(back(ctx, back).rows().getFirst());
+        keyboard.add(backRow(ctx, back));
         out.text(ctx.target, t.get(single ? "groups.chooseOne" : "groups.choose", what), keyboard);
     }
 
@@ -401,7 +401,7 @@ final class FavoriteScreens extends ScreenGroup {
         }
         pager(ctx, keyboard, "fg:" + id + ":", page, members.size(), 8);
         keyboard.row(t.get("btn.renameGroup"), "fgr:" + id, t.get("btn.removeGroup"), "fgx:" + id);
-        keyboard.add(back(ctx, "favs:0").rows().getFirst());
+        keyboard.add(backRow(ctx, "favs:0"));
         out.text(ctx.target, t.get("groups.title", Views.html(g.get().name()), ctx.v.count(cameras.size(),
                 "groups.cameras")), keyboard);
     }

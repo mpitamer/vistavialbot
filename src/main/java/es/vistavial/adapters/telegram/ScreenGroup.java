@@ -127,7 +127,18 @@ abstract class ScreenGroup {
      * @return el teclado
      */
     static Keyboard back(Ctx ctx, String action) {
-        return new Keyboard().row(ctx.t.get("btn.back"), action, ctx.t.get("btn.home"), "menu");
+        return new Keyboard().add(backRow(ctx, action));
+    }
+
+    /**
+     * Fila «‹ Atrás» (a {@code action}) y «🏠 Menú», para cerrar un teclado más largo.
+     *
+     * @param ctx contexto de la acción
+     * @param action acción del botón «Atrás»
+     * @return la fila
+     */
+    static List<Button> backRow(Ctx ctx, String action) {
+        return List.of(Button.of(ctx.t.get("btn.back"), action), Button.of(ctx.t.get("btn.home"), "menu"));
     }
 
     /**

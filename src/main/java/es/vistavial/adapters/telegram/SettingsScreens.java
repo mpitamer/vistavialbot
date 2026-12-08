@@ -48,7 +48,7 @@ final class SettingsScreens extends ScreenGroup {
                 .row(t.get(p.warnings() ? "btn.warningsOn" : "btn.warningsOff"), p.warnings() ? "warnoff" : "warnon")
                 .row(t.get(p.plainText() ? "btn.plainOn" : "btn.plainOff"), "plain")
                 .row(t.get("btn.otherLanguage"), "lang:" + (t.language().equals("en") ? "es" : "en"));
-        keyboard.add(back(ctx, "menu").rows().getFirst());
+        keyboard.add(backRow(ctx, "menu"));
         out.text(ctx.target, text, keyboard);
     }
 
@@ -82,7 +82,7 @@ final class SettingsScreens extends ScreenGroup {
                         mark.apply(d == p.direction()) + ctx.v.direction(d), "pdir:" + d.name()));
             }
         }
-        keyboard.add(back(ctx, "set").rows().getFirst());
+        keyboard.add(backRow(ctx, "set"));
         out.text(ctx.target, text, keyboard);
     }
 
@@ -97,7 +97,7 @@ final class SettingsScreens extends ScreenGroup {
     void updateSetting(Ctx ctx, Setting setting, Object value) throws Exception {
         users.update(ctx.user, setting, value);
         ctx.toast = ctx.t.get("toast.settingSaved");
-        settings(new Ctx(screens, ctx.user, ctx.target, users.preferences(ctx.user), null));
+        settings(ctx.reloaded());
     }
 
     /**
@@ -115,13 +115,13 @@ final class SettingsScreens extends ScreenGroup {
             // Las incidencias ya activas no se notifican: solo las que aparezcan a partir de ahora.
             var favorites = users.favorites(ctx.user);
             var cameras = feeds.cameras();
-            feeds.incidents().stream().filter(i -> favorites.stream().anyMatch(f -> BotController.affects(f, i, cameras)))
+            feeds.incidents().stream().filter(i -> BotController.affectsAny(favorites, i, cameras))
                     .forEach(i -> users.markSent(ctx.user, AlertScheduler.warningKey(i)));
         }
         users.update(ctx.user, Setting.WARNINGS, enable);
         ctx.toast = ctx.t.get(enable ? "toast.warningsOn" : "toast.warningsOff");
         if (ctx.target.messageId() != 0 && !ctx.target.photo()) {
-            settings(new Ctx(screens, ctx.user, ctx.target, users.preferences(ctx.user), null));
+            settings(ctx.reloaded());
         }
     }
 
@@ -149,7 +149,7 @@ final class SettingsScreens extends ScreenGroup {
             case "warn" -> settings(ctx);
             case "lang" -> {
                 users.update(ctx.user, Setting.LANGUAGE, a[1].equals("en") ? "en" : "es");
-                settings(new Ctx(screens, ctx.user, ctx.target, users.preferences(ctx.user), null));
+                settings(ctx.reloaded());
             }
             case "plain" -> {
                 users.update(ctx.user, Setting.PLAIN_TEXT, !ctx.prefs.plainText());
