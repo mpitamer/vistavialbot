@@ -478,6 +478,28 @@ class BotControllerTest {
                 .allMatch(c -> c.method().equals("answerCallbackQuery")), "No cambia la pantalla");
     }
 
+    /**
+     * La lista de favoritos vacía ofrece buscar cámaras; «Ver todas» aparece solo con más de un favorito, y los tramos se
+     * distinguen de las cámaras.
+     */
+    @Test
+    void listsFavoritesWithTheirKinds() {
+        accept();
+        send("/favoritos");
+        assertEquals("types", api.lastScreen().action("Cámaras"), "Vacía: ofrece buscar cámaras");
+        assertEquals("loc:favs:0", api.lastScreen().action("Cerca"));
+
+        users.addFavorite(USER, "A-6 · PK 10", "a", "A6", 10, 10);
+        send("/favoritos");
+        assertTrue(api.lastScreen().buttons().stream().noneMatch(b -> b.endsWith(":fall")), "Con uno no hay «Ver todas»");
+        assertTrue(api.lastScreen().buttons().stream().anyMatch(b -> b.startsWith("📷 A-6 · PK 10")));
+
+        users.addFavorite(USER, "A-6 · PK 0–50", "", "A6", 0, 50);
+        send("/favoritos");
+        assertTrue(api.lastScreen().buttons().stream().anyMatch(b -> b.endsWith(":fall")), "Con dos, «Ver todas»");
+        assertTrue(api.lastScreen().buttons().stream().anyMatch(b -> b.startsWith("🛣️ A-6 · PK 0–50")), "Tramo");
+    }
+
     /** Pulsa un botón con los datos tal cual, sin la versión actual del teclado. */
     private void pressRaw(String data) {
         update("callback_query", Map.of("id", "cb" + nextUpdate, "from", Map.of("id", USER),
@@ -714,7 +736,11 @@ class BotControllerTest {
         accept();
         send("/cerca");
         location(40.42, -3.70);
-        clock.set(NOW.plus(BotController.SESSION_IDLE).plusSeconds(60));
+        clock.set(NOW.plus(BotController.SESSION_IDLE));
+        bot.housekeeping();
+        press("near");
+        assertTrue(screen().contains("Cámaras más cercanas"), "Justo en el límite, la sesión sigue: " + screen());
+        clock.set(NOW.plus(BotController.SESSION_IDLE.multipliedBy(2)).plusSeconds(1));
         bot.housekeeping();
         press("near");
         assertTrue(screen().contains("Cerca de mí"), "Sin sesión, vuelve a pedir la ubicación");
