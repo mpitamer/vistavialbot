@@ -30,7 +30,7 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 - El vigilante de Windows guarda en `logs\vigilante.log` la salida de errores de cada arranque, que antes se perdía al
   reiniciar el bot.
 - Las peticiones se identifican con la versión real del programa.
-- 227 pruebas automáticas; `mvn verify` genera además el informe de cobertura (`target/site/jacoco`).
+- 228 pruebas automáticas; `mvn verify` genera además el informe de cobertura (`target/site/jacoco`).
 
 ### Interno
 - Cada grupo de pantallas atiende sus propios botones (`ScreenGroup#action`) en lugar de un único `switch` en
@@ -40,6 +40,7 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 - Los botones y los comandos se atienden con una tabla por prefijo (`ScreenGroup#on`) en lugar de un `switch` por
   grupo, y una prueba comprueba que ningún prefijo se repite entre grupos. Las decisiones del arranque (`Main`) son
   funciones puras con pruebas. Ningún método supera ya un índice CRAP de 10.
+- Los comentarios del código se escriben con un párrafo por línea, sin cortar las frases a 120 columnas.
 - Compilación reproducible (`project.build.outputTimestamp`), los avisos del compilador hacen fallar la construcción y
   la integración continua cancela las ejecuciones obsoletas.
 
