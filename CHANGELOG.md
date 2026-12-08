@@ -5,6 +5,39 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 
 ## [Sin publicar]
 
+### Corregido
+- Las provincias con nombre doble, como «Alacant/Alicante», se encuentran por cualquiera de sus nombres en
+  las listas y búsquedas de incidencias y accidentes.
+- Abrir una pantalla sin botón de álbum (una ruta sin cámaras, una ubicación con una sola) ya no deja inservible el
+  botón «Ver en álbum» de un mensaje anterior.
+- Al elegir cámaras para un grupo, desmarcar una después de haber empezado desde un favorito ya no mueve ese favorito.
+- Un mensaje recortado por ser demasiado largo ya no supera el límite ni deja una entidad HTML a medias, que Telegram
+  rechazaba. El comentario de un accidente con varias líneas ya no rompe el formato del pie de foto.
+- En lectura sin emojis, el pie de foto de un accidente indica el sentido de la cámara en palabras.
+- Una descarga que se queda colgada a mitad se abandona en lugar de bloquear la actualización de los datos.
+- Un fallo inesperado al atender a un usuario ya no deja sus siguientes mensajes sin respuesta, y un cambio hacia
+  atrás del reloj del sistema ya no detiene las alertas programadas ni repite avisos.
+- Las variables de entorno sustituyen a cualquier clave de la configuración y no dependen del idioma del sistema; un
+  valor no válido indica qué clave lo tiene.
+- El botón de avisos dice «🚨 Avisos: activados» / «🔕 Avisos: desactivados»: antes decía «Avisos de cortes», pero los
+  avisos también incluyen accidentes.
+- Textos en inglés revisados: «warnings» y «alerts» con un único sentido cada uno, «KP» en lugar de «PK», comillas
+  “ ” y otros términos. En español, «1 imagen no estaba disponible» en singular.
+
+### Cambiado
+- Respuestas algo más rápidas: las expresiones regulares de los caminos más usados se compilan una sola vez y la
+  búsqueda de incidencias por carretera usa el índice.
+- El vigilante de Windows guarda en `logs\vigilante.log` la salida de errores de cada arranque, que antes se perdía al
+  reiniciar el bot.
+- Las peticiones se identifican con la versión real del programa.
+- 209 pruebas automáticas; `mvn verify` genera además el informe de cobertura (`target/site/jacoco`).
+
+### Interno
+- Cada grupo de pantallas atiende sus propios botones (`ScreenGroup#action`) en lugar de un único `switch` en
+  `BotController`; los métodos más complejos se han dividido y se ha borrado el código sin uso.
+- Compilación reproducible (`project.build.outputTimestamp`), los avisos del compilador hacen fallar la construcción y
+  la integración continua cancela las ejecuciones obsoletas.
+
 ## [1.8.0] - 2026-12-07
 
 ### Añadido
