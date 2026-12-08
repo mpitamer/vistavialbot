@@ -6,8 +6,10 @@ package es.vistavial.adapters.dgt;
 
 import es.vistavial.domain.IncidentType;
 import java.util.Collection;
+import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import java.util.function.Predicate;
 
 /**
  * Clasifica los códigos DATEX II de una incidencia en una {@link IncidentType}.
@@ -50,6 +52,27 @@ public final class DatexVocabulary {
             "intermittentshorttermclosures", "lanesblocked", "roadpartiallyobstructed",
             "carriagewaypartiallyobstructed");
 
+    /**
+     * Regla de clasificación: la categoría y qué códigos la indican.
+     *
+     * @param type categoría
+     * @param matches indica si un código, en minúsculas, corresponde a la categoría
+     */
+    private record Rule(IncidentType type, Predicate<String> matches) {
+    }
+
+    /** Reglas por orden de impacto: gana la primera con algún código que corresponda. */
+    private static final List<Rule> RULES = List.of(
+            new Rule(IncidentType.CLOSURE, CLOSURE::contains),
+            new Rule(IncidentType.ACCIDENT, c -> c.contains("accident") || c.contains("collision")),
+            new Rule(IncidentType.CONGESTION, CONGESTION::contains),
+            new Rule(IncidentType.WINTER, c -> WINTER.contains(c) || c.contains("snow") || c.contains("chain")),
+            new Rule(IncidentType.WEATHER, WEATHER::contains),
+            new Rule(IncidentType.OBSTACLE, OBSTACLE::contains),
+            new Rule(IncidentType.VEHICLE, VEHICLE::contains),
+            new Rule(IncidentType.ROADWORKS, ROADWORKS::contains),
+            new Rule(IncidentType.RESTRICTION, RESTRICTION::contains));
+
     /** Clase de utilidades: no se instancia. */
     private DatexVocabulary() {
     }
@@ -63,33 +86,10 @@ public final class DatexVocabulary {
      */
     public static IncidentType classify(Collection<String> codes) {
         var normalised = codes.stream().map(c -> c.toLowerCase(Locale.ROOT)).toList();
-        if (normalised.stream().anyMatch(CLOSURE::contains)) {
-            return IncidentType.CLOSURE;
-        }
-        if (normalised.stream().anyMatch(c -> c.contains("accident") || c.contains("collision"))) {
-            return IncidentType.ACCIDENT;
-        }
-        if (normalised.stream().anyMatch(CONGESTION::contains)) {
-            return IncidentType.CONGESTION;
-        }
-        if (normalised.stream().anyMatch(c -> WINTER.contains(c) || c.contains("snow") || c.contains("chain"))) {
-            return IncidentType.WINTER;
-        }
-        if (normalised.stream().anyMatch(WEATHER::contains)) {
-            return IncidentType.WEATHER;
-        }
-        if (normalised.stream().anyMatch(OBSTACLE::contains)) {
-            return IncidentType.OBSTACLE;
-        }
-        if (normalised.stream().anyMatch(VEHICLE::contains)) {
-            return IncidentType.VEHICLE;
-        }
-        if (normalised.stream().anyMatch(ROADWORKS::contains)) {
-            return IncidentType.ROADWORKS;
-        }
-        if (normalised.stream().anyMatch(RESTRICTION::contains)) {
-            return IncidentType.RESTRICTION;
-        }
-        return IncidentType.OTHER;
+        return RULES.stream()
+                .filter(rule -> normalised.stream().anyMatch(rule.matches()))
+                .map(Rule::type)
+                .findFirst()
+                .orElse(IncidentType.OTHER);
     }
 }
