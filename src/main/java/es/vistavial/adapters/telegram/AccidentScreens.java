@@ -334,9 +334,7 @@ final class AccidentScreens extends ScreenGroup {
      */
     private void photo(Ctx ctx, Incident i, Camera c, int zoneCameras, String action) throws Exception {
         String key = key(i);
-        if (ctx.needsConsent()) {
-            ctx.s.albumBack = ctx.s.accidentBack;
-            screens.menu.askPassenger(ctx, action + key);
+        if (askedConsent(ctx, action + key)) {
             return;
         }
         Snapshot snapshot;
@@ -356,15 +354,30 @@ final class AccidentScreens extends ScreenGroup {
                     keyboard);
             return;
         }
-        if (ctx.needsConsent()) {
-            // Empezó a desplazarse mientras se descargaba la imagen.
-            ctx.s.albumBack = ctx.s.accidentBack;
-            screens.menu.askPassenger(ctx, action + key);
-            return;
+        if (askedConsent(ctx, action + key)) {
+            return; // Empezó a desplazarse mientras se descargaba la imagen.
         }
         String caption = ctx.v.accidentCaption(i, c, distanceKm(i, c), snapshot.capturedAt(), snapshot.fallback(),
                 ctx.passenger());
         out.photo(ctx.target, snapshot.jpeg(), caption, photoKeyboard(ctx, c, zoneCameras, action + key));
+    }
+
+    /**
+     * Si el usuario se desplaza sin haber confirmado que viaja como acompañante, se lo pregunta en lugar de mostrar la
+     * foto; al confirmar, se repite {@code retry}, y «Atrás» vuelve a la lista de accidentes.
+     *
+     * @param ctx contexto de la acción
+     * @param retry acción que se repite tras confirmar
+     * @return {@code true} si se ha preguntado (la foto no debe enviarse)
+     * @throws Exception si Telegram rechaza el envío o falla la red
+     */
+    private boolean askedConsent(Ctx ctx, String retry) throws Exception {
+        if (!ctx.needsConsent()) {
+            return false;
+        }
+        ctx.s.albumBack = ctx.s.accidentBack;
+        screens.menu.askPassenger(ctx, retry);
+        return true;
     }
 
     /**

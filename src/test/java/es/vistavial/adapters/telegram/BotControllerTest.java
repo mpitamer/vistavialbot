@@ -10,6 +10,7 @@ import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import es.vistavial.adapters.persistence.SqliteUserRepository;
@@ -21,6 +22,7 @@ import es.vistavial.domain.Incident;
 import es.vistavial.domain.IncidentType;
 import es.vistavial.domain.Severity;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
@@ -515,6 +517,55 @@ class BotControllerTest {
         assertTrue(users.alarms(USER).isEmpty());
         press("alalb:" + alarm.id());
         assertTrue(screen().contains("no tienes alertas"), "Una alerta borrada lleva a la lista: " + screen());
+    }
+
+    /** Un botón mal formado no deja al usuario sin respuesta: recibe el aviso de error con el botón de menú. */
+    @Test
+    void answersWithAnErrorWhenAButtonFails() {
+        accept();
+        press("at:no-es-un-numero");
+        assertTrue(screen().contains("No he podido completar la consulta"), screen());
+        assertTrue(api.lastScreen().action("Menú") != null);
+    }
+
+    /**
+     * Con el carril del usuario ocupado, se admiten {@link BotController#MAX_QUEUED_PER_USER} pulsaciones en espera;
+     * las siguientes se descartan con una notificación, y las admitidas se atienden al quedar libre.
+     */
+    @Test
+    void discardsButtonsBeyondTheQueueLimit() throws Exception {
+        accept();
+        var busy = new java.util.concurrent.CountDownLatch(1);
+        bot.submit(USER, () -> {
+            try {
+                busy.await();
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        });
+        for (int n = 0; n <= BotController.MAX_QUEUED_PER_USER; n++) {
+            var m = message(USER);
+            bot.enqueue(TelegramClient.JSON.valueToTree(Map.of("update_id", nextUpdate++, "callback_query",
+                    Map.of("id", "q" + n, "from", Map.of("id", USER), "data", Keyboard.VERSION + ":menu",
+                            "message", m))));
+        }
+        assertTrue(api.toasts().stream().anyMatch(t -> t.contains("muchas consultas seguidas")), api.toasts().toString());
+        busy.countDown();
+        assertTimeoutPreemptively(Duration.ofSeconds(10), () -> {
+            while (api.count("editMessageText") + api.count("sendMessage") < BotController.MAX_QUEUED_PER_USER) {
+                Thread.onSpinWait();
+            }
+        }, "Las pulsaciones admitidas se atienden");
+    }
+
+    /** La ayuda cita el nombre de usuario real del bot para el modo inline. */
+    @Test
+    void helpUsesTheBotUsername() {
+        bot.setBotUsername("otro_bot");
+        bot.setBotUsername(" ");
+        accept();
+        send("/ayuda");
+        assertTrue(screen().contains("@otro_bot"), screen());
     }
 
     /** {@code /start} da la bienvenida; con parámetro (desde el modo inline) lleva directamente al menú. */
@@ -1164,6 +1215,36 @@ class BotControllerTest {
         assertTrue(screen().contains("2 imágenes"), screen());
         pressLabel("Atrás");
         assertTrue(screen().contains("Accidentes en toda España"), "Vuelve a la lista: " + screen());
+    }
+
+    /**
+     * Si la imagen de la cámara de un accidente no está disponible, se muestra la ficha con «Reintentar» y las demás
+     * cámaras de la zona; si el usuario se desplaza, se le pregunta antes si viaja como acompañante.
+     */
+    @Test
+    void handlesUnavailableImagesAndMovingUsersOnAccidents() {
+        threeAccidents();
+        accept();
+        send("/accidentes");
+        pressLabel("Toda España (3)");
+        String accident = api.lastScreen().action("A-6 PK 21");
+        traffic.broken.add("b");
+        press(accident);
+        assertTrue(screen().contains("no está disponible") && screen().contains("Accidente"), screen());
+        assertTrue(api.lastScreen().action("Cámaras de la zona (2)") != null);
+        traffic.broken.clear();
+        pressLabel("Reintentar");
+        assertTrue(api.lastScreen().text().contains("a 1 km del accidente"), "Al reintentar llega la foto");
+
+        long t = NOW.getEpochSecond() - 20;
+        liveLocation(40.4168, t, t, false);
+        liveLocation(40.4200, t, t + 10, true); // ~355 m en 10 s: se desplaza.
+        long photos = api.count("sendPhoto") + api.count("editMessageMedia");
+        press(accident);
+        assertEquals(photos, api.count("sendPhoto") + api.count("editMessageMedia"), "Sin consentimiento, sin foto");
+        assertTrue(screen().contains("acompañante"), screen());
+        pressLabel("Acompañante, no conduzco");
+        assertEquals(photos + 1, api.count("sendPhoto") + api.count("editMessageMedia"), "Tras confirmar, la foto");
     }
 
     /**
