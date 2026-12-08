@@ -455,6 +455,26 @@ class AlertSchedulerTest {
                 .reduce((a, b) -> b).orElseThrow().text();
     }
 
+    /**
+     * Si el último minuto revisado quedó en el futuro (el reloj del equipo se atrasó), las alertas no se detienen hasta
+     * alcanzarlo: se sigue desde la hora actual.
+     */
+    @Test
+    void keepsDeliveringAfterTheClockGoesBack() throws Exception {
+        var traffic = traffic();
+        try (var users = repository();
+                var bot = new BotController(new Messenger(api), traffic, users, traffic, Set.of(), now::get);
+                var alerts = new AlertScheduler(users, traffic, bot, now::get, (user, task) -> task.run())) {
+            alerts.tick(MONDAY.plusDays(1)); // Reloj adelantado un día por error: se guarda el martes 07:38.
+        }
+        try (var users = repository();
+                var bot = new BotController(new Messenger(api), traffic, users, traffic, Set.of(), now::get);
+                var alerts = new AlertScheduler(users, traffic, bot, now::get, (user, task) -> task.run())) {
+            alerts.tick(MONDAY.plusMinutes(2)); // Reloj corregido: lunes 07:40.
+            assertEquals(1, delivered(), "La alerta de las 07:40 se envía sin esperar al martes");
+        }
+    }
+
     /** Las alertas de los minutos en que el bot estuvo parado se recuperan al volver a arrancarlo. */
     @Test
     void recoversAlertsMissedWhileTheBotWasStopped() throws Exception {

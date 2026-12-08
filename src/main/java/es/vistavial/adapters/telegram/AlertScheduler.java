@@ -74,6 +74,12 @@ public final class AlertScheduler implements AutoCloseable {
 
     /** Como mucho se recuperan los minutos de los últimos 10 min (por ejemplo, tras suspender el equipo). */
     static final int MAX_CATCH_UP_MINUTES = 10;
+    /**
+     * Retroceso del reloj a partir del cual el último minuto revisado se da por erróneo y se sigue desde la hora actual
+     * (si no, no se revisaría ninguna alerta hasta volver a alcanzarlo). Es mayor que la hora repetida de octubre, en
+     * la que sí hay que esperar para no enviar dos veces las alertas de esa hora.
+     */
+    static final Duration MAX_CLOCK_BACK = Duration.ofHours(2);
     /** Intentos de entrega de una alerta o aviso antes de desistir. */
     static final int MAX_ATTEMPTS = 3;
     /** Clave del último minuto revisado en {@link UserRepository#state(String)}. */
@@ -196,6 +202,8 @@ public final class AlertScheduler implements AutoCloseable {
         var elapsed = Duration.between(from.atZone(now.getZone()).toInstant(), now.toInstant());
         if (elapsed.toMinutes() > MAX_CATCH_UP_MINUTES) {
             from = minute.minusMinutes(MAX_CATCH_UP_MINUTES);
+        } else if (elapsed.isNegative() && elapsed.abs().compareTo(MAX_CLOCK_BACK) > 0) {
+            from = minute.minusMinutes(1);
         }
         if (minute.isAfter(from)) {
             scanAlarms(from, minute, now.toEpochSecond());
@@ -301,6 +309,9 @@ public final class AlertScheduler implements AutoCloseable {
         }
         var severe = new SevereIncidents(feeds.currentIncidents(now, MAX_INCIDENT_AGE).stream()
                 .filter(Incident::severe).toList());
+        if (newReport) {
+            forgetVanishedWarnings(severe.all);
+        }
         if (!severe.isEmpty()) {
             var cameras = feeds.cameras();
             for (long user : targets) {
@@ -312,6 +323,26 @@ public final class AlertScheduler implements AutoCloseable {
         }
         // Solo se da el parte por revisado cuando se recorrieron todos los usuarios sin error.
         lastWarnings = revision;
+    }
+
+    /**
+     * Borra los intentos fallidos de avisos cuyas incidencias ya no se publican: no se volverán a intentar, y sin esto
+     * sus contadores se acumularían mientras el bot siga en marcha.
+     *
+     * @param severe incidencias graves vigentes
+     */
+    private void forgetVanishedWarnings(List<Incident> severe) {
+        var live = new HashSet<String>();
+        for (Incident i : severe) {
+            live.add(i.id());
+            live.addAll(feeds.sameAs(i));
+        }
+        attempts.keySet().removeIf(key -> {
+            // Claves «usuario|event:<id>:<nivel>»; las de las alertas programadas no se tocan.
+            int start = key.indexOf("|event:");
+            int end = key.lastIndexOf(':');
+            return start >= 0 && end > start + 7 && !live.contains(key.substring(start + 7, end));
+        });
     }
 
     /**
@@ -485,6 +516,14 @@ public final class AlertScheduler implements AutoCloseable {
                 return false; // Ya está en cola o enviándose.
             }
             inFlight.addAll(ids);
+        }
+        // Con las claves ya reservadas: quien la pidió pudo leer los envíos justo antes de que otra entrega con las
+        // mismas claves terminara, y la habría repetido.
+        if (keys.stream().allMatch(k -> users.wasSent(user, k))) {
+            synchronized (inFlight) {
+                ids.forEach(inFlight::remove);
+            }
+            return true;
         }
         Runnable task = () -> {
             try {
