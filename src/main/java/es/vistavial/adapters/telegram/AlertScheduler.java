@@ -416,11 +416,7 @@ public final class AlertScheduler implements AutoCloseable {
             if (sent == null) {
                 sent = users.sentKeys(user, "event:"); // Una consulta por usuario afectado, no una por incidencia.
             }
-            var twins = feeds.sameAs(i);
-            int notified = notifiedLevel(sent, i.id(), i.road());
-            for (String twin : twins) {
-                notified = Math.max(notified, notifiedLevel(sent, twin, i.road()));
-            }
+            int notified = highestNotified(sent, i);
             if (i.warningLevel() > notified && attempts.getOrDefault(user + "|" + warningKey(i), 0) < MAX_ATTEMPTS) {
                 fresh.add(i);
                 if (notified > 0) {
@@ -456,6 +452,21 @@ public final class AlertScheduler implements AutoCloseable {
             // entonces el aviso y las claves registradas se calculan de nuevo con las que sigan pendientes.
             retryWarnings.add(user);
         }
+    }
+
+    /**
+     * Nivel más alto ya avisado de una incidencia, contando también sus versiones en la otra fuente.
+     *
+     * @param sent claves de envío del usuario con prefijo {@code event:}
+     * @param i incidencia
+     * @return el nivel, o 0 si no se avisó
+     */
+    private int highestNotified(Set<String> sent, Incident i) {
+        int notified = notifiedLevel(sent, i.id(), i.road());
+        for (String twin : feeds.sameAs(i)) {
+            notified = Math.max(notified, notifiedLevel(sent, twin, i.road()));
+        }
+        return notified;
     }
 
     /**
