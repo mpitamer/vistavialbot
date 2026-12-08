@@ -30,11 +30,13 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 - El vigilante de Windows guarda en `logs\vigilante.log` la salida de errores de cada arranque, que antes se perdía al
   reiniciar el bot.
 - Las peticiones se identifican con la versión real del programa.
-- 209 pruebas automáticas; `mvn verify` genera además el informe de cobertura (`target/site/jacoco`).
+- 216 pruebas automáticas; `mvn verify` genera además el informe de cobertura (`target/site/jacoco`).
 
 ### Interno
 - Cada grupo de pantallas atiende sus propios botones (`ScreenGroup#action`) en lugar de un único `switch` en
   `BotController`; los métodos más complejos se han dividido y se ha borrado el código sin uso.
+- Más pruebas de comportamiento: errores al pulsar un botón, límite de la cola por usuario, conversión UTM lejos del
+  meridiano central, recortes en el límite exacto y olvido de los avisos de incidencias que desaparecen.
 - Compilación reproducible (`project.build.outputTimestamp`), los avisos del compilador hacen fallar la construcción y
   la integración continua cancela las ejecuciones obsoletas.
 
