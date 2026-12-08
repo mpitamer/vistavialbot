@@ -26,12 +26,13 @@ public record Corridor(GeoPoint origin, GeoPoint destination, double widthKm) {
     /**
      * Interpreta {@code "40.42,-3.70 / 40.49,-3.87"}.
      *
-     * @param text dos puntos «lat,lon» separados por una barra
+     * @param text dos puntos «lat,lon» separados por «/» o «;»
      * @param widthKm anchura de la franja a cada lado, en kilómetros
      * @return el corredor
+     * @throws IllegalArgumentException si no son dos puntos válidos
      */
     public static Corridor parse(String text, double widthKm) {
-        String[] ends = text.split("[/;→>]|\\s+a\\s+", -1);
+        String[] ends = text.split("[/;]", -1);
         if (ends.length != 2) {
             throw new IllegalArgumentException("Se esperaban dos puntos");
         }

@@ -534,41 +534,11 @@ public final class BotController implements AutoCloseable {
         String command = parts[0].split("@", 2)[0].toLowerCase(Locale.ROOT);
         // Lo escrito tras el comando («/camaras A-6», «/incidencias AP-7», «/cerca Getafe»): se busca directamente.
         String arg = parts.length > 1 ? parts[1].strip() : "";
-        if (!arg.isEmpty()) {
-            switch (command) {
-                case "/camaras", "/cameras", "/carreteras", "/roads" -> {
-                    search(ctx, arg);
-                    return;
-                }
-                case "/cerca", "/near" -> {
-                    if (!screens.nearby.municipality(ctx, arg)) {
-                        screens.nearby.municipalityNotFound(ctx, arg);
-                    }
-                    return;
-                }
-                case "/incidencias", "/incidents" -> {
-                    screens.incidents.incidentSearch(ctx, arg);
-                    return;
-                }
-                case "/accidentes", "/accidents" -> {
-                    screens.accidents.search(ctx, arg);
-                    return;
-                }
-                default -> {
-                    // Los demás comandos no usan argumentos.
-                }
-            }
+        if (!arg.isEmpty() && commandWithArgument(ctx, command, arg)) {
+            return;
         }
         switch (command) {
-            case "/start" -> {
-                if (text.contains(" ") && ctx.needsConsent()) {
-                    screens.menu.askPassenger(ctx, "menu"); // Viene del modo inline con el usuario en movimiento.
-                } else if (text.contains(" ")) {
-                    screens.menu.menu(ctx);
-                } else {
-                    screens.menu.welcome(ctx);
-                }
-            }
+            case "/start" -> start(ctx, parts.length > 1);
             case "/menu" -> screens.menu.menu(ctx);
             case "/camaras", "/cameras", "/carreteras", "/roads" -> screens.cameras.roadGroups(ctx);
             case "/cerca", "/near" -> {
@@ -583,22 +553,70 @@ public final class BotController implements AutoCloseable {
             case "/ruta", "/route" -> screens.nearby.routeStart(ctx);
             case "/ajustes", "/settings" -> screens.settings.settings(ctx);
             case "/ayuda", "/help" -> screens.menu.help(ctx);
-            case "/stats" -> {
-                if (admins.contains(ctx.user)) {
-                    screens.menu.stats(ctx);
-                } else {
-                    screens.menu.help(ctx);
-                }
-            }
-            case "/recargar", "/reload" -> {
-                if (admins.contains(ctx.user)) {
-                    feeds.refresh();
-                    out.text(ctx.target, ctx.t.get("admin.reloading"), ScreenGroup.home(ctx));
-                } else {
-                    screens.menu.help(ctx);
-                }
-            }
+            case "/stats", "/recargar", "/reload" -> adminCommand(ctx, command);
             default -> screens.menu.help(ctx);
+        }
+    }
+
+    /**
+     * Ejecuta un comando con texto detrás: «/camaras A-6», «/incidencias AP-7», «/cerca Getafe»… busca directamente.
+     *
+     * @param ctx contexto de la acción
+     * @param command comando en minúsculas, sin «@bot»
+     * @param arg lo escrito tras el comando, sin espacios alrededor
+     * @return {@code false} si el comando no admite texto (se ejecuta como si no lo llevara)
+     * @throws Exception si Telegram rechaza el envío o falla la red
+     */
+    private boolean commandWithArgument(Ctx ctx, String command, String arg) throws Exception {
+        switch (command) {
+            case "/camaras", "/cameras", "/carreteras", "/roads" -> search(ctx, arg);
+            case "/cerca", "/near" -> {
+                if (!screens.nearby.municipality(ctx, arg)) {
+                    screens.nearby.municipalityNotFound(ctx, arg);
+                }
+            }
+            case "/incidencias", "/incidents" -> screens.incidents.incidentSearch(ctx, arg);
+            case "/accidentes", "/accidents" -> screens.accidents.search(ctx, arg);
+            default -> {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
+     * {@code /start}: la bienvenida o, si llega con parámetro (desde el modo inline), el menú.
+     *
+     * @param ctx contexto de la acción
+     * @param withPayload el comando lleva parámetro
+     * @throws Exception si Telegram rechaza el envío o falla la red
+     */
+    private void start(Ctx ctx, boolean withPayload) throws Exception {
+        if (withPayload && ctx.needsConsent()) {
+            screens.menu.askPassenger(ctx, "menu"); // Viene del modo inline con el usuario en movimiento.
+        } else if (withPayload) {
+            screens.menu.menu(ctx);
+        } else {
+            screens.menu.welcome(ctx);
+        }
+    }
+
+    /**
+     * Comandos de administración ({@code /stats}, {@code /recargar}); a los demás usuarios se les muestra la ayuda, como
+     * con cualquier comando desconocido.
+     *
+     * @param ctx contexto de la acción
+     * @param command comando en minúsculas
+     * @throws Exception si Telegram rechaza el envío o falla la red
+     */
+    private void adminCommand(Ctx ctx, String command) throws Exception {
+        if (!admins.contains(ctx.user)) {
+            screens.menu.help(ctx);
+        } else if (command.equals("/stats")) {
+            screens.menu.stats(ctx);
+        } else {
+            feeds.refresh();
+            out.text(ctx.target, ctx.t.get("admin.reloading"), ScreenGroup.home(ctx));
         }
     }
 
@@ -620,15 +638,7 @@ public final class BotController implements AutoCloseable {
                 return;
             }
             case "group-new", "group-rename" -> {
-                String name = FavoriteScreens.cleanName(text, FavoriteScreens.MAX_GROUP_NAME);
-                if (name.isEmpty()) {
-                    screens.favorites.askGroupName(ctx, prompt, Long.parseLong(arg));
-                } else if (prompt.equals("group-new")) {
-                    screens.favorites.applyGroup(ctx, users.addGroup(ctx.user, name));
-                } else {
-                    long id = users.renameGroup(ctx.user, Long.parseLong(arg), name);
-                    screens.favorites.group(ctx, id, 0);
-                }
+                groupName(ctx, prompt, Long.parseLong(arg), text);
                 return;
             }
             case "alarm-time" -> {
@@ -639,20 +649,7 @@ public final class BotController implements AutoCloseable {
                 return;
             }
             case "route-origin", "route-destination" -> {
-                if (text.contains("/") || text.contains(";")) {
-                    try {
-                        screens.nearby.route(ctx, Corridor.parse(text, NearbyScreens.ROUTE_WIDTH_KM));
-                        return;
-                    } catch (RuntimeException ignored) {
-                        // Se intenta como una sola coordenada.
-                    }
-                }
-                try {
-                    screens.nearby.location(ctx, parsePoint(text), prompt);
-                } catch (RuntimeException e) {
-                    ctx.s.prompt = prompt;
-                    out.text(ctx.target, ctx.t.get("route.invalid"), ScreenGroup.home(ctx));
-                }
+                routePoint(ctx, prompt, text);
                 return;
             }
             case "pk" -> {
@@ -661,6 +658,7 @@ public final class BotController implements AutoCloseable {
                     screens.cameras.searchPk(ctx, arg, pk, null);
                     return;
                 }
+                // No es un número: se busca como texto («A-6 km 20» en lugar de «20»).
             }
             case "incident-search" -> {
                 screens.incidents.incidentSearch(ctx, text);
@@ -671,6 +669,52 @@ public final class BotController implements AutoCloseable {
             }
         }
         search(ctx, text);
+    }
+
+    /**
+     * Respuesta a «¿Nombre del grupo?»: crea el grupo o lo renombra; si el nombre queda vacío, lo vuelve a pedir.
+     *
+     * @param ctx contexto de la acción
+     * @param prompt {@code group-new} o {@code group-rename}
+     * @param group grupo que se renombra (con {@code group-new}, el valor que se conserva al volver a preguntar)
+     * @param text texto escrito por el usuario
+     * @throws Exception si Telegram rechaza el envío o falla la red
+     */
+    private void groupName(Ctx ctx, String prompt, long group, String text) throws Exception {
+        String name = FavoriteScreens.cleanName(text, FavoriteScreens.MAX_GROUP_NAME);
+        if (name.isEmpty()) {
+            screens.favorites.askGroupName(ctx, prompt, group);
+        } else if (prompt.equals("group-new")) {
+            screens.favorites.applyGroup(ctx, users.addGroup(ctx.user, name));
+        } else {
+            screens.favorites.group(ctx, users.renameGroup(ctx.user, group, name), 0);
+        }
+    }
+
+    /**
+     * Respuesta a «¿Origen?» o «¿Destino?» de una ruta: dos coordenadas separadas por «/» o «;» calculan la ruta
+     * directamente; una sola es el punto pedido. Si no se entiende, se vuelve a preguntar.
+     *
+     * @param ctx contexto de la acción
+     * @param prompt {@code route-origin} o {@code route-destination}
+     * @param text texto escrito por el usuario
+     * @throws Exception si Telegram rechaza el envío o falla la red
+     */
+    private void routePoint(Ctx ctx, String prompt, String text) throws Exception {
+        if (text.contains("/") || text.contains(";")) {
+            try {
+                screens.nearby.route(ctx, Corridor.parse(text, NearbyScreens.ROUTE_WIDTH_KM));
+                return;
+            } catch (RuntimeException ignored) {
+                // Se intenta como una sola coordenada.
+            }
+        }
+        try {
+            screens.nearby.location(ctx, parsePoint(text), prompt);
+        } catch (RuntimeException e) {
+            ctx.s.prompt = prompt;
+            out.text(ctx.target, ctx.t.get("route.invalid"), ScreenGroup.home(ctx));
+        }
     }
 
     /**
