@@ -17,6 +17,7 @@ import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 
 /**
@@ -29,6 +30,9 @@ public final class TelegramClient implements MessageGateway {
 
     /** Serializador JSON compartido. */
     public static final ObjectMapper JSON = new ObjectMapper();
+    /** Identificación en las peticiones, con la versión del manifiesto del jar («dev» desde las clases compiladas). */
+    private static final String USER_AGENT = "vistavialbot/"
+            + Objects.requireNonNullElse(TelegramClient.class.getPackage().getImplementationVersion(), "dev");
     /** Reintentos tras un error 429 (demasiadas peticiones). */
     private static final int MAX_RATE_LIMIT_RETRIES = 3;
     /** Espera máxima tras un 429 que se hace dentro de una petición; si Telegram pide más, se informa del error. */
@@ -145,7 +149,7 @@ public final class TelegramClient implements MessageGateway {
     private HttpRequest.Builder builder(String method, Duration timeout) {
         return HttpRequest.newBuilder(endpoint.resolve(method))
                 .timeout(timeout)
-                .header("User-Agent", "vistavialbot/1.5");
+                .header("User-Agent", USER_AGENT);
     }
 
     /**

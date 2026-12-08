@@ -178,7 +178,7 @@ public record Incident(String id, String road, double fromPk, double toPk, Direc
      * @return {@code true} si la incidencia está en esa carretera y su tramo se solapa con el ampliado
      */
     public boolean affects(String roadKey, double lo, double hi, double marginKm) {
-        if (!Roads.key(road).equals(roadKey) || !Double.isFinite(fromPk)) {
+        if (!Double.isFinite(fromPk) || !Roads.key(road).equals(roadKey)) {
             return false;
         }
         return lowPk() <= hi + marginKm && highPk() >= lo - marginKm;

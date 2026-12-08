@@ -15,6 +15,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.Objects;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
@@ -31,9 +32,11 @@ public class HttpFetcher {
 
     /**
      * Identificación del programa en las peticiones, para que los servidores públicos puedan reconocer su tráfico. No
-     * debe contener «bot»: el cortafuegos de Open Data Euskadi responde 404 a cualquier agente que lo incluya.
+     * debe contener «bot»: el cortafuegos de Open Data Euskadi responde 404 a cualquier agente que lo incluya. La
+     * versión es la del manifiesto del jar, o «dev» al ejecutar desde las clases compiladas.
      */
-    public static final String USER_AGENT = "VistaVial/1.8";
+    public static final String USER_AGENT = "VistaVial/"
+            + Objects.requireNonNullElse(HttpFetcher.class.getPackage().getImplementationVersion(), "dev");
     /** Intentos por petición ante errores de red o del servidor. */
     private static final int ATTEMPTS = 3;
 

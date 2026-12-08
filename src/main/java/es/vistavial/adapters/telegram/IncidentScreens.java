@@ -104,7 +104,7 @@ final class IncidentScreens extends ScreenGroup {
      */
     void incidentSearch(Ctx ctx, String text) throws Exception {
         String key = Roads.key(text);
-        if (feeds.incidents().stream().anyMatch(i -> Roads.key(i.road()).equals(key))) {
+        if (!feeds.incidentsOnRoad(key).isEmpty()) {
             incidents(ctx, "r", key, 0);
             return;
         }
