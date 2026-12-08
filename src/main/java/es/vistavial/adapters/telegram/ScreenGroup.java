@@ -13,8 +13,11 @@ import es.vistavial.ports.ImageProvider;
 import es.vistavial.ports.TrafficSource;
 import es.vistavial.ports.UserRepository;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.UnaryOperator;
 import java.util.regex.Pattern;
 
@@ -48,16 +51,61 @@ abstract class ScreenGroup {
         this.images = screens.images;
     }
 
+    /** Lo que hace un botón con su acción. */
+    @FunctionalInterface
+    interface Handler {
+        /**
+         * Atiende el botón.
+         *
+         * @param ctx contexto de la acción
+         * @param a acción partida por {@code :}; {@code a[0]} es su prefijo
+         * @throws Exception si Telegram rechaza el envío, falla la red o la acción está mal formada
+         */
+        void handle(Ctx ctx, String[] a) throws Exception;
+    }
+
+    /** Botones de este grupo, por prefijo de su acción. */
+    private final Map<String, Handler> handlers = new HashMap<>();
+
+    /**
+     * Registra los botones de un prefijo. Cada grupo registra los suyos en su constructor.
+     *
+     * @param prefix prefijo de la acción ({@code a[0]})
+     * @param handler lo que hace el botón
+     * @throws IllegalStateException si el prefijo ya estaba registrado
+     */
+    final void on(String prefix, Handler handler) {
+        if (handlers.putIfAbsent(prefix, handler) != null) {
+            throw new IllegalStateException("Prefijo de botón repetido: " + prefix);
+        }
+    }
+
+    /**
+     * Prefijos que atiende este grupo.
+     *
+     * @return los prefijos, sin orden
+     */
+    final Set<String> prefixes() {
+        return Set.copyOf(handlers.keySet());
+    }
+
     /**
      * Atiende un botón si su acción es de este grupo. {@link BotController} pregunta a cada grupo por turno; los
-     * prefijos no se repiten entre grupos, así que el orden no importa.
+     * prefijos no se repiten entre grupos (lo comprueba una prueba), así que el orden no importa.
      *
      * @param ctx contexto de la acción
      * @param a acción partida por {@code :}; {@code a[0]} es su prefijo
      * @return {@code true} si la acción es de este grupo y se ha atendido
      * @throws Exception si Telegram rechaza el envío, falla la red o la acción está mal formada
      */
-    abstract boolean action(Ctx ctx, String[] a) throws Exception;
+    final boolean action(Ctx ctx, String[] a) throws Exception {
+        Handler handler = handlers.get(a[0]);
+        if (handler == null) {
+            return false;
+        }
+        handler.handle(ctx, a);
+        return true;
+    }
 
     /** Separador de los nombres dobles de provincia («Alacant/Alicante»). */
     private static final Pattern PROVINCE_HALVES = Pattern.compile("\\s*/\\s*");

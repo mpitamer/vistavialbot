@@ -33,6 +33,18 @@ final class IncidentScreens extends ScreenGroup {
      */
     IncidentScreens(Screens screens) {
         super(screens);
+        on("inc", (ctx, a) -> incidentMenu(ctx));
+        on("iprov", (ctx, a) -> provinces(ctx, Integer.parseInt(a[1])));
+        on("iroads", (ctx, a) -> incidentRoads(ctx, Integer.parseInt(a[1])));
+        on("ip", (ctx, a) -> incidents(ctx, "p", a[1], Integer.parseInt(a[2])));
+        on("ir", (ctx, a) -> incidents(ctx, "r", a[1], Integer.parseInt(a[2])));
+        on("iw", (ctx, a) -> incidents(ctx, "w", "", Integer.parseInt(a[1])));
+        on("in", (ctx, a) -> incidents(ctx, "n", "", Integer.parseInt(a[1])));
+        on("if", (ctx, a) -> incidents(ctx, "f", "", Integer.parseInt(a[1])));
+        on("isearch", (ctx, a) -> {
+            ctx.s.prompt = "incident-search";
+            out.text(ctx.target, ctx.t.get("incidents.searchPrompt"), ScreenGroup.back(ctx, "inc"));
+        });
     }
 
     /**
@@ -246,33 +258,4 @@ final class IncidentScreens extends ScreenGroup {
                 .thenComparingDouble(Incident::lowPk);
     }
 
-    /**
-     * Atiende los botones de este grupo de pantallas (véase la tabla de acciones de {@link BotController}).
-     *
-     * @param ctx contexto de la acción
-     * @param a acción partida por {@code :}; {@code a[0]} es su prefijo
-     * @return {@code true} si la acción es de este grupo y se ha atendido
-     * @throws Exception si Telegram rechaza el envío, falla la red o la acción está mal formada
-     */
-    @Override
-    boolean action(Ctx ctx, String[] a) throws Exception {
-        switch (a[0]) {
-            case "inc" -> incidentMenu(ctx);
-            case "iprov" -> provinces(ctx, Integer.parseInt(a[1]));
-            case "iroads" -> incidentRoads(ctx, Integer.parseInt(a[1]));
-            case "ip" -> incidents(ctx, "p", a[1], Integer.parseInt(a[2]));
-            case "ir" -> incidents(ctx, "r", a[1], Integer.parseInt(a[2]));
-            case "iw" -> incidents(ctx, "w", "", Integer.parseInt(a[1]));
-            case "in" -> incidents(ctx, "n", "", Integer.parseInt(a[1]));
-            case "if" -> incidents(ctx, "f", "", Integer.parseInt(a[1]));
-            case "isearch" -> {
-                ctx.s.prompt = "incident-search";
-                out.text(ctx.target, ctx.t.get("incidents.searchPrompt"), ScreenGroup.back(ctx, "inc"));
-            }
-            default -> {
-                return false;
-            }
-        }
-        return true;
-    }
 }

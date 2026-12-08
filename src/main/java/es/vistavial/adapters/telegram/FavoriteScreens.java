@@ -33,6 +33,70 @@ final class FavoriteScreens extends ScreenGroup {
      */
     FavoriteScreens(Screens screens) {
         super(screens);
+        // Lista de favoritos y cada favorito.
+        on("favs", (ctx, a) -> favorites(ctx, Integer.parseInt(a[1])));
+        on("fo", (ctx, a) -> openFavorite(ctx, Long.parseLong(a[1]),
+                a.length > 2 ? Integer.parseInt(a[2]) : 0));
+        on("fr", (ctx, a) -> askRename(ctx, Long.parseLong(a[1])));
+        on("fe", (ctx, a) -> editFavorite(ctx, Long.parseLong(a[1])));
+        on("fgd", (ctx, a) -> {
+            // «Deshacer grupo» de un mensaje anterior a 1.6.0: conserva su comportamiento (no borra favoritos).
+            users.removeGroup(ctx.user, Long.parseLong(a[1]));
+            ctx.toast = ctx.t.get("toast.ungrouped");
+            favorites(ctx, 0);
+        });
+        on("fd", (ctx, a) -> confirmRemove(ctx, Long.parseLong(a[1])));
+        on("fdy", (ctx, a) -> removeFavorite(ctx, Long.parseLong(a[1])));
+        on("fall", (ctx, a) -> {
+            ctx.ackNow("");
+            ctx.s.albumBack = "favs:0";
+            var all = users.favorites(ctx.user).stream().map(Favorite::id).toList();
+            screens.cameras.album(ctx, expand(ctx.user, all), "fall");
+        });
+        // Grupos: elegir cámaras o un favorito, el grupo y gestionarlo.
+        on("ng", (ctx, a) -> {
+            if (staleNearList(ctx, a)) {
+                return;
+            }
+            startGrouping(ctx, 0);
+            groupPickCameras(ctx);
+        });
+        on("ngl", (ctx, a) -> groupPickCameras(ctx));
+        on("ngt", (ctx, a) -> {
+            if (!staleNearList(ctx, a.length > 2 ? new String[] {a[0], a[2]} : a)) {
+                toggleGroupCamera(ctx, a[1]);
+            }
+        });
+        on("ngc", (ctx, a) -> groupChoose(ctx, 0));
+        on("gch", (ctx, a) -> groupChoose(ctx, Integer.parseInt(a[1])));
+        on("fgm", (ctx, a) -> {
+            startGrouping(ctx, Long.parseLong(a[1]));
+            groupChoose(ctx, 0);
+        });
+        on("cg", (ctx, a) -> cameraToGroup(ctx, a[1]));
+        on("gpk", (ctx, a) -> {
+            // Botón de un mensaje anterior: el grupo puede haberse deshecho desde entonces.
+            long id = Long.parseLong(a[1]);
+            if (users.group(ctx.user, id).isPresent()) {
+                applyGroup(ctx, id);
+            } else {
+                groupChoose(ctx, 0);
+            }
+        });
+        on("gps", (ctx, a) -> applyGroup(ctx, users.addGroup(ctx.user, ctx.t.get("group.name." + a[1]))));
+        on("gp0", (ctx, a) -> applyGroup(ctx, 0));
+        on("gpt", (ctx, a) -> askGroupName(ctx, "group-new", 0));
+        on("fg", (ctx, a) -> group(ctx, Long.parseLong(a[1]), a.length > 2 ? Integer.parseInt(a[2]) : 0));
+        on("fga", (ctx, a) -> {
+            ctx.ackNow("");
+            long id = Long.parseLong(a[1]);
+            ctx.s.albumBack = "fg:" + id;
+            var members = groupFavorites(ctx.user, id);
+            screens.cameras.album(ctx, expand(ctx.user, members), "fga:" + id);
+        });
+        on("fgr", (ctx, a) -> askGroupName(ctx, "group-rename", Long.parseLong(a[1])));
+        on("fgx", (ctx, a) -> confirmRemoveGroup(ctx, Long.parseLong(a[1])));
+        on("fgxy", (ctx, a) -> removeGroup(ctx, Long.parseLong(a[1])));
     }
 
     /**
@@ -557,115 +621,6 @@ final class FavoriteScreens extends ScreenGroup {
         ctx.s.groupFavorite = 0;
         ctx.s.groupBack = "cam:" + cameraId;
         groupChoose(ctx, 0);
-    }
-
-    /**
-     * Atiende los botones de favoritos y de grupos (véase la tabla de acciones de {@link BotController}).
-     *
-     * @param ctx contexto de la acción
-     * @param a acción partida por {@code :}; {@code a[0]} es su prefijo
-     * @return {@code true} si la acción es de este grupo y se ha atendido
-     * @throws Exception si Telegram rechaza el envío, falla la red o la acción está mal formada
-     */
-    @Override
-    boolean action(Ctx ctx, String[] a) throws Exception {
-        return favoriteAction(ctx, a) || groupAction(ctx, a);
-    }
-
-    /**
-     * Botones de la lista de favoritos y de cada favorito.
-     *
-     * @param ctx contexto de la acción
-     * @param a acción partida por {@code :}; {@code a[0]} es su prefijo
-     * @return {@code true} si la acción es de este grupo y se ha atendido
-     * @throws Exception si Telegram rechaza el envío, falla la red o la acción está mal formada
-     */
-    private boolean favoriteAction(Ctx ctx, String[] a) throws Exception {
-        switch (a[0]) {
-            case "favs" -> favorites(ctx, Integer.parseInt(a[1]));
-            case "fo" -> openFavorite(ctx, Long.parseLong(a[1]),
-                    a.length > 2 ? Integer.parseInt(a[2]) : 0);
-            case "fr" -> askRename(ctx, Long.parseLong(a[1]));
-            case "fe" -> editFavorite(ctx, Long.parseLong(a[1]));
-            case "fgd" -> {
-                // «Deshacer grupo» de un mensaje anterior a 1.6.0: conserva su comportamiento (no borra favoritos).
-                users.removeGroup(ctx.user, Long.parseLong(a[1]));
-                ctx.toast = ctx.t.get("toast.ungrouped");
-                favorites(ctx, 0);
-            }
-            case "fd" -> confirmRemove(ctx, Long.parseLong(a[1]));
-            case "fdy" -> removeFavorite(ctx, Long.parseLong(a[1]));
-            case "fall" -> {
-                ctx.ackNow("");
-                ctx.s.albumBack = "favs:0";
-                var all = users.favorites(ctx.user).stream().map(Favorite::id).toList();
-                screens.cameras.album(ctx, expand(ctx.user, all), "fall");
-            }
-            default -> {
-                return false;
-            }
-        }
-        return true;
-    }
-
-    /**
-     * Botones de los grupos: elegir cámaras o un favorito, elegir el grupo y gestionarlo.
-     *
-     * @param ctx contexto de la acción
-     * @param a acción partida por {@code :}; {@code a[0]} es su prefijo
-     * @return {@code true} si la acción es de este grupo y se ha atendido
-     * @throws Exception si Telegram rechaza el envío, falla la red o la acción está mal formada
-     */
-    private boolean groupAction(Ctx ctx, String[] a) throws Exception {
-        switch (a[0]) {
-            case "ng" -> {
-                if (staleNearList(ctx, a)) {
-                    return true;
-                }
-                startGrouping(ctx, 0);
-                groupPickCameras(ctx);
-            }
-            case "ngl" -> groupPickCameras(ctx);
-            case "ngt" -> {
-                if (!staleNearList(ctx, a.length > 2 ? new String[] {a[0], a[2]} : a)) {
-                    toggleGroupCamera(ctx, a[1]);
-                }
-            }
-            case "ngc" -> groupChoose(ctx, 0);
-            case "gch" -> groupChoose(ctx, Integer.parseInt(a[1]));
-            case "fgm" -> {
-                startGrouping(ctx, Long.parseLong(a[1]));
-                groupChoose(ctx, 0);
-            }
-            case "cg" -> cameraToGroup(ctx, a[1]);
-            case "gpk" -> {
-                // Botón de un mensaje anterior: el grupo puede haberse deshecho desde entonces.
-                long id = Long.parseLong(a[1]);
-                if (users.group(ctx.user, id).isPresent()) {
-                    applyGroup(ctx, id);
-                } else {
-                    groupChoose(ctx, 0);
-                }
-            }
-            case "gps" -> applyGroup(ctx, users.addGroup(ctx.user, ctx.t.get("group.name." + a[1])));
-            case "gp0" -> applyGroup(ctx, 0);
-            case "gpt" -> askGroupName(ctx, "group-new", 0);
-            case "fg" -> group(ctx, Long.parseLong(a[1]), a.length > 2 ? Integer.parseInt(a[2]) : 0);
-            case "fga" -> {
-                ctx.ackNow("");
-                long id = Long.parseLong(a[1]);
-                ctx.s.albumBack = "fg:" + id;
-                var members = groupFavorites(ctx.user, id);
-                screens.cameras.album(ctx, expand(ctx.user, members), "fga:" + id);
-            }
-            case "fgr" -> askGroupName(ctx, "group-rename", Long.parseLong(a[1]));
-            case "fgx" -> confirmRemoveGroup(ctx, Long.parseLong(a[1]));
-            case "fgxy" -> removeGroup(ctx, Long.parseLong(a[1]));
-            default -> {
-                return false;
-            }
-        }
-        return true;
     }
 
     /**

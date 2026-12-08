@@ -36,6 +36,27 @@ final class NearbyScreens extends ScreenGroup {
      */
     NearbyScreens(Screens screens) {
         super(screens);
+        on("loc", (ctx, a) -> {
+            ctx.s.locationBack = a.length > 1 ? String.join(":", List.of(a).subList(1, a.length)) : "menu";
+            askLocation(ctx, "near");
+        });
+        on("near", (ctx, a) -> {
+            if (ctx.s.location == null) {
+                askLocation(ctx, "near");
+            } else {
+                nearby(ctx, ctx.s.location);
+            }
+        });
+        on("mun", (ctx, a) -> municipalityByCode(ctx, a[1]));
+        on("panels", (ctx, a) -> panels(ctx));
+        on("route", (ctx, a) -> routeStart(ctx));
+        on("rres", (ctx, a) -> {
+            if (ctx.s.lastRoute == null) {
+                routeStart(ctx);
+            } else {
+                route(ctx, ctx.s.lastRoute);
+            }
+        });
     }
 
     // ================================================================ Ubicación
@@ -331,42 +352,4 @@ final class NearbyScreens extends ScreenGroup {
         return List.copyOf(picked);
     }
 
-    /**
-     * Atiende los botones de este grupo de pantallas (véase la tabla de acciones de {@link BotController}).
-     *
-     * @param ctx contexto de la acción
-     * @param a acción partida por {@code :}; {@code a[0]} es su prefijo
-     * @return {@code true} si la acción es de este grupo y se ha atendido
-     * @throws Exception si Telegram rechaza el envío, falla la red o la acción está mal formada
-     */
-    @Override
-    boolean action(Ctx ctx, String[] a) throws Exception {
-        switch (a[0]) {
-            case "loc" -> {
-                ctx.s.locationBack = a.length > 1 ? String.join(":", List.of(a).subList(1, a.length)) : "menu";
-                askLocation(ctx, "near");
-            }
-            case "near" -> {
-                if (ctx.s.location == null) {
-                    askLocation(ctx, "near");
-                } else {
-                    nearby(ctx, ctx.s.location);
-                }
-            }
-            case "mun" -> municipalityByCode(ctx, a[1]);
-            case "panels" -> panels(ctx);
-            case "route" -> routeStart(ctx);
-            case "rres" -> {
-                if (ctx.s.lastRoute == null) {
-                    routeStart(ctx);
-                } else {
-                    route(ctx, ctx.s.lastRoute);
-                }
-            }
-            default -> {
-                return false;
-            }
-        }
-        return true;
-    }
 }

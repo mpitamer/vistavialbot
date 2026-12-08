@@ -26,6 +26,28 @@ final class SettingsScreens extends ScreenGroup {
      */
     SettingsScreens(Screens screens) {
         super(screens);
+        on("set", (ctx, a) -> settings(ctx));
+        on("setr", (ctx, a) -> settingOptions(ctx, "r"));
+        on("setc", (ctx, a) -> settingOptions(ctx, "c"));
+        on("setd", (ctx, a) -> settingOptions(ctx, "d"));
+        on("rad", (ctx, a) -> updateSetting(ctx, Setting.RADIUS, Integer.parseInt(a[1])));
+        on("cnt", (ctx, a) -> updateSetting(ctx, Setting.COUNT, Integer.parseInt(a[1])));
+        on("pdir", (ctx, a) -> updateSetting(ctx, Setting.DIRECTION, Direction.valueOf(a[1])));
+        on("warnon", (ctx, a) -> setWarnings(ctx, true));
+        on("warnoff", (ctx, a) -> setWarnings(ctx, false));
+        // Botón de una versión anterior (alternaba el estado): se muestra el ajuste sin cambiarlo.
+        on("warn", (ctx, a) -> settings(ctx));
+        on("lang", (ctx, a) -> {
+            users.update(ctx.user, Setting.LANGUAGE, a[1].equals("en") ? "en" : "es");
+            settings(ctx.reloaded());
+        });
+        on("plain", (ctx, a) -> {
+            users.update(ctx.user, Setting.PLAIN_TEXT, !ctx.prefs.plainText());
+            var updated = users.preferences(ctx.user);
+            var target = new Target(ctx.target.chatId(), ctx.target.messageId(), ctx.target.photo(),
+                    updated.plainText());
+            settings(new Ctx(screens, ctx.user, target, updated, null));
+        });
     }
 
     /**
@@ -125,44 +147,4 @@ final class SettingsScreens extends ScreenGroup {
         }
     }
 
-    /**
-     * Atiende los botones de este grupo de pantallas (véase la tabla de acciones de {@link BotController}).
-     *
-     * @param ctx contexto de la acción
-     * @param a acción partida por {@code :}; {@code a[0]} es su prefijo
-     * @return {@code true} si la acción es de este grupo y se ha atendido
-     * @throws Exception si Telegram rechaza el envío, falla la red o la acción está mal formada
-     */
-    @Override
-    boolean action(Ctx ctx, String[] a) throws Exception {
-        switch (a[0]) {
-            case "set" -> settings(ctx);
-            case "setr" -> settingOptions(ctx, "r");
-            case "setc" -> settingOptions(ctx, "c");
-            case "setd" -> settingOptions(ctx, "d");
-            case "rad" -> updateSetting(ctx, Setting.RADIUS, Integer.parseInt(a[1]));
-            case "cnt" -> updateSetting(ctx, Setting.COUNT, Integer.parseInt(a[1]));
-            case "pdir" -> updateSetting(ctx, Setting.DIRECTION, Direction.valueOf(a[1]));
-            case "warnon" -> setWarnings(ctx, true);
-            case "warnoff" -> setWarnings(ctx, false);
-            // Botón de una versión anterior (alternaba el estado): se muestra el ajuste sin cambiarlo.
-            case "warn" -> settings(ctx);
-            case "lang" -> {
-                users.update(ctx.user, Setting.LANGUAGE, a[1].equals("en") ? "en" : "es");
-                settings(ctx.reloaded());
-            }
-            case "plain" -> {
-                users.update(ctx.user, Setting.PLAIN_TEXT, !ctx.prefs.plainText());
-                var updated = users.preferences(ctx.user);
-                var target = new Target(ctx.target.chatId(), ctx.target.messageId(), ctx.target.photo(),
-                        updated.plainText());
-                settings(new Ctx(screens, ctx.user, target, updated, null));
-            }
-
-            default -> {
-                return false;
-            }
-        }
-        return true;
-    }
 }
