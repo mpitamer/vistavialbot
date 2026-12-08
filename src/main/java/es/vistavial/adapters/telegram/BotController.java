@@ -48,9 +48,10 @@ import org.slf4j.LoggerFactory;
  * Las pantallas están repartidas en grupos, uno por cada parte del menú, reunidos en {@link Screens}:
  * {@link MenuScreens} (menú, ayuda, modo acompañante), {@link CameraScreens} (cámaras, ficha y álbumes),
  * {@link NearbyScreens} («Cerca de mí», paneles y rutas), {@link IncidentScreens}, {@link AccidentScreens} (accidentes
- * y la cámara más próxima a cada uno), {@link FavoriteScreens} (favoritos y
- * grupos), {@link AlertScreens} (alertas y avisos), {@link SettingsScreens} e {@link InlineSearch} (modo inline). Esta
- * clase solo interpreta comandos, textos y botones y los dirige al grupo que corresponde.
+ * y la cámara más próxima a cada uno), {@link FavoriteScreens} (favoritos y grupos), {@link AlertScreens} (alertas
+ * programadas y entrega de alertas y avisos), {@link SettingsScreens} e {@link InlineSearch} (modo inline). Esta clase
+ * no compone pantallas: interpreta comandos, textos y botones y los dirige al grupo que corresponde. Solo atiende ella
+ * misma la confirmación del modo acompañante ({@code pax}), que repite la acción pendiente.
  *
  * <h2>Concurrencia</h2>
  * Las actualizaciones de un mismo usuario se procesan en orden en un hilo virtual dedicado («carril»), mientras que
@@ -70,38 +71,40 @@ import org.slf4j.LoggerFactory;
  *   <tr><td>{@code menu}, {@code help}, {@code set}</td><td>menú principal, ayuda, ajustes</td></tr>
  *   <tr><td>{@code types}, {@code grp:GRUPO:pág}, {@code road:VÍA[:pág]}</td><td>tipos de vía, carreteras,
  *       tramos</td></tr>
- *   <tr><td>{@code rng:VÍA:pk}, {@code rl:VÍA:pk:SENTIDO:pág}, {@code pk:VÍA:pk:SENTIDO:pág}</td><td>sentido de un
- *       tramo, cámaras de un tramo, cámaras de un PK</td></tr>
+ *   <tr><td>{@code rng:VÍA:pk}, {@code rl:VÍA:pk:SENTIDO:pág}, {@code pk:VÍA:pk:SENTIDO:pág},
+ *       {@code rnp:VÍA[:pág]}</td><td>sentido de un tramo, cámaras de un tramo, cámaras de un PK, cámaras sin
+ *       PK</td></tr>
  *   <tr><td>{@code cam|nx|pv|op|map|fav+|inc5:ID}</td><td>cámara: ver o actualizar, siguiente, anterior, otro
  *       sentido, mapa, guardar, incidencias cercanas</td></tr>
- *   <tr><td>{@code album[:desde:VERSIÓN]}, {@code segfav:VÍA:pk}</td><td>álbum de la última lista (por bloques de 10),
- *       guardar un tramo</td></tr>
- *   <tr><td>{@code loc[:VOLVER]}, {@code near}, {@code panels}</td><td>pedir ubicación (y adónde vuelve «Atrás»),
- *       cerca de ti, paneles</td></tr>
+ *   <tr><td>{@code album[:desde[:VERSIÓN]]}, {@code segfav:VÍA:pk}</td><td>álbum de la última lista (por bloques de
+ *       10), guardar un tramo</td></tr>
+ *   <tr><td>{@code loc[:VOLVER]}, {@code near}, {@code mun:CÓDIGO}, {@code panels}</td><td>pedir ubicación (y
+ *       adónde vuelve «Atrás»), cerca de ti, cerca de un municipio elegido de una lista, paneles</td></tr>
  *   <tr><td>{@code inc}, {@code iprov:pág}, {@code iroads:pág}, {@code isearch}</td><td>menú de incidencias,
  *       provincias, carreteras, búsqueda</td></tr>
  *   <tr><td>{@code ip:PROVINCIA:pág}, {@code ir:VÍA:pág}, {@code iw:pág}, {@code in:pág}, {@code if:pág}</td>
  *       <td>incidencias de una provincia, de una carretera, invernales, cercanas, en los favoritos</td></tr>
  *   <tr><td>{@code acc}, {@code acl}, {@code acn|acf|ace:pág}, {@code acr:VÍA:pág}, {@code acp:PROVINCIA:pág},
- *       {@code acm:MUNICIPIO}</td><td>accidentes: elegir zona, pedir ubicación, listas cercana, en favoritos, de España,
+ *       {@code acm:CÓDIGO}</td><td>accidentes: elegir zona, pedir ubicación, listas cercana, en favoritos, de España,
  *       de una carretera, de una provincia y de un municipio</td></tr>
  *   <tr><td>{@code ac|acv|aco|acs:CLAVE}</td><td>accidente: foto de la cámara más próxima (o ficha si está lejos), foto
  *       aunque esté lejos, álbum de la zona, guardar la cámara</td></tr>
  *   <tr><td>{@code favs:pág}, {@code fo:ID[:pág]}, {@code fe:ID}, {@code fr:ID}, {@code fd:ID}, {@code fdy:ID},
- *       {@code fall}</td><td>favoritos: lista, abrir, ficha, renombrar, confirmar y eliminar, álbum de todos</td></tr>
- *   <tr><td>{@code ng:VERSIÓN}, {@code ngl}, {@code ngt:CÁMARA:VERSIÓN}, {@code ngc}, {@code gch:pág},
- *       {@code fgm:FAVORITO}, {@code gpk:GRUPO},
- *       {@code gps:N}, {@code gpt}, {@code gp0}</td><td>guardar cámaras cercanas en un grupo o mover un favorito:
- *       marcar, elegir grupo existente, sugerido, nuevo o ninguno</td></tr>
+ *       {@code fall}, {@code fgd:GRUPO}</td><td>favoritos: lista, abrir, ficha, renombrar, confirmar y eliminar, álbum
+ *       de todos; deshacer un grupo sin borrar sus favoritos (botón anterior a 1.6.0)</td></tr>
+ *   <tr><td>{@code ng:VERSIÓN}, {@code ngl}, {@code ngt:CÁMARA[:VERSIÓN]}, {@code ngc}, {@code gch:pág},
+ *       {@code fgm:FAVORITO}, {@code gpk:GRUPO}, {@code gps:N}, {@code gpt}, {@code gp0}</td><td>guardar cámaras
+ *       cercanas en un grupo o mover un favorito: marcar, elegir grupo existente, sugerido, nuevo o ninguno</td></tr>
  *   <tr><td>{@code fg:GRUPO[:pág]}, {@code fga:GRUPO}, {@code fgr:GRUPO}, {@code fgx:GRUPO}, {@code fgxy:GRUPO}
  *       </td><td>grupo: ver, álbum, renombrar, confirmar y eliminar con sus favoritos</td></tr>
  *   <tr><td>{@code cg:CÁMARA}</td><td>guardar en un grupo la cámara que se está viendo</td></tr>
- *   <tr><td>{@code alerts}, {@code an}, {@code afp:pág}, {@code at:ID:pág}, {@code ad}, {@code ady:DÍAS}, {@code adt:DÍA},
- *       {@code atime}, {@code atm:HH:MM}, {@code adel:ID}, {@code alalb:ID}</td><td>alertas: lista, nueva (favoritos,
- *       días, hora), eliminar, álbum de una alerta</td></tr>
+ *   <tr><td>{@code alerts}, {@code an}, {@code afp:pág}, {@code at:ID[:pág]}, {@code ad}, {@code ady:DÍAS},
+ *       {@code adt:DÍA}, {@code atime}, {@code atm:HH:MM}, {@code adel:ID}, {@code alalb:ID}</td><td>alertas: lista,
+ *       nueva (favoritos, días, hora), eliminar, álbum de una alerta</td></tr>
  *   <tr><td>{@code route}, {@code rres}</td><td>nueva ruta, volver al resultado de la última</td></tr>
  *   <tr><td>{@code setr}, {@code setc}, {@code setd}, {@code rad:N}, {@code cnt:N}, {@code pdir:SENTIDO},
- *       {@code warnon}, {@code warnoff}, {@code lang:IDIOMA}, {@code plain}</td><td>ajustes: pantallas y cambios</td></tr>
+ *       {@code warnon}, {@code warnoff}, {@code warn}, {@code lang:IDIOMA}, {@code plain}</td><td>ajustes: pantallas
+ *       y cambios ({@code warn}, de una versión anterior, solo muestra los ajustes)</td></tr>
  *   <tr><td>{@code pax}, {@code accept}, {@code noop}</td><td>confirmar modo acompañante, aceptar el aviso de uso,
  *       indicador de página</td></tr>
  * </table>
@@ -864,7 +867,7 @@ public final class BotController implements AutoCloseable {
     }
 
     /**
-     * Indica si una incidencia afecta a un favorito: dentro del tramo o, si es una cámara, a menos de 5 km de su PK. Las
+     * Indica si una incidencia afecta a un favorito: dentro del tramo o, si es una cámara, a 5 km o menos de su PK. Las
      * cámaras sin punto kilométrico (algunas autonómicas y urbanas) se guardan con PK 0, que no es su posición: para
      * ellas se mide la distancia desde la cámara, con el mismo margen. Si una cámara guardada con PK 0 no está en el
      * catálogo, no se considera afectada: no se sabe si ese PK es real.

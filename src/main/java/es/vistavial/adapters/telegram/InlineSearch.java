@@ -78,7 +78,7 @@ final class InlineSearch extends ScreenGroup {
         var answer = new LinkedHashMap<String, Object>();
         answer.put("inline_query_id", q.path("id").asText());
         answer.put("results", results);
-        // Los resultados dependen de si el usuario se desplaza: con una ubicación en directo activa no se guardan.
+        // Los resultados dependen de si el usuario se desplaza: si se mueve o va de acompañante, Telegram no los guarda.
         boolean live = screens.motion.isMoving(user, now) || screens.motion.isPassenger(user, now);
         answer.put("cache_time", live ? 0 : 30);
         answer.put("is_personal", true);

@@ -171,7 +171,7 @@ public final class AlertScheduler implements AutoCloseable {
         this.dispatcher = dispatcher;
     }
 
-    /** Empieza las comprobaciones periódicas: la primera a los 5 s y después cada 15 s. */
+    /** Empieza las comprobaciones periódicas: la primera a los 5 s y cada una 15 s después de acabar la anterior. */
     public void start() {
         timer.scheduleWithFixedDelay(() -> {
             try {
@@ -186,8 +186,9 @@ public final class AlertScheduler implements AutoCloseable {
      * Ejecuta una comprobación para el instante indicado (público para las pruebas).
      *
      * <p>Se revisa cada minuto una sola vez, aunque la comprobación se ejecute cada 15 s, y se recuperan los minutos
-     * que se hayan saltado (equipo ocupado, suspendido o bot reiniciado). Después se envían las entregas pendientes y
-     * los avisos de incidencias.
+     * que se hayan saltado (equipo ocupado, suspendido o bot reiniciado), como mucho los {@link #MAX_CATCH_UP_MINUTES}
+     * últimos. Si el reloj retrocede más de {@link #MAX_CLOCK_BACK}, se sigue desde el minuto actual. Después se envían
+     * las entregas pendientes y los avisos de incidencias, y cada 6 h se purga el registro de envíos.
      *
      * @param now instante de la comprobación, en hora de Madrid
      */

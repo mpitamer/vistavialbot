@@ -101,8 +101,9 @@ final class SettingsScreens extends ScreenGroup {
     }
 
     /**
-     * Activa o desactiva los avisos (sin efecto si ya estaban así). Al activarlos, las incidencias ya vigentes se dan por
-     * avisadas: solo se notifican las nuevas.
+     * Activa o desactiva los avisos. Al activarlos, las incidencias vigentes que ya afectan a los favoritos se dan por
+     * avisadas: solo se notifican las que aparezcan después. Si ya estaban activados, no se marca nada. La pantalla de
+     * ajustes solo se redibuja si la orden llegó desde un mensaje de texto; desde una foto basta la confirmación.
      *
      * @param ctx contexto de la acción
      * @param enable {@code true} para activarlos
@@ -112,7 +113,6 @@ final class SettingsScreens extends ScreenGroup {
         // Acción idempotente: pulsar dos veces «Desactivar avisos» (o un botón de un mensaje antiguo) siempre los deja
         // desactivados; nunca los vuelve a activar.
         if (enable && !ctx.prefs.warnings()) {
-            // Las incidencias ya activas no se notifican: solo las que aparezcan a partir de ahora.
             var favorites = users.favorites(ctx.user);
             var cameras = feeds.cameras();
             feeds.incidents().stream().filter(i -> BotController.affectsAny(favorites, i, cameras))

@@ -493,8 +493,8 @@ final class AccidentScreens extends ScreenGroup {
     }
 
     /**
-     * Clave corta de un accidente para los botones: el resumen ({@link String#hashCode()}) de su identificador en
-     * hexadecimal, de hasta 8 caracteres. Es estable mientras la fuente mantenga el identificador y deja sitio en los
+     * Clave corta de un accidente para los botones: el {@link String#hashCode()} de su identificador en hexadecimal,
+     * de hasta 8 caracteres. Es estable mientras la fuente mantenga el identificador y deja sitio en los
      * 64 bytes de cada botón. Dos identificadores distintos podrían dar la misma clave, pero entre las pocas decenas de
      * accidentes vigentes la probabilidad es de una entre millones; en ese caso se abriría el primero de los dos.
      *

@@ -56,7 +56,7 @@ final class AlertScreens extends ScreenGroup {
      * Lista de alertas; {@code notice} es una línea de confirmación opcional al principio.
      *
      * @param ctx contexto de la acción
-     * @param notice línea de confirmación, o {@code null}
+     * @param notice línea de confirmación, o cadena vacía si no hay
      * @throws Exception si Telegram rechaza el envío o falla la red
      */
     void alerts(Ctx ctx, String notice) throws Exception {
@@ -86,7 +86,7 @@ final class AlertScreens extends ScreenGroup {
     }
 
     /**
-     * Paso 1 de una alerta nueva: elegir los favoritos (como mucho los 20 primeros).
+     * Paso 1 de una alerta nueva: elegir los favoritos, desde la primera página.
      *
      * @param ctx contexto de la acción
      * @throws Exception si Telegram rechaza el envío o falla la red

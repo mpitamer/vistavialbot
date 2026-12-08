@@ -153,6 +153,13 @@ class LoadIT {
                 + " ms · máx " + sorted.getLast() + " ms (" + sorted.size() + ")";
     }
 
+    /**
+     * Con {@link #USERS} usuarios en una base de datos real, mide en tres fases: el cálculo de los avisos de
+     * incidencias, las alertas de una misma hora mientras otros usuarios consultan (nadie espera más de 3 s) y
+     * {@link #CROWD} usuarios escribiendo a la vez (todos reciben respuesta).
+     *
+     * @throws Exception si falla la base de datos o el envío simulado
+     */
     @Test
     void servesThousandsOfUsers() throws Exception {
         var random = new Random(42);

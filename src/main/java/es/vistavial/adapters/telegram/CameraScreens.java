@@ -484,7 +484,7 @@ final class CameraScreens extends ScreenGroup {
         }
         Camera c = found.get();
         switch (kind) {
-            // Pulsado desde la propia foto de la cámara: es el botón «Actualizar».
+            // Desde la propia foto es el botón «Actualizar»; desde una lista, abre la cámara con la imagen en caché.
             case "cam" -> showCamera(ctx, c, ctx.target.photo());
             case "nx", "pv" -> {
                 var next = feeds.cameras().step(c, kind.equals("nx") ? 1 : -1);

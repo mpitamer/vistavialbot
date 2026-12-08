@@ -28,7 +28,7 @@ public final class TestData {
                 "https://example.test/" + id + ".jpg", "DGT");
     }
 
-    /** Incidencia de prueba de la DGT, vigente y sin gravedad publicada. */
+    /** Incidencia de prueba de la DGT con gravedad máxima ({@code HIGHEST}), en sentido creciente, del 30/11 al 2/12. */
     public static Incident incident(String id, String road, double from, double to, IncidentType type,
             GeoPoint point) {
         return new Incident(id, road, from, to, Direction.UP, point, "LAS ROZAS DE MADRID", "MADRID", type,

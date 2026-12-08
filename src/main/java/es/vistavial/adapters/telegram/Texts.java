@@ -84,11 +84,12 @@ public final class Texts {
     }
 
     /**
-     * Texto de {@code key} con los argumentos sustituidos.
+     * Texto de {@code key} con los argumentos sustituidos. La sustitución es literal, sin
+     * {@link java.text.MessageFormat}: los apóstrofos no se duplican en los textos.
      *
      * @param key clave del texto
-     * @param args argumentos de {@link java.text.MessageFormat}
-     * @return el texto
+     * @param args valores de los marcadores {@code {0}}, {@code {1}}…, en orden
+     * @return el texto, o la propia clave si no existe en el idioma ni en español
      */
     public String get(String key, Object... args) {
         String text;

@@ -12,12 +12,12 @@ import java.util.List;
 /** Estado efímero de la conversación de un usuario (no se persiste). */
 final class Session {
     /**
-     * Pregunta pendiente que espera un texto: {@code pk}, {@code rename}, {@code alarm-time},
-     * {@code incident-search}, {@code route-origin}, {@code route-destination} o {@code accidents} (ubicación para los
-     * accidentes cercanos); vacía si no hay ninguna.
+     * Pregunta pendiente que espera un texto: {@code pk}, {@code rename}, {@code group-new}, {@code group-rename},
+     * {@code alarm-time}, {@code incident-search}, {@code route-origin}, {@code route-destination} o {@code accidents}
+     * (ubicación para los accidentes cercanos); vacía si no hay ninguna.
      */
     String prompt = "";
-    /** Argumento de la pregunta pendiente (la carretera del PK, el favorito a renombrar). */
+    /** Argumento de la pregunta pendiente (la carretera del PK, el favorito o el grupo que se renombra). */
     String promptArg = "";
     /** Última ubicación consultada en «Cerca de mí». */
     GeoPoint location;
@@ -38,7 +38,7 @@ final class Session {
      * reconoce como caducado en lugar de enviar las cámaras de otra lista.
      */
     int albumSeq;
-    /** Destino del botón «Atrás» tras un álbum o una lista de incidencias cercanas. */
+    /** Destino del botón «Atrás» tras un álbum y en la petición de confirmar el modo acompañante. */
     String albumBack = "menu";
     /** Destino de «Atrás» en las listas de incidencias y paneles cercanos. */
     String nearBack = "near";

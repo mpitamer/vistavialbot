@@ -33,8 +33,7 @@ final class MenuScreens extends ScreenGroup {
 
     /**
      * Menú principal con el estado de los datos. El botón «Accidentes» indica cuántos hay vigentes en toda España
-     * ({@link Incident#accident}); contarlos recorre el parte entero, pero cuesta menos de 0,1 ms con unas mil
-     * incidencias.
+     * ({@link Incident#accident}); contarlos recorre el parte entero, lo que es barato con el tamaño de un parte.
      *
      * @param ctx contexto de la acción
      * @throws Exception si Telegram rechaza el envío o falla la red
