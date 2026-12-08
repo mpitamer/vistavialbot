@@ -424,6 +424,77 @@ class BotControllerTest {
     }
 
     /**
+     * Una búsqueda por PK avisa solo si la cámara más próxima está a más de 500 m; una imagen no disponible ofrece
+     * reintentar, una cámara cercana y volver a su tramo (o a los tipos de vía si no tiene PK), en un mensaje nuevo si se
+     * venía de una foto.
+     */
+    @Test
+    void explainsDistantSearchesAndUnavailableImages() {
+        accept();
+        send("A-6 km 10.5");
+        assertFalse(screen().contains("esta es la más próxima"), "A 500 m es la del PK: " + screen());
+        send("A-6 km 10.6");
+        assertTrue(screen().startsWith("🔎 <i>No hay cámara en el PK 10,6; esta es la más próxima.</i>\n"), screen());
+
+        traffic.broken.add("b");
+        press("cam:a");
+        press("cam:b");
+        assertEquals("sendMessage", api.lastScreen().method(), "Desde una foto, mensaje nuevo");
+        assertTrue(screen().contains("La imagen no está disponible"));
+        assertEquals("cam:b", api.lastScreen().action("Reintentar"));
+        String nearby = api.lastScreen().action("Cercana");
+        assertTrue(nearby.startsWith("cam:") && !nearby.equals("cam:b"), nearby);
+        assertEquals("rng:A6:0", api.lastScreen().action("Atrás"), "Vuelve a su tramo de PK");
+        press("cam:b");
+        assertEquals("editMessageText", api.lastScreen().method(), "Desde un texto, se edita");
+
+        var noPk = new Camera("z", "C-31", Double.NaN, Direction.UNKNOWN, new GeoPoint(41.3, 2.0), "", "", "u", "SCT");
+        traffic.catalog = new CameraCatalog(List.of(camera("a", 10, Direction.UP), noPk));
+        traffic.broken.add("z");
+        press("cam:z");
+        assertEquals("types", api.lastScreen().action("Atrás"), "Sin PK, a los tipos de vía");
+        assertTrue(api.lastScreen().buttons().stream().noneMatch(b -> b.contains("Cercana")), "Sin cámaras a 15 km");
+    }
+
+    /**
+     * Un botón de una versión anterior del teclado avisa y muestra el menú (o la bienvenida si no se ha aceptado el
+     * aviso de uso); pasado el límite de consultas por minuto, los botones solo responden con un aviso.
+     */
+    @Test
+    void answersOutdatedAndThrottledButtons() {
+        send("/start");
+        api.clear();
+        press("menu");
+        assertTrue(screen().contains("Uso responsable"), "Sin aceptar el aviso, la bienvenida");
+        pressRaw("1:menu");
+        assertEquals("Este botón ya no está disponible. Te muestro el menú.", api.toasts().getLast());
+        assertTrue(screen().contains("Uso responsable"));
+
+        pressLabel("Entendido");
+        api.clear();
+        pressRaw("1:menu");
+        assertEquals("sendMessage", api.lastScreen().method(), "El menú, en un mensaje nuevo");
+        assertTrue(screen().contains("¿Qué quieres consultar?"));
+
+        clock.set(clock.get().plusSeconds(120)); // Minuto nuevo: el contador empieza de cero.
+        bot.rateLimit = 1;
+        api.clear();
+        press("help");
+        assertTrue(api.toasts().stream().noneMatch(x -> x.startsWith("⏳")), "La primera, dentro del límite");
+        int screens = api.calls.size();
+        press("menu");
+        assertEquals("⏳ Has hecho muchas consultas seguidas. Espera un minuto, por favor.", api.toasts().getLast());
+        assertTrue(api.calls.subList(screens, api.calls.size()).stream()
+                .allMatch(c -> c.method().equals("answerCallbackQuery")), "No cambia la pantalla");
+    }
+
+    /** Pulsa un botón con los datos tal cual, sin la versión actual del teclado. */
+    private void pressRaw(String data) {
+        update("callback_query", Map.of("id", "cb" + nextUpdate, "from", Map.of("id", USER),
+                "data", data, "message", message(USER)));
+    }
+
+    /**
      * Dentro de un grupo se puede borrar una sola cámara (el grupo sigue) o el grupo entero con sus favoritos, siempre
      * con confirmación; «Cancelar» vuelve al grupo.
      */
@@ -975,6 +1046,16 @@ class BotControllerTest {
         String described = BotController.describe(error);
         assertTrue(described.contains("IllegalStateException") && described.contains("NumberFormatException"));
         assertFalse(described.contains("secreto") || described.contains("envuelta"));
+        assertTrue(described.matches("IllegalStateException en BotControllerTest\\.describesErrorsWithoutUserText:\\d+"
+                + " ← causa: NumberFormatException en BotControllerTest\\.describesErrorsWithoutUserText:\\d+"),
+                "Cada error con la primera línea del bot: " + described);
+
+        Throwable chain = new IllegalStateException();
+        for (int i = 0; i < 30; i++) {
+            chain = new IllegalStateException(chain);
+        }
+        String longest = BotController.describe(chain);
+        assertTrue(longest.length() >= 300 && longest.length() < 400, "Se corta pasados 300 caracteres: " + longest);
     }
 
     /** «Desactivar avisos» siempre los desactiva: pulsarlo otra vez (o en un mensaje antiguo) no los reactiva. */
