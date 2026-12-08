@@ -102,7 +102,7 @@ class HttpFetcherTest {
             exchange.close();
         });
         server.start();
-        url ="http://127.0.0.1:" + server.getAddress().getPort() + "/img.jpg";
+        url = "http://127.0.0.1:" + server.getAddress().getPort() + "/img.jpg";
     }
 
     /** Detiene el servidor. */
