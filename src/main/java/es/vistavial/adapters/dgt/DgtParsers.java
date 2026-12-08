@@ -394,6 +394,36 @@ public final class DgtParsers {
     }
 
     /**
+     * Punto publicado con PK y posición.
+     *
+     * @param pk punto kilométrico
+     * @param at posición
+     */
+    private record Located(double pk, GeoPoint at) {
+    }
+
+    /**
+     * Puntos de los registros que publican a la vez PK y posición, en el orden en que aparecen: los de origen
+     * ({@code from.}), destino ({@code to.}) y sin ámbito de cada registro.
+     *
+     * @param records registros del tramo
+     * @return los puntos
+     */
+    private static List<Located> located(List<Row> records) {
+        var located = new ArrayList<Located>();
+        for (Row record : records) {
+            for (String scope : List.of("from.", "to.", "")) {
+                double pk = record.number(scope + "kilometerPoint");
+                GeoPoint at = point(record, scope);
+                if (Double.isFinite(pk) && at != null) {
+                    located.add(new Located(pk, at));
+                }
+            }
+        }
+        return located;
+    }
+
+    /**
      * Extremos del tramo: la posición del PK menor y la del mayor entre todos los puntos publicados. Si ningún PK
      * tiene posición, la posición publicada del primer registro y los PK del tramo.
      *
@@ -402,29 +432,12 @@ public final class DgtParsers {
      * @return los extremos
      */
     private static Extent extent(List<Part> section, List<Row> records) {
-        double lo = Double.NaN;
-        double hi = Double.NaN;
-        GeoPoint from = null;
-        GeoPoint to = null;
-        for (Row record : records) {
-            for (String scope : List.of("from.", "to.", "")) {
-                double pk = record.number(scope + "kilometerPoint");
-                GeoPoint at = point(record, scope);
-                if (!Double.isFinite(pk) || at == null) {
-                    continue;
-                }
-                if (!Double.isFinite(lo) || pk < lo) {
-                    lo = pk;
-                    from = at;
-                }
-                if (!Double.isFinite(hi) || pk > hi) {
-                    hi = pk;
-                    to = at;
-                }
-            }
-        }
-        if (from != null) {
-            return new Extent(lo, hi, from, to);
+        List<Located> located = located(records);
+        if (!located.isEmpty()) {
+            // En caso de empate se queda el primero publicado.
+            Located from = located.stream().min(Comparator.comparingDouble(Located::pk)).orElseThrow();
+            Located to = located.stream().max(Comparator.comparingDouble(Located::pk)).orElseThrow();
+            return new Extent(from.pk(), to.pk(), from.at(), to.at());
         }
         Row first = records.getFirst();
         double sectionLo = section.getFirst().lo();
