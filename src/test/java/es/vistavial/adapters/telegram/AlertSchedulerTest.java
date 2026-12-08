@@ -371,6 +371,36 @@ class AlertSchedulerTest {
     }
 
     /**
+     * Los intentos fallidos de un aviso se olvidan cuando su incidencia deja de publicarse: si reaparece, vuelve a tener
+     * todos sus intentos.
+     */
+    @Test
+    void forgetsFailedWarningsOfIncidentsThatVanish() throws Exception {
+        api.failures = AlertScheduler.MAX_ATTEMPTS;
+        var traffic = traffic();
+        var p = camera("a", 10, Direction.UP).point();
+        var closure = es.vistavial.TestData.incident("x", "A-6", 10, 10, IncidentType.CLOSURE, p);
+        try (var users = repository();
+                var bot = new BotController(new Messenger(api), traffic, users, traffic, Set.of(), now::get);
+                var alerts = new AlertScheduler(users, traffic, bot, now::get, (user, task) -> task.run())) {
+            users.removeAlarm(USER, users.alarms(USER).getFirst().id());
+            users.update(USER, Setting.WARNINGS, true);
+            traffic.incidents = List.of(closure);
+            traffic.updated = now.get();
+            alerts.tick(MONDAY); // Primer intento fallido.
+            traffic.incidents = List.of();
+            traffic.updated = now.get().plusSeconds(180);
+            alerts.tick(MONDAY.plusMinutes(3)); // Deja de publicarse.
+            traffic.incidents = List.of(closure);
+            traffic.updated = now.get().plusSeconds(360);
+            for (int i = 0; i < AlertScheduler.MAX_ATTEMPTS; i++) {
+                alerts.tick(MONDAY.plusMinutes(6).plusSeconds(15L * i));
+            }
+            assertEquals(1, warnings(), "Reaparece con todos sus intentos: el tercero llega");
+        }
+    }
+
+    /**
      * Cambios de hora: en marzo, una alerta de la hora que no existe (02:30) se envía al pasar a las 03:00; en octubre,
      * la de la hora que se repite se envía solo la primera vez.
      */
