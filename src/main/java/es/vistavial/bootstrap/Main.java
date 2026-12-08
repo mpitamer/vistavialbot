@@ -19,7 +19,10 @@ import es.vistavial.adapters.telegram.TelegramClient.TelegramException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import org.slf4j.Logger;
@@ -34,6 +37,8 @@ public final class Main {
 
     /** Registro de la clase. */
     private static final Logger log = LoggerFactory.getLogger(Main.class);
+    /** Propiedad del JDK con la carpeta de los sockets locales. */
+    private static final String SOCKET_DIRECTORY = "jdk.net.unixdomain.tmpdir";
     /** Formato de un token de la Bot API. */
     private static final String TOKEN_PATTERN = "\\d{5,}:[A-Za-z0-9_-]{30,}";
 
@@ -51,11 +56,7 @@ public final class Main {
         try {
             run();
         } catch (TelegramException e) {
-            log.error(switch (e.code()) {
-                case 401, 404 -> "Telegram ha rechazado el token. Revisa TELEGRAM_BOT_TOKEN.";
-                case 409 -> "Ya hay otra instancia del bot recibiendo mensajes (o un webhook activo). Ciérrala y vuelve a intentarlo.";
-                default -> "Error de Telegram: " + e.getMessage();
-            });
+            log.error(telegramError(e));
             System.exit(1);
         } catch (IllegalArgumentException e) {
             log.error("Configuración no válida: {}", e.getMessage());
@@ -75,33 +76,63 @@ public final class Main {
      * ejecutarse antes de abrir cualquier conexión.
      */
     private static void prepareSocketDirectory() {
-        if (System.getProperty("jdk.net.unixdomain.tmpdir") != null) {
-            return;
+        if (System.getProperty(SOCKET_DIRECTORY) == null) {
+            // Si ninguna candidata sirve, se usa la carpeta temporal por defecto.
+            socketDirectory(socketCandidates(installDirOrNull(), System.getenv("LOCALAPPDATA")))
+                    .ifPresent(dir -> System.setProperty(SOCKET_DIRECTORY, dir.toString()));
         }
-        // La ruta de un socket local admite poco más de 100 caracteres: si el bot está en una carpeta muy profunda se usa
-        // una carpeta corta del perfil del usuario.
-        var candidates = new java.util.ArrayList<Path>();
-        try {
-            candidates.add(installDir().resolve("data").resolve("tmp"));
-        } catch (Exception ignored) {
-            // Ubicación del JAR desconocida: se prueban las demás.
+    }
+
+    /**
+     * Carpetas candidatas para el socket local, por orden: {@code data/tmp} del programa y, si se conoce el perfil
+     * local del usuario, {@code %LOCALAPPDATA%\VistaVial\tmp}.
+     *
+     * @param install carpeta de instalación, o {@code null} si no se conoce
+     * @param localAppData valor de {@code LOCALAPPDATA}, o {@code null}
+     * @return las candidatas
+     */
+    static List<Path> socketCandidates(Path install, String localAppData) {
+        var candidates = new ArrayList<Path>();
+        if (install != null) {
+            candidates.add(install.resolve("data").resolve("tmp"));
         }
-        String local = System.getenv("LOCALAPPDATA");
-        if (local != null && !local.isBlank()) {
-            candidates.add(Path.of(local, "VistaVial", "tmp"));
+        if (localAppData != null && !localAppData.isBlank()) {
+            candidates.add(Path.of(localAppData, "VistaVial", "tmp"));
         }
+        return candidates;
+    }
+
+    /**
+     * Primera candidata de ruta corta que se puede crear (la crea si no existe). La ruta de un socket local admite poco
+     * más de 100 caracteres, y el nombre del socket ocupa el resto.
+     *
+     * @param candidates carpetas, por orden de preferencia
+     * @return la carpeta, o vacío si ninguna sirve
+     */
+    static Optional<Path> socketDirectory(List<Path> candidates) {
         for (Path dir : candidates) {
             if (dir.toString().length() < 90) {
                 try {
-                    Files.createDirectories(dir);
-                    System.setProperty("jdk.net.unixdomain.tmpdir", dir.toString());
-                    return;
+                    return Optional.of(Files.createDirectories(dir));
                 } catch (Exception ignored) {
                     // Sin permiso de escritura: se prueba la siguiente.
                 }
             }
         }
-        // Si ninguna sirve, se usa la carpeta temporal por defecto.
+        return Optional.empty();
+    }
+
+    /**
+     * Carpeta de instalación, sin error si no se puede saber.
+     *
+     * @return la carpeta, o {@code null} si se desconoce la ubicación del JAR
+     */
+    private static Path installDirOrNull() {
+        try {
+            return installDir();
+        } catch (Exception ignored) {
+            return null; // Ubicación del JAR desconocida: se prueban las demás candidatas.
+        }
     }
 
     /**
@@ -126,28 +157,20 @@ public final class Main {
      * @throws Exception si falla la configuración, la conexión con Telegram o la base de datos
      */
     static void run() throws Exception {
-        String version = Main.class.getPackage().getImplementationVersion();
-        log.info("Vista Vial {} · Java {}", version == null ? "dev" : version, Runtime.version());
+        log.info("Vista Vial {} · Java {}", version(), Runtime.version());
 
         Config config = Config.load(System.getenv(), installDir(), Path.of("").toAbsolutePath());
-        log.info("Configuración: {}", config.file() == null ? "solo variables de entorno" : config.file());
+        log.info("Configuración: {}", Optional.ofNullable(config.file()).map(Path::toString)
+                .orElse("solo variables de entorno"));
         String token = config.token();
-        if (!token.matches(TOKEN_PATTERN)) {
-            throw new IllegalArgumentException(
-                    "falta TELEGRAM_BOT_TOKEN (defínelo en config/application.properties o como variable de entorno)");
-        }
+        requireToken(token);
 
         var api = new TelegramClient(token);
         JsonNode me = connect(api);
         String username = me.path("username").asText();
         log.info("Conectado a Telegram como @{}", username);
-        if (!api.call("getWebhookInfo", Map.of()).path("url").asText("").isBlank()) {
-            // Un webhook activo indica que otro despliegue usa este bot: no se le quita sin permiso explícito.
-            if (!Boolean.parseBoolean(config.string("telegram.replace.webhook", "false"))) {
-                throw new IllegalArgumentException("el bot tiene un webhook configurado, probablemente de otro "
-                        + "despliegue. Para usar este equipo en su lugar, añade telegram.replace.webhook=true a "
-                        + "config/application.properties");
-            }
+        if (replaceWebhook(api.call("getWebhookInfo", Map.of()).path("url").asText(""),
+                Boolean.parseBoolean(config.string("telegram.replace.webhook", "false")))) {
             log.warn("Había un webhook configurado; se elimina para usar long polling (telegram.replace.webhook).");
             api.call("deleteWebhook", Map.of("drop_pending_updates", false));
         }
@@ -184,6 +207,64 @@ public final class Main {
         } finally {
             stopped.countDown();
         }
+    }
+
+    /**
+     * Versión del programa, del manifiesto del JAR.
+     *
+     * @return la versión, o {@code dev} si se ejecuta sin empaquetar
+     */
+    private static String version() {
+        return Optional.ofNullable(Main.class.getPackage().getImplementationVersion()).orElse("dev");
+    }
+
+    /**
+     * Mensaje para un error de Telegram al arrancar, con lo que hay que hacer en los casos habituales.
+     *
+     * @param e error de Telegram
+     * @return el mensaje
+     */
+    static String telegramError(TelegramException e) {
+        return switch (e.code()) {
+            case 401, 404 -> "Telegram ha rechazado el token. Revisa TELEGRAM_BOT_TOKEN.";
+            case 409 -> "Ya hay otra instancia del bot recibiendo mensajes (o un webhook activo). Ciérrala y vuelve a "
+                    + "intentarlo.";
+            default -> "Error de Telegram: " + e.getMessage();
+        };
+    }
+
+    /**
+     * Comprueba que el token tiene el formato de la Bot API.
+     *
+     * @param token token de la configuración, quizá vacío
+     * @throws IllegalArgumentException si falta o no tiene ese formato
+     */
+    static void requireToken(String token) {
+        if (!token.matches(TOKEN_PATTERN)) {
+            throw new IllegalArgumentException(
+                    "falta TELEGRAM_BOT_TOKEN (defínelo en config/application.properties o como variable de entorno)");
+        }
+    }
+
+    /**
+     * Decide qué hacer con el webhook del bot. Un webhook activo indica que otro despliegue usa este bot: no se le
+     * quita sin permiso explícito.
+     *
+     * @param webhookUrl dirección del webhook configurado, o vacía si no hay
+     * @param allowed la configuración permite quitarlo ({@code telegram.replace.webhook})
+     * @return {@code true} si hay que quitarlo para usar long polling
+     * @throws IllegalArgumentException si hay uno y no se permite quitarlo
+     */
+    static boolean replaceWebhook(String webhookUrl, boolean allowed) {
+        if (webhookUrl.isBlank()) {
+            return false;
+        }
+        if (!allowed) {
+            throw new IllegalArgumentException("el bot tiene un webhook configurado, probablemente de otro "
+                    + "despliegue. Para usar este equipo en su lugar, añade telegram.replace.webhook=true a "
+                    + "config/application.properties");
+        }
+        return true;
     }
 
     /**
