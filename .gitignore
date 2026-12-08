@@ -30,7 +30,7 @@
 .DS_Store
 Thumbs.db
 
-# Prompt original del proyecto (contiene el token)
+# Especificación original del proyecto (contiene el token)
 /prompt-bot-dgt.md
 
 # Herramientas locales de Claude Code (worktrees de agentes, ajustes personales)

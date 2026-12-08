@@ -7,7 +7,7 @@ chcp 65001 >nul
 
 if not exist "vistavialbot.jar" (
   echo No se encuentra vistavialbot.jar en esta carpeta.
-  echo Descargalo de la seccion Releases del repositorio o compilalo con: mvn clean package
+  echo Descárgalo de la sección Releases del repositorio o compílalo con: mvn clean package
   pause
   exit /b 1
 )

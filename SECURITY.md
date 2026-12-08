@@ -15,7 +15,18 @@ El bot guarda en SQLite (`data/vistavial.db`) solo lo imprescindible: el identif
 preferencias, los favoritos, las alertas y un registro de avisos enviados (que se purga a los 90 días). Las ubicaciones
 se procesan en memoria y **no se almacenan**.
 
+Cada día se guarda una copia de la base en `data/backups` (configurable con `backup.dir`) y se conservan las 14 más
+recientes (`backup.keep`). Contienen los mismos datos, así que se protegen igual: están excluidas de Git y no deben
+compartirse.
+
+## Versiones con soporte
+
+Solo la última versión publicada recibe correcciones de seguridad. Para actualizar, sustituye `vistavialbot.jar` por el
+de la última versión de *Releases*: la base de datos se migra sola al arrancar.
+
 ## Comunicar una vulnerabilidad
 
 No abras una incidencia pública. Usa la opción **Report a vulnerability** de la pestaña *Security* del repositorio en
-GitHub o contacta en privado con quien mantenga el proyecto.
+GitHub o contacta en privado con quien mantenga el proyecto. Es un proyecto mantenido por una sola persona: se
+responde en cuanto es posible, normalmente en unos días, y se publica una versión corregida con una nota en el
+CHANGELOG.

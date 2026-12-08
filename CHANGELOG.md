@@ -3,6 +3,8 @@
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versiones según
 [SemVer](https://semver.org/lang/es/).
 
+## [Sin publicar]
+
 ## [1.8.0] - 2026-12-07
 
 ### Añadido
@@ -310,7 +312,7 @@ Correcciones de una revisión técnica externa del proyecto.
   si falla su escritura. El registro de avisos enviados se limpia periódicamente y la caché de preferencias está
   acotada.
 - El registro del long polling indica el código de error de Telegram (por ejemplo, 409 si hay otra instancia).
-- `.dockerignore` excluye el prompt original y otros ficheros con secretos o datos locales.
+- `.dockerignore` excluye la especificación original y otros ficheros con secretos o datos locales.
 
 ### Cambiado
 - Dependencias actualizadas: Logback 1.6.8, JUnit 6.1.3 y complementos de Maven y de GitHub Actions.
@@ -431,4 +433,15 @@ Revisión completa del proyecto tras probarlo con los datos reales de la DGT.
 
 ## [1.0.0] - 2026-11-30
 
-Primera versión generada a partir del prompt inicial.
+Primera versión, construida a partir de la especificación inicial.
+
+[Sin publicar]: https://github.com/mpitamer/vistavialbot/compare/v1.8.0...HEAD
+[1.8.0]: https://github.com/mpitamer/vistavialbot/releases/tag/v1.8.0
+[1.7.1]: https://github.com/mpitamer/vistavialbot/releases/tag/v1.7.1
+[1.7.0]: https://github.com/mpitamer/vistavialbot/releases/tag/v1.7.0
+[1.5.2]: https://github.com/mpitamer/vistavialbot/releases/tag/v1.5.2
+[1.5.1]: https://github.com/mpitamer/vistavialbot/releases/tag/v1.5.1
+[1.5.0]: https://github.com/mpitamer/vistavialbot/releases/tag/v1.5.0
+[1.4.0]: https://github.com/mpitamer/vistavialbot/releases/tag/v1.4.0
+[1.3.1]: https://github.com/mpitamer/vistavialbot/releases/tag/v1.3.1
+[1.3.0]: https://github.com/mpitamer/vistavialbot/releases/tag/v1.3.0

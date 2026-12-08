@@ -44,7 +44,8 @@ La pantalla de accidentes (`AccidentScreens`) reutiliza estas piezas: elige la c
 con `AccidentScreens#camerasFor` y la muestra con la ficha del accidente en el pie (`Views#accidentCaption`).
 
 Los botones siguen el mismo camino. `BotController#callback` traduce la acción del botón (`cam:ID`, `rng:A-4:0`…) y
-`#action` llama a la pantalla correspondiente. La tabla de acciones está en el Javadoc de `BotController`.
+`#action` la ofrece a cada grupo de pantallas (`ScreenGroup#action`) hasta que una la reconoce por su prefijo. La tabla
+de acciones está en el Javadoc de `BotController`.
 
 ## Hilos y tareas periódicas
 

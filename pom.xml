@@ -10,7 +10,7 @@
   <packaging>jar</packaging>
 
   <name>Vista Vial</name>
-  <description>Bot de Telegram para consultar cámaras de tráfico e incidencias de la DGT.</description>
+  <description>Bot de Telegram para consultar cámaras de tráfico e incidencias de la DGT, el Servei Català de Trànsit y el Gobierno Vasco.</description>
   <inceptionYear>2026</inceptionYear>
   <url>https://github.com/mpitamer/vistavialbot</url>
 
@@ -44,6 +44,8 @@
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
     <project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
     <main.class>es.vistavial.bootstrap.Main</main.class>
+    <!-- Fecha fija en las entradas del JAR: dos compilaciones del mismo código dan el mismo fichero. -->
+    <project.build.outputTimestamp>2026-12-08T00:00:00Z</project.build.outputTimestamp>
 
     <jackson.version>2.23.0</jackson.version>
     <slf4j.version>2.0.20</slf4j.version>
@@ -136,6 +138,7 @@
           <compilerArgs>
             <arg>-Xlint:all,-serial,-processing</arg>
           </compilerArgs>
+          <failOnWarning>true</failOnWarning>
         </configuration>
       </plugin>
       <plugin>
@@ -163,21 +166,31 @@
           <!-- Las pruebas de reloj real (*IT) solo se ejecutan bajo demanda. -->
           <excludes><exclude>**/*IT.java</exclude></excludes>
           <!-- Carpeta propia para los sockets locales del JDK (véase Main#prepareSocketDirectory). -->
-          <argLine>-Duser.timezone=Europe/Madrid -Djdk.net.unixdomain.tmpdir=${project.build.directory}/uds</argLine>
+          <!-- @{argLine}: el agente de JaCoCo que añade prepare-agent. -->
+          <argLine>@{argLine} -Duser.timezone=Europe/Madrid -Djdk.net.unixdomain.tmpdir=${project.build.directory}/uds</argLine>
         </configuration>
       </plugin>
       <plugin>
         <groupId>org.apache.maven.plugins</groupId>
         <artifactId>maven-jar-plugin</artifactId>
         <version>3.5.1</version>
-        <configuration>
-          <archive>
-            <manifestEntries>
-              <Implementation-Title>${project.name}</Implementation-Title>
-              <Implementation-Version>${project.version}</Implementation-Version>
-            </manifestEntries>
-          </archive>
-        </configuration>
+      </plugin>
+      <plugin>
+        <!-- Cobertura de las pruebas: target/site/jacoco/index.html tras mvn verify. -->
+        <groupId>org.jacoco</groupId>
+        <artifactId>jacoco-maven-plugin</artifactId>
+        <version>0.8.14</version>
+        <executions>
+          <execution>
+            <id>prepare-agent</id>
+            <goals><goal>prepare-agent</goal></goals>
+          </execution>
+          <execution>
+            <id>report</id>
+            <phase>verify</phase>
+            <goals><goal>report</goal></goals>
+          </execution>
+        </executions>
       </plugin>
       <plugin>
         <groupId>org.apache.maven.plugins</groupId>
@@ -204,6 +217,9 @@
               </filters>
               <transformers>
                 <transformer implementation="org.apache.maven.plugins.shade.resource.ServicesResourceTransformer"/>
+                <!-- Las licencias y avisos de las dependencias se reúnen en lugar de pisarse entre sí. -->
+                <transformer implementation="org.apache.maven.plugins.shade.resource.ApacheLicenseResourceTransformer"/>
+                <transformer implementation="org.apache.maven.plugins.shade.resource.ApacheNoticeResourceTransformer"/>
                 <transformer implementation="org.apache.maven.plugins.shade.resource.ManifestResourceTransformer">
                   <mainClass>${main.class}</mainClass>
                   <manifestEntries>
@@ -219,7 +235,8 @@
         </executions>
       </plugin>
       <plugin>
-        <!-- Copia el JAR ejecutable a la raíz del proyecto para arrancarlo con run.bat / run.sh. -->
+        <!-- Crea la carpeta de sockets de las pruebas y copia el JAR ejecutable a la raíz del proyecto, para arrancarlo
+             con run.bat / run.sh. -->
         <groupId>org.apache.maven.plugins</groupId>
         <artifactId>maven-antrun-plugin</artifactId>
         <version>3.2.0</version>

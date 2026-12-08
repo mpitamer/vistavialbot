@@ -66,10 +66,10 @@ flowchart LR
   una sola copia (la de la DGT), pero conserva la autonómica y la equivalencia entre ambas: si el parte de la DGT se
   queda sin actualizar, los avisos usan la copia autonómica, y lo ya avisado con un identificador no se repite con el
   otro.
-- **Sin framework de Telegram.** La Bot API es HTTP + JSON; un cliente propio de unas 150 líneas sobre el `HttpClient`
+- **Sin framework de Telegram.** La Bot API es HTTP + JSON; un cliente propio de unas 200 líneas sobre el `HttpClient`
   del JDK da control total sobre los tiempos de espera, el error 429 (`retry_after`) y la subida de imágenes, y evita
   dependencias que cambian de versión con frecuencia.
-- **Lectura en streaming y comprimida.** Las publicaciones de la DGT ocupan varios megas; se piden en gzip (unas 30
+- **Lectura en streaming y comprimida.** Las publicaciones de la DGT ocupan varios megabytes; se piden en gzip (unas 30
   veces menos datos) y StAX las procesa en una pasada con memoria constante, descomprimiendo a la vez. Cada tramo de una `situation` (mismo sentido y PK solapados o casi contiguos) es una incidencia
   con su propia ubicación e identidad estable.
 - **Tolerancia a fallos.** Si una descarga falla se conservan los últimos datos válidos, el bot informa de su

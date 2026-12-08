@@ -60,9 +60,13 @@ while ($true) {
     Write-Registro "Arrancando el bot (arranque $arranques, $java)."
     $inicio = Get-Date
     # La ruta completa del jar en la línea de órdenes permite a servicio.ps1 reconocer este proceso al detenerlo.
+    $errores = Join-Path $logs 'vigilante-errores.log'
     $proceso = Start-Process -FilePath $java -WorkingDirectory $Carpeta -NoNewWindow -PassThru -Wait `
         -ArgumentList @('-Dstdout.encoding=UTF-8', '-Dstderr.encoding=UTF-8', '-jar', "`"$jar`"") `
-        -RedirectStandardError (Join-Path $logs 'vigilante-errores.log')
+        -RedirectStandardError $errores
+    # Start-Process sobrescribe el fichero en cada arranque: lo que el bot escribió se pasa al registro.
+    $salida = Get-Content -Path $errores -Raw -ErrorAction SilentlyContinue
+    if ($salida) { Write-Registro ("Salida de errores del arranque {0}:`r`n{1}" -f $arranques, $salida.TrimEnd()) }
     $minutos = [int]((Get-Date) - $inicio).TotalMinutes
     Write-Registro ("El bot se ha detenido (código {0}, tras {1} min). Se vuelve a arrancar en {2} s." -f `
         $proceso.ExitCode, $minutos, $EsperaSegundos)

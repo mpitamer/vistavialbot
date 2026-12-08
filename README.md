@@ -91,8 +91,9 @@ Edita `config/application.properties` y rellena `TELEGRAM_BOT_TOKEN=`. También 
 La consola mostrará `Conectado a Telegram como @tu_bot` y, en un par de segundos, el número de cámaras e incidencias
 descargadas. Abre el chat del bot y envía `/start`. Para detenerlo, cierra la ventana o pulsa `Ctrl+C`.
 
-Los registros se guardan en `logs/vistavialbot.log` (rotación diaria, 14 días) y los datos de los usuarios en
-`data/vistavial.db`.
+Los registros se guardan en `logs/vistavialbot.log` (rotación diaria; se conservan 14 días, con un máximo de 10 MB
+por fichero y 200 MB en total) y los datos de los usuarios en `data/vistavial.db`. La variable de entorno `LOG_DIR`
+cambia la carpeta de los registros, y `LOG_LEVEL=DEBUG` da más detalle.
 
 ### Funcionamiento permanente en Windows 10/11
 
@@ -223,7 +224,7 @@ con la latencia de una red doméstica):
 
 | Situación | Resultado |
 | --- | --- |
-| Quien usa el bot mientras salen 600 alertas a la vez | respuesta en 0,14 s (antes de esta versión, hasta 1,5 min) |
+| Quien usa el bot mientras salen 600 alertas a la vez | respuesta en 0,14 s (antes de la versión 1.7.0, hasta 1,5 min) |
 | Quien consulta algo mientras se le envía su propia alerta | respuesta en 0,6 s (como mucho 1,2 s) |
 | Recalcular los avisos de los 5.000 usuarios con cada parte nuevo | 0,7 s (antes, 2,4 s) |
 | 600 alertas programadas a la misma hora | 100 s: el límite de Telegram (25 mensajes por segundo) |

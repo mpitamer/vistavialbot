@@ -36,7 +36,7 @@ function Assert-Administrador {
     }
 }
 
-# Procesos Java del bot, los arrancara el vigilante o run.bat (que lo arranca con la ruta relativa del jar, así
+# Procesos Java del bot, los arranque el vigilante o run.bat (que lo arranca con la ruta relativa del jar, así
 # que no se puede saber su carpeta: se considera del bot cualquier Java que ejecute vistavialbot.jar).
 function Get-BotProcess {
     Get-CimInstance Win32_Process -Filter "Name='java.exe' OR Name='javaw.exe'" | Where-Object {

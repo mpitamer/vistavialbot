@@ -58,5 +58,8 @@ Cada paquete tiene un `package-info.java` con su responsabilidad y sus dependenc
 
 ## Commits y pull requests
 
-- Mensajes de commit en imperativo y breves («Añade avisos de cadenas en puertos»).
+- Título del commit breve, en presente y en español («Añade avisos de cadenas en puertos»).
+- Cuerpo con tres partes: **por qué** hacía falta, **qué** cambia y **cómo se comprobó** (pruebas añadidas, `mvn verify`,
+  prueba en vivo…).
+- Commits pequeños: cada uno compila y pasa las pruebas por sí solo.
 - Un pull request por cambio lógico, con pruebas cuando corresponda.
