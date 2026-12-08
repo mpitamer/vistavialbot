@@ -10,6 +10,9 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Properties;
 import java.util.Set;
@@ -18,14 +21,25 @@ import java.util.stream.Collectors;
 /**
  * Configuración de la aplicación.
  *
- * <p>Se lee de {@code config/application.properties} (junto al JAR o en el directorio de trabajo). Cualquier clave
- * puede sobrescribirse con una variable de entorno en mayúsculas y con guiones bajos: {@code search.radius.km} →
- * {@code SEARCH_RADIUS_KM}. El token solo se acepta de {@code TELEGRAM_BOT_TOKEN}.
+ * <p>Se lee de {@code config/application.properties} (junto al JAR o en el directorio de trabajo). Las claves del
+ * fichero, y las de {@link #ENVIRONMENT_KEYS} aunque falten en él (como en Docker, donde no hay fichero), pueden
+ * sobrescribirse con una variable de entorno en mayúsculas y con guiones bajos: {@code search.radius.km} →
+ * {@code SEARCH_RADIUS_KM}. El token se acepta de la variable {@code TELEGRAM_BOT_TOKEN} o de la clave del mismo
+ * nombre en el fichero.
  */
 public final class Config {
 
     /** Nombre de la clave y de la variable de entorno del token. */
     public static final String TOKEN = "TELEGRAM_BOT_TOKEN";
+
+    /**
+     * Claves que se aceptan de las variables de entorno aunque no estén en el fichero: las documentadas en
+     * {@code config/application.properties.example} y las de las copias de seguridad y del webhook.
+     */
+    static final List<String> ENVIRONMENT_KEYS = List.of("admin.chat.ids", "db.path", "language",
+            "search.radius.km", "search.count", "images.ttl.seconds", "cameras.refresh.seconds",
+            "incidents.refresh.seconds", "panels.refresh.seconds", "panel.locations.refresh.seconds", "sct.enabled",
+            "euskadi.enabled", "vitoria.enabled", "backup.dir", "backup.keep", "telegram.replace.webhook");
 
     /** Propiedades del fichero combinadas con las variables de entorno. */
     private final Properties values;
@@ -81,15 +95,11 @@ public final class Config {
     private static Properties withEnvironment(Properties properties, Map<String, String> env) {
         var merged = new Properties();
         merged.putAll(properties);
-        for (String key : properties.stringPropertyNames()) {
-            String override = env.get(key.toUpperCase().replace('.', '_'));
-            if (override != null && !override.isBlank()) {
-                merged.setProperty(key, override);
-            }
-        }
-        for (String key : new String[] {"admin.chat.ids", "db.path", "language", "search.radius.km", "search.count",
-                "images.ttl.seconds", "sct.enabled", "vitoria.enabled"}) {
-            String override = env.get(key.toUpperCase().replace('.', '_'));
+        var keys = new HashSet<>(properties.stringPropertyNames());
+        keys.addAll(ENVIRONMENT_KEYS);
+        for (String key : keys) {
+            // Locale.ROOT: con el idioma turco, «i».toUpperCase() daría «İ» y la variable no se encontraría.
+            String override = env.get(key.toUpperCase(Locale.ROOT).replace('.', '_'));
             if (override != null && !override.isBlank()) {
                 merged.setProperty(key, override);
             }
@@ -179,10 +189,15 @@ public final class Config {
      * Identificadores de los chats con acceso a {@code /stats} y {@code /recargar}.
      *
      * @return los identificadores (vacío si no se configura ninguno)
+     * @throws IllegalArgumentException si algún elemento de la lista no es un número
      */
     public Set<Long> admins() {
-        return Arrays.stream(values.getProperty("admin.chat.ids", "").split(","))
-                .map(String::strip).filter(s -> !s.isEmpty()).map(Long::valueOf).collect(Collectors.toUnmodifiableSet());
+        try {
+            return Arrays.stream(values.getProperty("admin.chat.ids", "").split(",")).map(String::strip)
+                    .filter(s -> !s.isEmpty()).map(Long::valueOf).collect(Collectors.toUnmodifiableSet());
+        } catch (NumberFormatException e) {
+            throw new IllegalArgumentException("admin.chat.ids debe ser una lista de números separados por comas", e);
+        }
     }
 
     /**

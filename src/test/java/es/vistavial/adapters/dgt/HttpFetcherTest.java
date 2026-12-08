@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.sun.net.httpserver.HttpServer;
@@ -63,8 +64,19 @@ class HttpFetcherTest {
             exchange.getResponseBody().write(xml);
             exchange.close();
         });
+        server.createContext("/stall.xml", exchange -> {
+            exchange.sendResponseHeaders(200, 0); // Longitud desconocida: el cliente espera más datos.
+            exchange.getResponseBody().write("<d2:payload>".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            exchange.getResponseBody().flush();
+            try {
+                Thread.sleep(30_000); // El servidor se queda colgado a mitad del cuerpo.
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+            exchange.close();
+        });
         server.start();
-        url = "http://127.0.0.1:" + server.getAddress().getPort() + "/img.jpg";
+        url ="http://127.0.0.1:" + server.getAddress().getPort() + "/img.jpg";
     }
 
     /** Detiene el servidor. */
@@ -86,6 +98,23 @@ class HttpFetcherTest {
         assertThrows(java.io.IOException.class,
                 () -> HttpFetcher.decoded("gzip", new java.io.ByteArrayInputStream(new byte[] {1, 2})),
                 "Un gzip anunciado que no lo es se trata como error de la fuente");
+    }
+
+    /**
+     * Un servidor que se cuelga a mitad del cuerpo no bloquea la descarga para siempre: la lectura falla al vencer el
+     * plazo y el hilo queda listo para la siguiente (sin la interrupción con la que se cortó la espera).
+     */
+    @Test
+    void abandonsBodiesThatStopArriving() {
+        var http = new HttpFetcher(java.time.Duration.ofMillis(300));
+        String stalled = url.replace("/img.jpg", "/stall.xml");
+        assertTimeoutPreemptively(java.time.Duration.ofSeconds(10), () -> {
+            try (var in = http.get(stalled)) {
+                assertThrows(java.io.IOException.class, in::readAllBytes);
+            }
+            assertThrows(java.io.IOException.class, () -> http.getIfChanged(stalled, null, null, 1000));
+        });
+        assertFalse(Thread.currentThread().isInterrupted(), "El hilo no se queda interrumpido");
     }
 
     /** «Retry-After» se entiende en segundos y como fecha HTTP; si falta o no se entiende, 2 s. */

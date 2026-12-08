@@ -357,9 +357,18 @@ public final class SqliteUserRepository implements UserRepository, AutoCloseable
     @Override
     public Preferences preferences(long user) {
         Preferences cached = preferences.get(user);
-        if (cached != null) {
-            return cached;
-        }
+        return cached != null ? cached : loadPreferences(user);
+    }
+
+    /**
+     * Lee las preferencias de la base de datos y las guarda en la caché. Va bajo el mismo cerrojo que
+     * {@link #update}: si no, una lectura anterior a un cambio podría guardarse en la caché después de que este la
+     * vaciara, y el valor antiguo se quedaría ahí.
+     *
+     * @param user identificador de Telegram del usuario
+     * @return sus preferencias
+     */
+    private synchronized Preferences loadPreferences(long user) {
         ensureUser(user);
         Preferences loaded = query("select * from users where id = ?", r -> new Preferences(
                 r.getBoolean("accepted"),
@@ -391,7 +400,7 @@ public final class SqliteUserRepository implements UserRepository, AutoCloseable
     }
 
     @Override
-    public void update(long user, Setting setting, Object value) {
+    public synchronized void update(long user, Setting setting, Object value) {
         ensureUser(user);
         Object stored = value instanceof Boolean b ? (b ? 1 : 0) : value instanceof Enum<?> e ? e.name() : value;
         // El nombre de columna procede de un enum cerrado, nunca de la entrada del usuario.
@@ -471,7 +480,11 @@ public final class SqliteUserRepository implements UserRepository, AutoCloseable
 
     @Override
     public Optional<Group> group(long user, long id) {
-        return groups(user).stream().filter(g -> g.id() == id).findFirst();
+        // Consulta propia, no un filtro de groups(): ese listado omite los grupos que aún no tienen favoritos.
+        return query("""
+                select g.id, g.name, (select count(*) from favorites f where f.grp = g.id and f.user = g.user)
+                from fav_groups g where g.user = ? and g.id = ?""",
+                r -> new Group(r.getLong(1), r.getString(2), r.getInt(3)), user, id).stream().findFirst();
     }
 
     @Override
@@ -853,7 +866,10 @@ public final class SqliteUserRepository implements UserRepository, AutoCloseable
 
     @Override
     public synchronized void close() throws SQLException {
-        flushVisits();
-        db.close();
+        try {
+            flushVisits();
+        } finally {
+            db.close();
+        }
     }
 }

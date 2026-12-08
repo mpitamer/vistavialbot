@@ -4,6 +4,7 @@
  */
 package es.vistavial.adapters.dgt;
 
+import java.io.FilterInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.URI;
@@ -14,6 +15,9 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.ScheduledThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
 import java.util.zip.GZIPInputStream;
 
 /**
@@ -92,7 +96,7 @@ public class HttpFetcher {
     public InputStream get(String url) throws IOException, InterruptedException {
         var response = send(HttpRequest.newBuilder(URI.create(url)).timeout(timeout).header("User-Agent", USER_AGENT)
                 .header("Accept-Encoding", "gzip").GET().build());
-        return decoded(response.headers().firstValue("Content-Encoding").orElse(""), response.body());
+        return decoded(response.headers().firstValue("Content-Encoding").orElse(""), guarded(response.body()));
     }
 
     /**
@@ -138,7 +142,7 @@ public class HttpFetcher {
             builder.header("If-None-Match", etag);
         }
         var response = send(builder.GET().build());
-        try (var in = response.body()) {
+        try (var in = guarded(response.body())) {
             if (response.statusCode() == 304) {
                 // Un 304 puede omitir los validadores: siguen valiendo los de la versión que ya se tiene.
                 return new Conditional(null, response.headers().firstValue("Last-Modified").orElse(lastModified),
@@ -165,10 +169,13 @@ public class HttpFetcher {
      */
     private HttpResponse<InputStream> send(HttpRequest request) throws IOException, InterruptedException {
         IOException last = null;
+        long pause = 0;
         for (int attempt = 0; attempt < ATTEMPTS; attempt++) {
+            // Tras el último intento no se espera: el error se informa enseguida.
             if (attempt > 0) {
-                Thread.sleep(500L << attempt);
+                Thread.sleep(pause);
             }
+            pause = 500L << (attempt + 1);
             try {
                 var response = client.send(request, HttpResponse.BodyHandlers.ofInputStream());
                 int status = response.statusCode();
@@ -182,7 +189,7 @@ public class HttpFetcher {
                     if (wait > MAX_RETRY_WAIT_SECONDS) {
                         throw new HttpStatusException(status); // Se reintentará más tarde, sin bloquear.
                     }
-                    Thread.sleep(1000L * Math.max(1, wait));
+                    pause = 1000L * Math.max(1, wait); // Lo que pide el servidor sustituye a la espera exponencial.
                 } else if (status < 500) {
                     throw new HttpStatusException(status);
                 }
@@ -194,6 +201,92 @@ public class HttpFetcher {
             }
         }
         throw last;
+    }
+
+    /**
+     * Cuerpo de una respuesta con plazo de lectura: {@link HttpClient} solo limita la espera hasta las cabeceras, y un
+     * servidor que se cuelga a mitad del contenido dejaría bloqueada la descarga (y su fuente) indefinidamente.
+     *
+     * @param body cuerpo tal como lo entrega el cliente
+     * @return el mismo cuerpo, que falla con {@link IOException} si no se termina de leer en {@link #BODY_TIMEOUTS}
+     *         veces el tiempo máximo de la petición
+     */
+    private InputStream guarded(InputStream body) {
+        return new DeadlineStream(body, timeout.multipliedBy(BODY_TIMEOUTS));
+    }
+
+    /** Veces el tiempo máximo de la petición que se concede para leer el cuerpo completo. */
+    private static final int BODY_TIMEOUTS = 2;
+
+    /** Hilo que vigila los plazos de lectura de todas las descargas. */
+    private static final ScheduledThreadPoolExecutor WATCHDOG = watchdog();
+
+    /**
+     * Crea el vigilante de plazos: un único hilo de fondo que no impide cerrar la aplicación y que descarta los plazos
+     * cancelados en lugar de acumularlos hasta su vencimiento.
+     *
+     * @return el vigilante
+     */
+    private static ScheduledThreadPoolExecutor watchdog() {
+        var executor = new ScheduledThreadPoolExecutor(1, task -> {
+            var thread = new Thread(task, "http-plazos");
+            thread.setDaemon(true);
+            return thread;
+        });
+        executor.setRemoveOnCancelPolicy(true);
+        return executor;
+    }
+
+    /**
+     * Flujo que, si no se cierra antes del plazo, interrumpe al hilo que lo creó: la lectura bloqueada del cuerpo de
+     * {@link HttpClient} responde a la interrupción con una {@link IOException}. Al cerrarlo se borra esa interrupción,
+     * para que el hilo siga sirviendo a las descargas siguientes. Debe leerlo el mismo hilo que hizo la petición.
+     */
+    private static final class DeadlineStream extends FilterInputStream {
+        /** Hilo que lee el cuerpo y al que se interrumpe si vence el plazo. */
+        private final Thread reader = Thread.currentThread();
+        /** Interrupción programada para el vencimiento del plazo. */
+        private final ScheduledFuture<?> alarm;
+        /** {@code true} una vez cerrado: a partir de ahí el plazo ya no interrumpe. */
+        private boolean closed;
+        /** {@code true} si el plazo venció e interrumpió al lector. */
+        private boolean fired;
+
+        /**
+         * Envuelve el cuerpo y programa su plazo.
+         *
+         * @param in cuerpo de la respuesta
+         * @param limit tiempo máximo para leerlo y cerrarlo
+         */
+        DeadlineStream(InputStream in, Duration limit) {
+            super(in);
+            alarm = WATCHDOG.schedule(this::expire, limit.toMillis(), TimeUnit.MILLISECONDS);
+        }
+
+        /** Interrumpe al lector si el flujo sigue abierto al vencer el plazo. */
+        private synchronized void expire() {
+            if (!closed) {
+                fired = true;
+                reader.interrupt();
+            }
+        }
+
+        @Override
+        public void close() throws IOException {
+            alarm.cancel(false);
+            boolean interrupted;
+            synchronized (this) {
+                closed = true;
+                interrupted = fired;
+            }
+            try {
+                super.close();
+            } finally {
+                if (interrupted) {
+                    Thread.interrupted(); // La interrupción era del plazo, no una petición de parada.
+                }
+            }
+        }
     }
 
     /** Espera máxima que se acepta hacer dentro de una petición cuando el servidor responde 429. */
@@ -224,7 +317,7 @@ public class HttpFetcher {
         }
     }
 
-    /** Respuesta HTTP distinta de 200. */
+    /** Respuesta HTTP de error (ni 200 ni 304). */
     public static final class HttpStatusException extends IOException {
         /** Código de estado HTTP recibido. */
         private final int status;

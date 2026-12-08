@@ -286,11 +286,13 @@ public final class TrafficFeeds implements TrafficSource, AutoCloseable {
                 .forEach(part -> regional.addAll(part.rows()));
         var merged = merge(dgtIncidents, regional, catalog);
         Report old = report;
-        if (!merged.all().equals(old.index().all()) || !merged.regional().equals(old.regional())
-                || !Objects.equals(dgtPublished, old.index().published())) {
+        boolean changed = !merged.all().equals(old.index().all()) || !merged.regional().equals(old.regional())
+                || !Objects.equals(dgtPublished, old.index().published());
+        report = new Report(new IncidentIndex(merged.all(), dgtPublished), merged.regional(), merged.sameAs());
+        // La revisión sube después de publicar el parte: quien lea la nueva ya encuentra el parte que le corresponde.
+        if (changed) {
             revision++;
         }
-        report = new Report(new IncidentIndex(merged.all(), dgtPublished), merged.regional(), merged.sameAs());
     }
 
     /**

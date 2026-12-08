@@ -109,6 +109,9 @@ class SqliteUserRepositoryTest {
             long work = repo.addGroup(1, "Trabajo");
             assertEquals(work, repo.addGroup(1, "TRABAJO"), "Mismo grupo sin distinguir mayúsculas");
             assertTrue(repo.groups(1).isEmpty(), "Un grupo sin favoritos no se muestra");
+            assertEquals(java.util.Optional.of(new es.vistavial.ports.UserRepository.Group(work, "Trabajo", 0)),
+                    repo.group(1, work), "Pero existe: se le pueden añadir favoritos");
+            assertTrue(repo.group(2, work).isEmpty(), "Solo lo ve su dueño");
             repo.setFavoriteGroup(1, a, work);
             repo.setFavoriteGroup(1, b, work);
             assertEquals(List.of(new es.vistavial.ports.UserRepository.Group(work, "Trabajo", 2)), repo.groups(1));
