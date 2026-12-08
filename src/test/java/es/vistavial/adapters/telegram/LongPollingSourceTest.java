@@ -32,7 +32,8 @@ import org.junit.jupiter.api.Test;
 class LongPollingSourceTest {
 
     /**
-     * Telegram simulado para {@code getUpdates}: devuelve las respuestas preparadas en orden (listas de actualizaciones o errores) y después espera, como el long polling real, hasta que se detiene la fuente.
+     * Telegram simulado para {@code getUpdates}: devuelve las respuestas preparadas en orden (listas de
+     * actualizaciones o errores) y después espera, como el long polling real, hasta que se detiene la fuente.
      */
     private static final class ScriptedUpdates implements MessageGateway {
         /** Respuestas pendientes: {@link JsonNode} o {@link Exception}. */
@@ -111,7 +112,8 @@ class LongPollingSourceTest {
     }
 
     /**
-     * Entrega las actualizaciones en orden y confirma las recibidas pidiendo la siguiente a la última; un error al procesar una no impide procesar las demás.
+     * Entrega las actualizaciones en orden y confirma las recibidas pidiendo la siguiente a la última; un
+     * error al procesar una no impide procesar las demás.
      */
     @Test
     void deliversUpdatesInOrderAndConfirmsThem() throws Exception {
@@ -142,7 +144,8 @@ class LongPollingSourceTest {
     }
 
     /**
-     * Un conflicto pasajero (409, otra instancia que aún se está cerrando) y un error de red se reintentan sin perder las actualizaciones; tarda unos 2 s (la espera mínima entre reintentos es de 1 s).
+     * Un conflicto pasajero (409, otra instancia que aún se está cerrando) y un error de red se reintentan
+     * sin perder las actualizaciones; tarda unos 2 s (la espera mínima entre reintentos es de 1 s).
      */
     @Test
     void retriesConflictsAndNetworkErrors() throws Exception {
@@ -163,7 +166,8 @@ class LongPollingSourceTest {
     }
 
     /**
-     * Detener el bot mientras espera para reintentar (por ejemplo, tras un 5xx de Telegram) debería terminar la recepción sin error, igual que al detenerlo durante una petición.
+     * Detener el bot mientras espera para reintentar (por ejemplo, tras un 5xx de Telegram) debería terminar
+     * la recepción sin error, igual que al detenerlo durante una petición.
      */
     @Test
     @Disabled("Bug en LongPollingSource.run: la InterruptedException de pause() se lanza desde un bloque catch y sale "

@@ -30,7 +30,8 @@ class DgtParsersTest {
     private static final Instant NOW = Instant.parse("2026-11-30T19:00:00Z");
 
     /**
-     * Lee las cámaras con su carretera, PK, sentido, destino y provincia; descarta los dispositivos que no son cámaras.
+     * Lee las cámaras con su carretera, PK, sentido, destino y provincia; descarta los dispositivos que no
+     * son cámaras.
      */
     @Test
     void readsCameras() throws Exception {
@@ -86,7 +87,8 @@ class DgtParsersTest {
     }
 
     /**
-     * La vigencia se decide registro a registro: un registro abierto mantiene la situación aunque otro haya terminado, y solo los registros vigentes aportan tramo, detalles, gravedad y horario.
+     * La vigencia se decide registro a registro: un registro abierto mantiene la situación aunque otro haya
+     * terminado, y solo los registros vigentes aportan tramo, detalles, gravedad y horario.
      */
     @Test
     void decidesValidityPerSituationRecord() throws Exception {
@@ -145,7 +147,9 @@ class DgtParsersTest {
     }
 
     /**
-     * Dos tramos de la misma carretera muy separados son dos incidencias, cada una con su ubicación; los que se tocan forman una sola; los sentidos opuestos van aparte; y el identificador no depende del orden del XML ni de que aparezcan tramos hermanos.
+     * Dos tramos de la misma carretera muy separados son dos incidencias, cada una con su ubicación; los que
+     * se tocan forman una sola; los sentidos opuestos van aparte; y el identificador no depende del orden del
+     * XML ni de que aparezcan tramos hermanos.
      */
     @Test
     void keepsEachSectionOfASituationWithItsOwnLocation() throws Exception {
@@ -169,7 +173,9 @@ class DgtParsersTest {
     }
 
     /**
-     * Los tramos que no publican identificador de registro tienen una identidad propia (carretera, sentido y PK) que no comparten entre sí ni cambia al reordenar el documento o al aparecer y desaparecer tramos hermanos.
+     * Los tramos que no publican identificador de registro tienen una identidad propia (carretera, sentido y
+     * PK) que no comparten entre sí ni cambia al reordenar el documento o al aparecer y desaparecer tramos
+     * hermanos.
      */
     @Test
     void identifiesSectionsWithoutRecordIds() throws Exception {

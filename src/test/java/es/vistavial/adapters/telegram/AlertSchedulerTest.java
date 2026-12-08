@@ -123,7 +123,8 @@ class AlertSchedulerTest {
     }
 
     /**
-     * Un aviso por incidencia y nivel: si un accidente ya avisado se convierte en corte, se vuelve a avisar señalando que ha empeorado; más de cuatro a la vez se resumen y se dan todas por avisadas.
+     * Un aviso por incidencia y nivel: si un accidente ya avisado se convierte en corte, se vuelve a avisar
+     * señalando que ha empeorado; más de cuatro a la vez se resumen y se dan todas por avisadas.
      */
     @Test
     void warnsAgainWhenAnIncidentGetsWorseAndGroupsTheRest() throws Exception {
@@ -161,7 +162,8 @@ class AlertSchedulerTest {
     }
 
     /**
-     * Un corte nuevo del Gobierno Vasco se avisa aunque el parte de la DGT no haya cambiado (ni sea reciente), y una sola vez; una incidencia de la DGT con su parte caducado no se avisa.
+     * Un corte nuevo del Gobierno Vasco se avisa aunque el parte de la DGT no haya cambiado (ni sea
+     * reciente), y una sola vez; una incidencia de la DGT con su parte caducado no se avisa.
      */
     @Test
     void warnsAboutRegionalIncidentsWithoutANewDgtReport() throws Exception {
@@ -195,7 +197,9 @@ class AlertSchedulerTest {
     }
 
     /**
-     * Secuencia DGT caducada → parte autonómico vigente con la misma incidencia → la DGT se recupera: el corte se avisa con la versión autonómica (la de la DGT, que lo ocultaba en el parte, está caducada) y una sola vez.
+     * Secuencia DGT caducada → parte autonómico vigente con la misma incidencia → la DGT se recupera: el
+     * corte se avisa con la versión autonómica (la de la DGT, que lo ocultaba en el parte, está caducada) y
+     * una sola vez.
      */
     @Test
     void warnsOnceAboutAnIncidentPublishedByBothSources() throws Exception {
@@ -236,7 +240,8 @@ class AlertSchedulerTest {
     }
 
     /**
-     * El resumen de una alerta juzga los datos de todas las zonas del trayecto: con la DGT al día pero la fuente vasca sin actualizar, un trayecto por Gipuzkoa no se da por despejado.
+     * El resumen de una alerta juzga los datos de todas las zonas del trayecto: con la DGT al día pero la
+     * fuente vasca sin actualizar, un trayecto por Gipuzkoa no se da por despejado.
      */
     @Test
     void judgesATripWithTheDataOfEveryRegionItCrosses() throws Exception {
@@ -297,7 +302,8 @@ class AlertSchedulerTest {
     }
 
     /**
-     * Una alerta borrada, o que caduca, mientras su envío espera en la cola ya no se envía: se comprueba otra vez justo antes de enviarla.
+     * Una alerta borrada, o que caduca, mientras su envío espera en la cola ya no se envía: se comprueba otra
+     * vez justo antes de enviarla.
      */
     @Test
     void doesNotDeliverAlarmsDeletedOrExpiredWhileQueued() throws Exception {
@@ -366,7 +372,8 @@ class AlertSchedulerTest {
     }
 
     /**
-     * Los intentos fallidos de un aviso se olvidan cuando su incidencia deja de publicarse: si reaparece, vuelve a tener todos sus intentos.
+     * Los intentos fallidos de un aviso se olvidan cuando su incidencia deja de publicarse: si reaparece,
+     * vuelve a tener todos sus intentos.
      */
     @Test
     void forgetsFailedWarningsOfIncidentsThatVanish() throws Exception {
@@ -395,7 +402,8 @@ class AlertSchedulerTest {
     }
 
     /**
-     * Cambios de hora: en marzo, una alerta de la hora que no existe (02:30) se envía al pasar a las 03:00; en octubre, la de la hora que se repite se envía solo la primera vez.
+     * Cambios de hora: en marzo, una alerta de la hora que no existe (02:30) se envía al pasar a las 03:00;
+     * en octubre, la de la hora que se repite se envía solo la primera vez.
      */
     @Test
     void handlesDaylightSavingTimeChanges() throws Exception {
@@ -428,7 +436,9 @@ class AlertSchedulerTest {
     }
 
     /**
-     * Secuencia A → A+B con el primer envío retenido: el corte B, que llega en un parte nuevo mientras el aviso de A sigue en cola, se avisa en cuanto aquel termina, una sola vez y sin repetir A, aunque no llegue un tercer parte.
+     * Secuencia A → A+B con el primer envío retenido: el corte B, que llega en un parte nuevo mientras el
+     * aviso de A sigue en cola, se avisa en cuanto aquel termina, una sola vez y sin repetir A, aunque no
+     * llegue un tercer parte.
      */
     @Test
     void warnsAboutANewIncidentWhileAPreviousWarningIsStillQueued() throws Exception {
@@ -478,7 +488,8 @@ class AlertSchedulerTest {
     }
 
     /**
-     * Si el último minuto revisado quedó en el futuro (el reloj del equipo se atrasó), las alertas no se detienen hasta alcanzarlo: se sigue desde la hora actual.
+     * Si el último minuto revisado quedó en el futuro (el reloj del equipo se atrasó), las alertas no se
+     * detienen hasta alcanzarlo: se sigue desde la hora actual.
      */
     @Test
     void keepsDeliveringAfterTheClockGoesBack() throws Exception {

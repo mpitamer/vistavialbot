@@ -23,7 +23,9 @@ import javax.xml.stream.XMLStreamReader;
 /**
  * Lector XML en streaming (StAX) para publicaciones DATEX II y documentos similares.
  *
- * <p>Recorre el documento una sola vez y, por cada elemento «fila» (por ejemplo {@code device} o {@code situation}), recoge sus valores en un {@link Row} que se transforma con una función de mapeo. Así se procesan ficheros de varios megabytes sin cargar el árbol completo en memoria.
+ * <p>Recorre el documento una sola vez y, por cada elemento «fila» (por ejemplo {@code device} o
+ * {@code situation}), recoge sus valores en un {@link Row} que se transforma con una función de mapeo.
+ * Así se procesan ficheros de varios megabytes sin cargar el árbol completo en memoria.
  */
 public final class DatexReader {
 
@@ -39,7 +41,8 @@ public final class DatexReader {
     }
 
     /**
-     * Crea el analizador StAX con las entidades externas y los DTD desactivados, para que un documento malicioso no pueda leer ficheros locales ni hacer peticiones (ataques XXE).
+     * Crea el analizador StAX con las entidades externas y los DTD desactivados, para que un documento
+     * malicioso no pueda leer ficheros locales ni hacer peticiones (ataques XXE).
      *
      * @return el analizador configurado
      */
@@ -62,7 +65,10 @@ public final class DatexReader {
     }
 
     /**
-     * Valores de una fila. Cada texto se guarda con varias claves: su nombre local ({@code roadName}), con el padre ({@code roadInformation/roadName}) y con el ámbito más cercano ({@code from.kilometerPoint}). Los atributos usan {@code elemento@atributo}.
+     * Valores de una fila.
+     * Cada texto se guarda con varias claves: su nombre local ({@code roadName}), con el padre
+     * ({@code roadInformation/roadName}) y con el ámbito más cercano ({@code from.kilometerPoint}).
+     * Los atributos usan {@code elemento@atributo}.
      */
     public static final class Row {
         /** Valores de la fila por clave, en orden de aparición. */
@@ -75,7 +81,9 @@ public final class DatexReader {
         }
 
         /**
-         * Subfilas de la fila, en orden de aparición. Cada valor de una subfila también figura en la fila completa, así que quien no necesite distinguirlas puede ignorarlas.
+         * Subfilas de la fila, en orden de aparición.
+         * Cada valor de una subfila también figura en la fila completa, así que quien no necesite
+         * distinguirlas puede ignorarlas.
          *
          * @return las subfilas (lista vacía si no se pidieron o no hay)
          */
@@ -138,7 +146,8 @@ public final class DatexReader {
     }
 
     /**
-     * Convierte un número con punto o coma decimal, sin separador de miles; devuelve {@code NaN} si el texto está vacío o no es válido.
+     * Convierte un número con punto o coma decimal, sin separador de miles; devuelve {@code NaN} si el texto
+     * está vacío o no es válido.
      *
      * @param text texto; puede ser {@code null}
      * @return el número, o {@code NaN}
@@ -155,7 +164,8 @@ public final class DatexReader {
     }
 
     /**
-     * Interpreta una fecha ISO 8601 con zona ({@code Z} o un desfase como {@code +01:00}); devuelve {@code null} si no es válida o no indica la zona.
+     * Interpreta una fecha ISO 8601 con zona ({@code Z} o un desfase como {@code +01:00}); devuelve
+     * {@code null} si no es válida o no indica la zona.
      *
      * @param text texto; puede ser {@code null}
      * @return el instante, o {@code null}
@@ -202,12 +212,15 @@ public final class DatexReader {
     }
 
     /**
-     * Lee el documento distinguiendo además, dentro de cada fila, las subfilas {@code partElement} (véase {@link Row#parts()}). Así se pueden evaluar por separado, por ejemplo, la vigencia de cada registro de una situación.
+     * Lee el documento distinguiendo además, dentro de cada fila, las subfilas {@code partElement} (véase
+     * {@link Row#parts()}).
+     * Así se pueden evaluar por separado, por ejemplo, la vigencia de cada registro de una situación.
      *
      * @param <T> tipo de las filas interpretadas
      * @param in contenido XML
      * @param rowElement nombre local del elemento que delimita cada fila
-     * @param partElement nombre local del elemento que delimita cada subfila, o {@code null} para no distinguirlas
+     * @param partElement nombre local del elemento que delimita cada subfila, o {@code null} para no
+     * distinguirlas
      * @param publication nombre local o {@code xsi:type} que debe aparecer para aceptar el documento
      * @param mapper transforma una fila; devuelve {@code null} para descartarla
      * @return las filas interpretadas y la fecha de publicación
@@ -318,7 +331,8 @@ public final class DatexReader {
         }
 
         /**
-         * Indica si el elemento que se abre es la publicación esperada, por su nombre o por su {@code xsi:type}.
+         * Indica si el elemento que se abre es la publicación esperada, por su nombre o por su
+         * {@code xsi:type}.
          *
          * @param tag nombre local del elemento
          * @return {@code true} si identifica el documento
@@ -329,7 +343,8 @@ public final class DatexReader {
         }
 
         /**
-         * Copia los atributos del elemento que se abre en la fila y, si la hay, en la subfila, con clave «elemento@atributo».
+         * Copia los atributos del elemento que se abre en la fila y, si la hay, en la subfila, con clave
+         * «elemento@atributo».
          *
          * @param tag nombre local del elemento
          */
@@ -370,7 +385,8 @@ public final class DatexReader {
     }
 
     /**
-     * Registra el texto de un elemento en la fila con sus claves: nombre local, «padre/nombre» y, si está dentro de un ámbito de {@link #SCOPES}, «ámbito.nombre».
+     * Registra el texto de un elemento en la fila con sus claves: nombre local, «padre/nombre» y, si está
+     * dentro de un ámbito de {@link #SCOPES}, «ámbito.nombre».
      *
      * @param row fila en la que se registra
      * @param path     elementos abiertos, del más interno al más externo
@@ -400,7 +416,8 @@ public final class DatexReader {
     }
 
     /**
-     * Transforma una fila y la añade al resultado. Las filas con datos incoherentes se descartan sin interrumpir la lectura del resto del documento.
+     * Transforma una fila y la añade al resultado.
+     * Las filas con datos incoherentes se descartan sin interrumpir la lectura del resto del documento.
      *
      * @param <T> tipo de las filas interpretadas
      * @param result lista de resultados

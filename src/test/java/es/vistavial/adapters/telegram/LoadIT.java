@@ -38,11 +38,15 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 /**
- * Prueba de carga, bajo demanda ({@code mvn test -Dtest=LoadIT -Dsurefire.failIfNoSpecifiedTests=false}): miles de usuarios con favoritos, avisos y alertas a la misma hora, contra un Telegram simulado con la latencia de una red doméstica y el mismo límite de envíos que el cliente real. Mide:
+ * Prueba de carga, bajo demanda ({@code mvn test -Dtest=LoadIT -Dsurefire.failIfNoSpecifiedTests=false}):
+ * miles de usuarios con favoritos, avisos y alertas a la misma hora, contra un Telegram simulado con la
+ * latencia de una red doméstica y el mismo límite de envíos que el cliente real.
+ * Mide:
  *
  * <ol>
  *   <li>el cálculo de los avisos de incidencias para todos los suscritos cuando llega un parte nuevo;</li>
- *   <li>cuánto tarda en recibir respuesta quien usa el bot mientras se envían cientos de alertas a la vez, también si su propia alerta está entre ellas;</li>
+ * <li>cuánto tarda en recibir respuesta quien usa el bot mientras se envían cientos de alertas a la vez,
+ * también si su propia alerta está entre ellas;</li>
  *   <li>cuánto tardan en responderse cientos de usuarios que escriben a la vez.</li>
  * </ol>
  */
@@ -63,7 +67,9 @@ class LoadIT {
     Path dir;
 
     /**
-     * Telegram simulado: 60 ms de red por llamada y el mismo reparto de envíos que {@link TelegramClient} (25 por segundo). Mide, para los chats marcados, el tiempo hasta su primera respuesta visible.
+     * Telegram simulado: 60 ms de red por llamada y el mismo reparto de envíos que {@link TelegramClient} (25
+     * por segundo).
+     * Mide, para los chats marcados, el tiempo hasta su primera respuesta visible.
      */
     static final class SlowTelegram implements MessageGateway {
         private final SendLimiter limiter = new SendLimiter(25, 30);
@@ -74,7 +80,8 @@ class LoadIT {
         /** Tiempos de respuesta, en ms. */
         final ConcurrentLinkedQueue<Long> latencies = new ConcurrentLinkedQueue<>();
         /**
-         * Chats cuya respuesta se reconoce por un texto (los que también reciben su alerta, que no cuenta como respuesta) → ese texto.
+         * Chats cuya respuesta se reconoce por un texto (los que también reciben su alerta, que no cuenta
+         * como respuesta) → ese texto.
          */
         final ConcurrentMap<Long, String> markers = new ConcurrentHashMap<>();
         /** Tiempos de respuesta de los chats con {@link #markers}, en ms. */
@@ -149,7 +156,9 @@ class LoadIT {
     }
 
     /**
-     * Con {@link #USERS} usuarios en una base de datos real, mide en tres fases: el cálculo de los avisos de incidencias, las alertas de una misma hora mientras otros usuarios consultan (nadie espera más de 3 s) y {@link #CROWD} usuarios escribiendo a la vez (todos reciben respuesta).
+     * Con {@link #USERS} usuarios en una base de datos real, mide en tres fases: el cálculo de los avisos de
+     * incidencias, las alertas de una misma hora mientras otros usuarios consultan (nadie espera más de 3 s)
+     * y {@link #CROWD} usuarios escribiendo a la vez (todos reciben respuesta).
      *
      * @throws Exception si falla la base de datos o el envío simulado
      */
@@ -190,7 +199,10 @@ class LoadIT {
             System.out.printf("Preparación: %d usuarios, %d favoritos, %d alertas en %d ms%n", USERS,
                     USERS * FAVORITES, ALARMS, (System.nanoTime() - setup) / 1_000_000);
 
-            // 1. Avisos de incidencias: primer parte (avisa a casi todos), un parte nuevo sin cambios y uno con una incidencia más. Envío instantáneo: solo se mide el cálculo.
+            // 1.
+            // Avisos de incidencias: primer parte (avisa a casi todos), un parte nuevo sin cambios y uno con
+            // una incidencia más.
+            // Envío instantáneo: solo se mide el cálculo.
             var fast = new SlowTelegram(0, false);
             try (var bot = new BotController(new Messenger(fast), traffic, users, traffic, Set.of(), clock::get);
                     var alerts = new AlertScheduler(users, traffic, bot, clock::get, (user, task) -> task.run())) {
@@ -238,7 +250,8 @@ class LoadIT {
                     bot.enqueue(message(user, "A-6 km 20", updateIds.getAndIncrement()));
                     Thread.sleep(100);
                 }
-                // Las alertas pendientes se dan por entregadas en las comprobaciones siguientes (cada 15 s en el bot).
+                // Las alertas pendientes se dan por entregadas en las comprobaciones siguientes (cada 15 s en
+                // el bot).
                 long alarmsDone = 0;
                 while ((!users.pendingAlarms().isEmpty() || !telegram.waiting.isEmpty())
                         && System.nanoTime() - start < Duration.ofMinutes(10).toNanos()) {

@@ -5,6 +5,14 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 
 ## [Sin publicar]
 
+### Añadido
+- Registro de consultas en `data/consultas.txt`: fecha y hora, usuario, alias y lo que se pidió, en columnas. Solo
+  lo puede abrir el usuario del equipo que ejecuta el bot.
+
+### Interno
+- Los comentarios del código se parten por frases y, si una frase no cabe, a 110 columnas, para leerlos en GitHub.
+- 234 pruebas automáticas.
+
 ## [1.8.1] - 2026-12-08
 
 ### Corregido

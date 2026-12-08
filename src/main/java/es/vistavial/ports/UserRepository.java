@@ -248,7 +248,8 @@ public interface UserRepository {
     Optional<Group> group(long user, long id);
 
     /**
-     * Crea un grupo, o devuelve el existente con un nombre equivalente (sin distinguir mayúsculas ni tildes: «Área» y «AREA» son el mismo grupo), y devuelve su identificador.
+     * Crea un grupo, o devuelve el existente con un nombre equivalente (sin distinguir mayúsculas ni tildes:
+     * «Área» y «AREA» son el mismo grupo), y devuelve su identificador.
      *
      * @param user identificador de Telegram del usuario
      * @param name nombre del grupo
@@ -275,7 +276,9 @@ public interface UserRepository {
     void removeGroup(long user, long id);
 
     /**
-     * Elimina un grupo del usuario junto con todos sus favoritos, que también se quitan de las alertas (las que se quedan vacías se eliminan). Si el grupo no es del usuario, no se cambia nada.
+     * Elimina un grupo del usuario junto con todos sus favoritos, que también se quitan de las alertas (las
+     * que se quedan vacías se eliminan).
+     * Si el grupo no es del usuario, no se cambia nada.
      *
      * @param user identificador de Telegram del usuario
      * @param id identificador del grupo
@@ -284,7 +287,8 @@ public interface UserRepository {
     int deleteGroup(long user, long id);
 
     /**
-     * Mueve un favorito del usuario a uno de sus grupos, o lo deja sin grupo con {@code group = 0}. Los grupos vacíos se eliminan.
+     * Mueve un favorito del usuario a uno de sus grupos, o lo deja sin grupo con {@code group = 0}.
+     * Los grupos vacíos se eliminan.
      *
      * @param user identificador de Telegram del usuario
      * @param favorite identificador del favorito
@@ -294,7 +298,9 @@ public interface UserRepository {
     boolean setFavoriteGroup(long user, long favorite, long group);
 
     /**
-     * Guarda varias cámaras en un grupo del usuario en una sola operación: las que no eran favoritas se añaden y las que lo eran se mueven al grupo. Si el grupo no es del usuario, no se cambia nada.
+     * Guarda varias cámaras en un grupo del usuario en una sola operación: las que no eran favoritas se
+     * añaden y las que lo eran se mueven al grupo.
+     * Si el grupo no es del usuario, no se cambia nada.
      *
      * @param user identificador de Telegram del usuario
      * @param cameras cámaras que se guardan
@@ -337,7 +343,9 @@ public interface UserRepository {
     void removeAlarm(long user, long id);
 
     /**
-     * Registra entregas de alertas pendientes y guarda a la vez el dato interno {@code stateKey} (el último minuto revisado), en una sola transacción: si el bot se detiene justo después, al volver a arrancar las entregas siguen pendientes y se envían.
+     * Registra entregas de alertas pendientes y guarda a la vez el dato interno {@code stateKey} (el último
+     * minuto revisado), en una sola transacción: si el bot se detiene justo después, al volver a arrancar las
+     * entregas siguen pendientes y se envían.
      *
      * @param due entregas que pasan a estar pendientes
      * @param stateKey clave del dato interno que se guarda con ellas
@@ -370,7 +378,8 @@ public interface UserRepository {
     boolean wasSent(long user, String key);
 
     /**
-     * Avisos ya enviados al usuario cuya clave empieza por {@code prefix}, en una sola consulta (para no preguntar uno por uno con {@link #wasSent}).
+     * Avisos ya enviados al usuario cuya clave empieza por {@code prefix}, en una sola consulta (para no
+     * preguntar uno por uno con {@link #wasSent}).
      *
      * @param user identificador de Telegram del usuario
      * @param prefix principio común de las claves (p. ej. {@code event:})
@@ -387,21 +396,25 @@ public interface UserRepository {
     void markSent(long user, String key);
 
     /**
-     * Usuarios que aceptaron el aviso de uso, activaron los avisos de incidencias graves y no bloquearon el bot.
+     * Usuarios que aceptaron el aviso de uso, activaron los avisos de incidencias graves y no bloquearon el
+     * bot.
      *
      * @return los identificadores de los usuarios suscritos
      */
     List<Long> warningSubscribers();
 
     /**
-     * Favoritos de todos los usuarios de {@link #warningSubscribers()}, en una sola consulta; los suscritos sin favoritos no aparecen.
+     * Favoritos de todos los usuarios de {@link #warningSubscribers()}, en una sola consulta; los suscritos
+     * sin favoritos no aparecen.
      *
      * @return los favoritos de cada usuario suscrito, por identificador de usuario
      */
     Map<Long, List<Favorite>> warningFavorites();
 
     /**
-     * Marca si el usuario bloqueó el bot. Mientras está bloqueado no se le envían alertas ni avisos, pero se conservan para cuando vuelva a escribir.
+     * Marca si el usuario bloqueó el bot.
+     * Mientras está bloqueado no se le envían alertas ni avisos, pero se conservan para cuando vuelva a
+     * escribir.
      *
      * @param user identificador de Telegram del usuario
      * @param blocked {@code true} si ha bloqueado el bot

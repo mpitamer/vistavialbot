@@ -19,13 +19,15 @@ import java.util.List;
  * @param municipality municipio; puede estar vacío
  * @param province     provincia; puede estar vacía
  * @param type         categoría principal
- * @param details      códigos DATEX II que describen la incidencia (p. ej. {@code roadworks}, {@code laneClosures})
+ * @param details      códigos DATEX II que describen la incidencia (p. ej.
+ * {@code roadworks}, {@code laneClosures})
  * @param severity     gravedad publicada
  * @param start        inicio de validez, o {@code null}
  * @param end          fin previsto, o {@code null}
  * @param comment      texto libre publicado por la fuente; puede estar vacío
  * @param source       organismo que publica la incidencia
- * @param endPoint     posición del final del tramo, o {@code null} si la incidencia es puntual o no se publica
+ * @param endPoint     posición del final del tramo, o {@code null} si la incidencia es puntual o no se
+ * publica
  */
 public record Incident(String id, String road, double fromPk, double toPk, Direction direction, GeoPoint point,
         String municipality, String province, IncidentType type, List<String> details, Severity severity,
@@ -67,7 +69,8 @@ public record Incident(String id, String road, double fromPk, double toPk, Direc
     }
 
     /**
-     * {@code true} si se conoce el tramo completo: su inicio y su final distan más de 50 m (por debajo, las dos posiciones son la misma con el redondeo de la fuente y se trata como puntual).
+     * {@code true} si se conoce el tramo completo: su inicio y su final distan más de 50 m (por debajo, las
+     * dos posiciones son la misma con el redondeo de la fuente y se trata como puntual).
      *
      * @return {@code true} si es un tramo con dos posiciones distintas
      */
@@ -76,7 +79,9 @@ public record Incident(String id, String road, double fromPk, double toPk, Direc
     }
 
     /**
-     * Distancia en kilómetros desde {@code p} hasta la incidencia: hasta el punto más próximo del tramo si se conoce, o hasta su posición si es puntual. Un punto situado a mitad de un corte de 15 km está a 0 km, no a 7,5.
+     * Distancia en kilómetros desde {@code p} hasta la incidencia: hasta el punto más próximo del tramo si se
+     * conoce, o hasta su posición si es puntual.
+     * Un punto situado a mitad de un corte de 15 km está a 0 km, no a 7,5.
      *
      * @param p punto de referencia
      * @return la distancia, o infinito si la incidencia no tiene posición
@@ -107,7 +112,9 @@ public record Incident(String id, String road, double fromPk, double toPk, Direc
     }
 
     /**
-     * Indica si la incidencia es un accidente, aunque se clasifique como otra categoría de más impacto: un accidente que obliga a cortar la carretera es un {@link IncidentType#CLOSURE}, pero sus códigos siguen diciendo que hubo un accidente ({@code accident}, {@code rearCollision}…).
+     * Indica si la incidencia es un accidente, aunque se clasifique como otra categoría de más impacto: un
+     * accidente que obliga a cortar la carretera es un {@link IncidentType#CLOSURE}, pero sus códigos siguen
+     * diciendo que hubo un accidente ({@code accident}, {@code rearCollision}…).
      *
      * @return {@code true} si es un accidente
      */
@@ -125,7 +132,8 @@ public record Incident(String id, String road, double fromPk, double toPk, Direc
     }
 
     /**
-     * Indica si {@code text} contiene {@code word} sin distinguir mayúsculas ({@code rearCollision} contiene {@code collision}).
+     * Indica si {@code text} contiene {@code word} sin distinguir mayúsculas ({@code rearCollision} contiene
+     * {@code collision}).
      *
      * @param text texto en el que se busca
      * @param word palabra buscada, en minúsculas
@@ -141,7 +149,8 @@ public record Incident(String id, String road, double fromPk, double toPk, Direc
     }
 
     /**
-     * Incidencias que justifican un aviso proactivo: cortes, accidentes o gravedad máxima salvo en obras y restricciones.
+     * Incidencias que justifican un aviso proactivo: cortes, accidentes o gravedad máxima salvo en obras y
+     * restricciones.
      *
      * @return {@code true} si merece un aviso
      */
@@ -151,7 +160,9 @@ public record Incident(String id, String road, double fromPk, double toPk, Direc
     }
 
     /**
-     * Nivel de aviso, de 0 (no se avisa) a 3: 3 = corte, 2 = accidente, 1 = otra incidencia de gravedad máxima. Si una incidencia ya avisada sube de nivel (un accidente que acaba en corte total), se vuelve a avisar.
+     * Nivel de aviso, de 0 (no se avisa) a 3: 3 = corte, 2 = accidente, 1 = otra incidencia de gravedad
+     * máxima.
+     * Si una incidencia ya avisada sube de nivel (un accidente que acaba en corte total), se vuelve a avisar.
      *
      * @return el nivel, de 0 a 3
      */
@@ -164,7 +175,8 @@ public record Incident(String id, String road, double fromPk, double toPk, Direc
     }
 
     /**
-     * Indica si la incidencia afecta a un tramo de {@code roadKey} entre {@code lo} y {@code hi} con un margen.
+     * Indica si la incidencia afecta a un tramo de {@code roadKey} entre {@code lo} y {@code hi} con un
+     * margen.
      *
      * @param roadKey clave normalizada de la carretera del tramo
      * @param lo PK inicial del tramo

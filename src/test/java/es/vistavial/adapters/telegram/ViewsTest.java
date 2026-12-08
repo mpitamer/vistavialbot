@@ -66,7 +66,8 @@ class ViewsTest {
     }
 
     /**
-     * El pie de la foto de un accidente da el sentido de la cámara también en lectura sin emojis, y un comentario de varias líneas no rompe el HTML.
+     * El pie de la foto de un accidente da el sentido de la cámara también en lectura sin emojis, y un
+     * comentario de varias líneas no rompe el HTML.
      */
     @Test
     void accidentCaptionsKeepTheDirectionAndValidHtml() {
@@ -138,7 +139,8 @@ class ViewsTest {
     }
 
     /**
-     * Datos de Cataluña y del País Vasco: la ficha de una incidencia cita su organismo (las de la DGT no lo repiten) y el pie de una cámara sin sentido publicado lo explica.
+     * Datos de Cataluña y del País Vasco: la ficha de una incidencia cita su organismo (las de la DGT no lo
+     * repiten) y el pie de una cámara sin sentido publicado lo explica.
      */
     @Test
     void explainsRegionalData() {

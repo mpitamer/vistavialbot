@@ -41,11 +41,20 @@ import org.slf4j.LoggerFactory;
 /**
  * Descarga periódicamente las publicaciones de la DGT y las autonómicas y las mantiene en memoria.
  *
- * <p>La DGT no gestiona el tráfico de Cataluña ni del País Vasco. Para que allí el bot funcione como en el resto de España se añaden las cámaras y las incidencias de sus organismos: el Servei Català de Trànsit ({@code sct.enabled}) y el Gobierno Vasco, con la Diputación Foral de Bizkaia ({@code euskadi.enabled}). Las cámaras de todas las fuentes forman un solo catálogo y las incidencias, un solo parte.
+ * <p>La DGT no gestiona el tráfico de Cataluña ni del País Vasco.
+ * Para que allí el bot funcione como en el resto de España se añaden las cámaras y las incidencias de sus
+ * organismos: el Servei Català de Trànsit ({@code sct.enabled}) y el Gobierno Vasco, con la Diputación Foral
+ * de Bizkaia ({@code euskadi.enabled}).
+ * Las cámaras de todas las fuentes forman un solo catálogo y las incidencias, un solo parte.
  *
- * <p>Si una actualización falla, se conserva la última versión válida y se registra el error; el bot sigue funcionando e informa de la antigüedad de los datos. Las incidencias autonómicas que lleven más de {@link #REGIONAL_MAX_AGE} sin poder actualizarse se retiran del parte, para no mostrar como vigentes accidentes que quizá ya se resolvieron.
+ * <p>Si una actualización falla, se conserva la última versión válida y se registra el error; el bot sigue
+ * funcionando e informa de la antigüedad de los datos.
+ * Las incidencias autonómicas que lleven más de {@link #REGIONAL_MAX_AGE} sin poder actualizarse se retiran
+ * del parte, para no mostrar como vigentes accidentes que quizá ya se resolvieron.
  *
- * <p>Las consultas nunca esperan a una descarga: leen el último catálogo y el último parte publicados (campos {@code volatile} con objetos inmutables), y cada descarga correcta los sustituye enteros. La lista de fuentes, con su frecuencia y tamaño, está en {@code docs/incorporacion.md}.
+ * <p>Las consultas nunca esperan a una descarga: leen el último catálogo y el último parte publicados (campos
+ * {@code volatile} con objetos inmutables), y cada descarga correcta los sustituye enteros.
+ * La lista de fuentes, con su frecuencia y tamaño, está en {@code docs/incorporacion.md}.
  */
 public final class TrafficFeeds implements TrafficSource, AutoCloseable {
 
@@ -57,7 +66,10 @@ public final class TrafficFeeds implements TrafficSource, AutoCloseable {
     /** Antigüedad máxima de las incidencias autonómicas que no se han podido actualizar. */
     static final Duration REGIONAL_MAX_AGE = Duration.ofMinutes(30);
     /**
-     * Antigüedad máxima del documento autonómico, aunque se siga descargando sin errores: si el servidor sirve una y otra vez un parte viejo, deja de mostrarse. Es mayor que {@link #REGIONAL_MAX_AGE} porque el Punto de Acceso Nacional republica estas fuentes con 10 o 15 minutos de retraso.
+     * Antigüedad máxima del documento autonómico, aunque se siga descargando sin errores: si el servidor
+     * sirve una y otra vez un parte viejo, deja de mostrarse.
+     * Es mayor que {@link #REGIONAL_MAX_AGE} porque el Punto de Acceso Nacional republica estas fuentes con
+     * 10 o 15 minutos de retraso.
      */
     static final Duration REGIONAL_MAX_DOCUMENT_AGE = Duration.ofHours(2);
     /** Distancia máxima, en PK, a la cámara junto a la que se sitúa una incidencia publicada sin coordenadas. */
@@ -108,7 +120,8 @@ public final class TrafficFeeds implements TrafficSource, AutoCloseable {
     record RegionalPart(List<Incident> rows, Instant loaded, Instant published) {
 
         /**
-         * {@code true} si ya no se deben mostrar: llevan más de {@link #REGIONAL_MAX_AGE} sin poder actualizarse, o el documento tiene más de {@link #REGIONAL_MAX_DOCUMENT_AGE}.
+         * {@code true} si ya no se deben mostrar: llevan más de {@link #REGIONAL_MAX_AGE} sin poder
+         * actualizarse, o el documento tiene más de {@link #REGIONAL_MAX_DOCUMENT_AGE}.
          *
          * @param now instante actual
          * @return {@code true} si han caducado
@@ -144,7 +157,8 @@ public final class TrafficFeeds implements TrafficSource, AutoCloseable {
     /** Catálogo vigente (inmutable). */
     private volatile CameraCatalog catalog = CameraCatalog.empty();
     /**
-     * Parte de incidencias vigente: lista, fecha, índices y equivalencias en un solo objeto inmutable, que se sustituye de una vez.
+     * Parte de incidencias vigente: lista, fecha, índices y equivalencias en un solo objeto inmutable, que se
+     * sustituye de una vez.
      */
     private volatile Report report = new Report(IncidentIndex.empty(), List.of(), Map.of());
     /** Índice espacial de los paneles. */
@@ -156,7 +170,9 @@ public final class TrafficFeeds implements TrafficSource, AutoCloseable {
      * Crea el gestor de fuentes; no descarga nada hasta llamar a {@link #start()}.
      *
      * @param http   cliente HTTP compartido
-     * @param config configuración: URL e intervalo de cada fuente ({@code <fuente>.url}, {@code <fuente>.refresh.seconds}) y fuentes autonómicas ({@code sct.enabled} y {@code euskadi.enabled}, activadas si no se indica otra cosa; {@code vitoria.enabled}, desactivada)
+     * @param config configuración: URL e intervalo de cada fuente ({@code <fuente>.url},
+     * {@code <fuente>.refresh.seconds}) y fuentes autonómicas ({@code sct.enabled} y {@code euskadi.enabled},
+     * activadas si no se indica otra cosa; {@code vitoria.enabled}, desactivada)
      */
     public TrafficFeeds(HttpFetcher http, Properties config) {
         this.http = http;
@@ -208,7 +224,9 @@ public final class TrafficFeeds implements TrafficSource, AutoCloseable {
     }
 
     /**
-     * Sustituye las cámaras de una fuente y reconstruye el catálogo con las de todas las fuentes. El catálogo nuevo se publica de una vez, de modo que las consultas en curso nunca ven un catálogo a medio construir.
+     * Sustituye las cámaras de una fuente y reconstruye el catálogo con las de todas las fuentes.
+     * El catálogo nuevo se publica de una vez, de modo que las consultas en curso nunca ven un catálogo a
+     * medio construir.
      *
      * @param source nombre de la fuente
      * @param rows cámaras leídas
@@ -223,7 +241,8 @@ public final class TrafficFeeds implements TrafficSource, AutoCloseable {
     }
 
     /**
-     * Valor de una opción booleana de la configuración: solo {@code true} (sin distinguir mayúsculas) la activa.
+     * Valor de una opción booleana de la configuración: solo {@code true} (sin distinguir mayúsculas) la
+     * activa.
      *
      * @param key clave de configuración
      * @param byDefault valor si no se configura
@@ -267,7 +286,10 @@ public final class TrafficFeeds implements TrafficSource, AutoCloseable {
     }
 
     /**
-     * Combina las incidencias de todas las fuentes en un parte nuevo y lo publica de una vez. La fecha del parte es la de la DGT: es la que se muestra. Si el contenido (también el de las autonómicas que repiten una de la DGT, que cuentan para los avisos si la DGT caduca) o la fecha de la DGT cambian, aumenta la {@link #incidentsRevision() revisión}.
+     * Combina las incidencias de todas las fuentes en un parte nuevo y lo publica de una vez.
+     * La fecha del parte es la de la DGT: es la que se muestra.
+     * Si el contenido (también el de las autonómicas que repiten una de la DGT, que cuentan para los avisos
+     * si la DGT caduca) o la fecha de la DGT cambian, aumenta la {@link #incidentsRevision() revisión}.
      */
     private synchronized void rebuildIncidents() {
         var regional = new ArrayList<Incident>();
@@ -279,7 +301,8 @@ public final class TrafficFeeds implements TrafficSource, AutoCloseable {
         boolean changed = !merged.all().equals(old.index().all()) || !merged.regional().equals(old.regional())
                 || !Objects.equals(dgtPublished, old.index().published());
         report = new Report(new IncidentIndex(merged.all(), dgtPublished), merged.regional(), merged.sameAs());
-        // La revisión sube después de publicar el parte: quien lea la nueva ya encuentra el parte que le corresponde.
+        // La revisión sube después de publicar el parte: quien lea la nueva ya encuentra el parte que le
+        // corresponde.
         if (changed) {
             revision++;
         }
@@ -300,13 +323,20 @@ public final class TrafficFeeds implements TrafficSource, AutoCloseable {
      *
      * @param all      parte combinado: las de la DGT y las autonómicas que no repiten ninguna
      * @param regional todas las autonómicas, situadas, también las repetidas
-     * @param sameAs   para cada incidencia repetida, los identificadores de sus equivalentes en la otra fuente
+     * @param sameAs   para cada incidencia repetida, los identificadores de sus equivalentes en la otra
+     * fuente
      */
     record Combined(List<Incident> all, List<Incident> regional, Map<String, Set<String>> sameAs) {
     }
 
     /**
-     * Combina las fuentes: las incidencias de la DGT y las autonómicas que no repiten ninguna de ellas (la DGT publica algunas de Cataluña). Las autonómicas sin coordenadas se sitúan junto a la cámara de su carretera con el PK más próximo, si está a {@link #LOCATE_MAX_KM} o menos. Además conserva todas las autonómicas y qué incidencias de una fuente repiten las de la otra: si el parte de la DGT caduca, sus incidencias dejan de avisarse, pero las autonómicas que las repetían siguen vigentes y deben poder avisarse (sin repetir lo ya avisado con el otro identificador).
+     * Combina las fuentes: las incidencias de la DGT y las autonómicas que no repiten ninguna de ellas (la
+     * DGT publica algunas de Cataluña).
+     * Las autonómicas sin coordenadas se sitúan junto a la cámara de su carretera con el PK más próximo, si
+     * está a {@link #LOCATE_MAX_KM} o menos.
+     * Además conserva todas las autonómicas y qué incidencias de una fuente repiten las de la otra: si el
+     * parte de la DGT caduca, sus incidencias dejan de avisarse, pero las autonómicas que las repetían siguen
+     * vigentes y deben poder avisarse (sin repetir lo ya avisado con el otro identificador).
      *
      * @param dgt incidencias de la DGT
      * @param regional incidencias autonómicas
@@ -337,7 +367,9 @@ public final class TrafficFeeds implements TrafficSource, AutoCloseable {
     }
 
     /**
-     * Dos incidencias de la misma carretera y categoría cuyos tramos se solapan (con un margen pequeño) y cuyos sentidos no se contradicen: un accidente en sentido creciente y otro en decreciente en el mismo PK son dos accidentes.
+     * Dos incidencias de la misma carretera y categoría cuyos tramos se solapan (con un margen pequeño) y
+     * cuyos sentidos no se contradicen: un accidente en sentido creciente y otro en decreciente en el mismo
+     * PK son dos accidentes.
      *
      * @param a una incidencia
      * @param b la otra
@@ -363,7 +395,9 @@ public final class TrafficFeeds implements TrafficSource, AutoCloseable {
     }
 
     /**
-     * Sitúa una incidencia publicada sin coordenadas junto a la cámara de su carretera con el PK más próximo. Si no hay ninguna a {@link #LOCATE_MAX_KM} o menos, se deja sin posición: se seguirá encontrando por carretera y PK.
+     * Sitúa una incidencia publicada sin coordenadas junto a la cámara de su carretera con el PK más próximo.
+     * Si no hay ninguna a {@link #LOCATE_MAX_KM} o menos, se deja sin posición: se seguirá encontrando por
+     * carretera y PK.
      *
      * @param i incidencia
      * @param cameras catálogo de cámaras
@@ -384,7 +418,11 @@ public final class TrafficFeeds implements TrafficSource, AutoCloseable {
     }
 
     /**
-     * Rechaza un catálogo de cámaras que llega vacío cuando el anterior no lo estaba. El inventario de cámaras cambia poco; si desaparece entero, lo más probable es un fallo de la fuente, no que se hayan retirado todas. Al lanzar la excepción se conserva el catálogo anterior y la fuente queda marcada con error en {@code /stats}.
+     * Rechaza un catálogo de cámaras que llega vacío cuando el anterior no lo estaba.
+     * El inventario de cámaras cambia poco; si desaparece entero, lo más probable es un fallo de la fuente,
+     * no que se hayan retirado todas.
+     * Al lanzar la excepción se conserva el catálogo anterior y la fuente queda marcada con error en
+     * {@code /stats}.
      *
      * @param source nombre de la fuente
      * @param previous número de cámaras del catálogo anterior
@@ -446,7 +484,11 @@ public final class TrafficFeeds implements TrafficSource, AutoCloseable {
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
             } catch (Exception | Error e) {
-                // También los Error (un documento enorme que agota la memoria, por ejemplo): si escapan, scheduleWithFixedDelay cancela la tarea sin registrar nada y la fuente deja de actualizarse para siempre. Al deshacerse la pila se libera lo que ocupaba el documento y el siguiente intento es viable.
+                // También los Error (un documento enorme que agota la memoria, por ejemplo): si escapan,
+                // scheduleWithFixedDelay cancela la tarea sin registrar nada y la fuente deja de actualizarse
+                // para siempre.
+                // Al deshacerse la pila se libera lo que ocupaba el documento y el siguiente intento es
+                // viable.
                 var previous = statuses.get(name);
                 statuses.put(name, new FeedStatus(name, false, previous.records(), previous.updated(),
                         e.getClass().getSimpleName() + ": " + e.getMessage()));
@@ -486,7 +528,10 @@ public final class TrafficFeeds implements TrafficSource, AutoCloseable {
     }
 
     /**
-     * En Cataluña y el País Vasco, la última lectura correcta de su organismo (no la fecha de su documento, que el Punto de Acceso Nacional republica con 10 o 15 minutos de retraso y haría parecer desactualizados unos datos recién leídos). {@code null} si su fuente está desactivada o caducada.
+     * En Cataluña y el País Vasco, la última lectura correcta de su organismo (no la fecha de su documento,
+     * que el Punto de Acceso Nacional republica con 10 o 15 minutos de retraso y haría parecer
+     * desactualizados unos datos recién leídos).
+     * {@code null} si su fuente está desactivada o caducada.
      */
     @Override
     public synchronized Instant incidentsUpdated(Region region) {
@@ -498,7 +543,8 @@ public final class TrafficFeeds implements TrafficSource, AutoCloseable {
     }
 
     /**
-     * En Cataluña y el País Vasco, la fecha del documento de su organismo si la indica (si no, la de la última lectura); {@code null} si su fuente está desactivada o caducada.
+     * En Cataluña y el País Vasco, la fecha del documento de su organismo si la indica (si no, la de la
+     * última lectura); {@code null} si su fuente está desactivada o caducada.
      */
     @Override
     public synchronized Instant incidentsPublished(Region region) {
@@ -522,7 +568,8 @@ public final class TrafficFeeds implements TrafficSource, AutoCloseable {
     }
 
     /**
-     * Las incidencias autonómicas del parte siempre son actuales: las caducadas se retiran. Las de la DGT lo son si su parte tiene {@code maxAge} o menos.
+     * Las incidencias autonómicas del parte siempre son actuales: las caducadas se retiran.
+     * Las de la DGT lo son si su parte tiene {@code maxAge} o menos.
      */
     @Override
     public boolean current(Incident incident, Instant now, Duration maxAge) {
@@ -546,7 +593,9 @@ public final class TrafficFeeds implements TrafficSource, AutoCloseable {
     }
 
     /**
-     * Con el parte de la DGT actual, todo el parte; si ha caducado, solo las autonómicas, incluidas las que repetían una de la DGT (que en el parte combinado quedaban ocultas tras la versión de la DGT, ahora caducada).
+     * Con el parte de la DGT actual, todo el parte; si ha caducado, solo las autonómicas, incluidas las que
+     * repetían una de la DGT (que en el parte combinado quedaban ocultas tras la versión de la DGT, ahora
+     * caducada).
      */
     @Override
     public List<Incident> currentIncidents(Instant now, Duration maxAge) {

@@ -24,14 +24,23 @@ import javax.net.ssl.TrustManagerFactory;
 import javax.net.ssl.X509ExtendedTrustManager;
 
 /**
- * Confianza TLS de las descargas: las autoridades de certificación de Java y, además, las raíces incluidas en el programa ({@link #ROOTS}).
+ * Confianza TLS de las descargas: las autoridades de certificación de Java y, además, las raíces incluidas en
+ * el programa ({@link #ROOTS}).
  *
- * <p>Los servidores del Gobierno Vasco (cámaras e imágenes de Euskadi) usan certificados de <b>Izenpe</b>, la autoridad de certificación de las administraciones vascas. Windows, macOS y los navegadores confían en ella, pero no está en el almacén de Java, así que sin esto la conexión falla («PKIX path building failed»). Solo se <i>añade</i> esa raíz: todo lo que Java ya considera válido sigue siéndolo, y la comprobación del nombre del servidor y de la cadena de certificados es la de siempre.
+ * <p>Los servidores del Gobierno Vasco (cámaras e imágenes de Euskadi) usan certificados de <b>Izenpe</b>, la
+ * autoridad de certificación de las administraciones vascas.
+ * Windows, macOS y los navegadores confían en ella, pero no está en el almacén de Java, así que sin esto la
+ * conexión falla («PKIX path building failed»).
+ * Solo se <i>añade</i> esa raíz: todo lo que Java ya considera válido sigue siéndolo, y la comprobación del
+ * nombre del servidor y de la cadena de certificados es la de siempre.
  */
 final class ExtraTrust {
 
     /**
-     * Raíces añadidas, como recursos PEM. {@code izenpe.pem}: Izenpe.com, SHA-256 {@code 25:30:CC:8E:98:32:15:02:BA:D9:6F:9B:1F:BA:1B:09:9E:2D:29:9E:0F:45:48:BB:91:4F:36:3B:C0:D4:53:1F}, exportada del almacén de raíces de confianza de Windows.
+     * Raíces añadidas, como recursos PEM.
+     * {@code izenpe.pem}: Izenpe.com, SHA-256
+     * {@code 25:30:CC:8E:98:32:15:02:BA:D9:6F:9B:1F:BA:1B:09:9E:2D:29:9E:0F:45:48:BB:91:4F:36:3B:C0:D4:53:1F},
+     * exportada del almacén de raíces de confianza de Windows.
      */
     static final List<String> ROOTS = List.of("/certs/izenpe.pem");
 
@@ -111,7 +120,9 @@ final class ExtraTrust {
     }
 
     /**
-     * Prueba primero el gestor de Java y, si rechaza la cadena, el de las raíces añadidas. Ambos comprueban la cadena completa y el nombre del servidor; si los dos la rechazan, se informa del error de Java.
+     * Prueba primero el gestor de Java y, si rechaza la cadena, el de las raíces añadidas.
+     * Ambos comprueban la cadena completa y el nombre del servidor; si los dos la rechazan, se informa del
+     * error de Java.
      */
     private static final class Combined extends X509ExtendedTrustManager {
         /** Gestor con las autoridades de Java. */

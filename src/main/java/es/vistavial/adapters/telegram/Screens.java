@@ -14,7 +14,11 @@ import java.util.concurrent.ConcurrentMap;
 import java.util.function.Supplier;
 
 /**
- * Pantallas del bot y servicios que comparten. La conversación se reparte en grupos de pantallas, uno por cada parte del menú; cada grupo llega a los demás a través de esta clase (por ejemplo, un favorito abre la ficha de su cámara con {@code screens.cameras}). {@link BotController} recibe las actualizaciones y decide qué pantalla mostrar.
+ * Pantallas del bot y servicios que comparten.
+ * La conversación se reparte en grupos de pantallas, uno por cada parte del menú; cada grupo llega a los
+ * demás a través de esta clase (por ejemplo, un favorito abre la ficha de su cámara con
+ * {@code screens.cameras}).
+ * {@link BotController} recibe las actualizaciones y decide qué pantalla mostrar.
  */
 final class Screens {
 

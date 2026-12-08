@@ -10,7 +10,9 @@ import java.util.function.Consumer;
 /**
  * Origen de las actualizaciones de Telegram.
  *
- * <p>La versión local usa long polling. Para desplegar con webhook o en un entorno serverless basta con otra implementación que entregue cada actualización al mismo consumidor.
+ * <p>La versión local usa long polling.
+ * Para desplegar con webhook o en un entorno serverless basta con otra implementación que entregue cada
+ * actualización al mismo consumidor.
  */
 public interface UpdateSource extends AutoCloseable {
 
@@ -23,7 +25,8 @@ public interface UpdateSource extends AutoCloseable {
     void run(Consumer<JsonNode> receiver) throws Exception;
 
     /**
-     * Pide a {@link #run} que termine; se puede llamar desde otro hilo. Redeclarado sin {@code throws}: detener la recepción no puede fallar.
+     * Pide a {@link #run} que termine; se puede llamar desde otro hilo.
+     * Redeclarado sin {@code throws}: detener la recepción no puede fallar.
      */
     @Override
     void close();

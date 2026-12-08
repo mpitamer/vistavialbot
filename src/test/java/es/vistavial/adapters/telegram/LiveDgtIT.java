@@ -28,7 +28,9 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 /**
- * Prueba de integración con los datos reales de la DGT, del Servei Català de Trànsit y de Open Data Euskadi (requiere Internet). Recorre todas las pantallas con un Telegram falso que valida HTML, longitudes y botones de cada mensaje.
+ * Prueba de integración con los datos reales de la DGT, del Servei Català de Trànsit y de Open Data Euskadi
+ * (requiere Internet).
+ * Recorre todas las pantallas con un Telegram falso que valida HTML, longitudes y botones de cada mensaje.
  *
  * <pre>mvn test -Dtest=LiveDgtIT -Dsurefire.failIfNoSpecifiedTests=false</pre>
  */
@@ -64,7 +66,8 @@ class LiveDgtIT {
             }
             System.out.println("Fuentes: " + feeds.status());
             assertTrue(feeds.cameras().size() > 1000, "Catálogo de cámaras de la DGT");
-            // No se exige un número de incidencias (un día tranquilo puede tener pocas): basta con que el parte se haya leído correctamente.
+            // No se exige un número de incidencias (un día tranquilo puede tener pocas): basta con que el
+            // parte se haya leído correctamente.
             assertTrue(feeds.status().get(TrafficSource.INCIDENTS).healthy(), "Parte de incidencias de la DGT");
             assertTrue(feeds.cameras().all().stream().anyMatch(c -> c.source().startsWith("Servei")), "SCT");
             assertTrue(feeds.cameras().all().stream().anyMatch(c -> c.source().equals("Gobierno Vasco")), "Euskadi");
@@ -118,7 +121,8 @@ class LiveDgtIT {
             press(bot, "nx:" + c.id());
             press(bot, "op:" + c.id());
         }
-        // Cataluña y el País Vasco: cámaras de cada organismo (descarga real de sus imágenes), carreteras con cámaras sin PK y búsquedas por texto.
+        // Cataluña y el País Vasco: cámaras de cada organismo (descarga real de sus imágenes), carreteras con
+        // cámaras sin PK y búsquedas por texto.
         for (String prefix : List.of("sct-", "eus-")) {
             feeds.cameras().all().stream().filter(c -> c.id().startsWith(prefix))
                     .sorted(Comparator.comparing(Camera::id)).limit(6).forEach(c -> press(bot, "cam:" + c.id()));

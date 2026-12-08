@@ -127,6 +127,14 @@ conserva las 14 más recientes (`backup.dir` y `backup.keep` en la configuració
 equipo está apagado a medianoche, la copia del día se hace al encenderlo. Para restaurar una: detén el bot, copia la
 que quieras sobre `data/vistavial.db`, borra `data/vistavial.db-wal` y `data/vistavial.db-shm` si existen, y arráncalo.
 
+### Registro de consultas
+
+El bot anota cada consulta en `data/consultas.txt`, junto a la base de datos: fecha y hora, identificador de Telegram,
+alias (@usuario) y lo que se pidió, en columnas que se leen con cualquier editor. Al crearlo, el fichero queda
+accesible solo para el usuario del equipo que ejecuta el bot, y `data/` no se sube al repositorio. No se anotan las
+búsquedas del modo inline (Telegram envía una por cada letra), las actualizaciones de la ubicación en directo ni los
+cambios de página. Contiene datos personales de quienes usan el bot: guárdalo y bórralo con ese cuidado.
+
 ### Compilar desde el código fuente
 
 ```sh
@@ -259,7 +267,7 @@ src/main/java/es/vistavial/
 ## Pruebas
 
 ```sh
-mvn verify                                                            # 228 pruebas unitarias y de flujo
+mvn verify                                                            # 234 pruebas unitarias y de flujo
 mvn test -Dtest=LiveDgtIT -Dsurefire.failIfNoSpecifiedTests=false     # integración con los datos reales de la DGT
 mvn test -Dtest=LoadIT -Dsurefire.failIfNoSpecifiedTests=false        # carga: 5.000 usuarios simulados (unos 2 min)
 ```

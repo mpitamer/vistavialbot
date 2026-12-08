@@ -126,7 +126,8 @@ public final class CameraCatalog {
      * @param road nombre de la carretera
      * @param pk punto kilométrico buscado
      * @param direction sentido pedido
-     * @return las cámaras más próximas, o una lista vacía si la carretera no tiene cámaras con PK en ese sentido
+     * @return las cámaras más próximas, o una lista vacía si la carretera no tiene cámaras con PK en ese
+     * sentido
      */
     public List<Camera> closestByPk(String road, double pk, Direction direction) {
         // Una sola pasada: se guarda la menor distancia y las cámaras que empatan con ella (en orden de PK).
@@ -164,7 +165,8 @@ public final class CameraCatalog {
     }
 
     /**
-     * Siguiente cámara de la misma carretera y sentido hacia PK mayores ({@code step > 0}) o menores ({@code step < 0}).
+     * Siguiente cámara de la misma carretera y sentido hacia PK mayores ({@code step > 0}) o menores
+     * ({@code step < 0}).
      *
      * @param from cámara de partida
      * @param step dirección del paso: positivo hacia PK mayores, negativo hacia PK menores
@@ -180,7 +182,8 @@ public final class CameraCatalog {
      * Cámara del sentido contrario más próxima en PK, si la fuente distingue sentidos.
      *
      * @param from cámara de partida
-     * @return la cámara del otro sentido a 5 km de PK o menos, o vacío si no hay o la fuente no distingue sentidos
+     * @return la cámara del otro sentido a 5 km de PK o menos, o vacío si no hay o la fuente no distingue
+     * sentidos
      */
     public Optional<Camera> opposite(Camera from) {
         Direction other = from.direction().opposite();

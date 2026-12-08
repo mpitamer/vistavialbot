@@ -33,7 +33,8 @@ class UserLanesTest {
             });
             assertTrue(first.await(5, TimeUnit.SECONDS));
 
-            // Un Error termina el hilo del carril, pero el carril se libera: la tarea siguiente vuelve a atenderse.
+            // Un Error termina el hilo del carril, pero el carril se libera: la tarea siguiente vuelve a
+            // atenderse.
             var second = new CountDownLatch(1);
             lanes.submit(1, () -> {
                 throw new AssertionError("error grave");

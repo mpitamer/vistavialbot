@@ -22,7 +22,9 @@ import java.util.function.UnaryOperator;
 import java.util.regex.Pattern;
 
 /**
- * Base de los grupos de pantallas: da acceso a los servicios del bot y reúne los elementos comunes a todas las pantallas (la fila «‹ Atrás» / «🏠 Menú», la paginación y la comprobación de que el catálogo ya está cargado).
+ * Base de los grupos de pantallas: da acceso a los servicios del bot y reúne los elementos comunes a todas
+ * las pantallas (la fila «‹ Atrás» / «🏠 Menú», la paginación y la comprobación de que el catálogo ya está
+ * cargado).
  */
 abstract class ScreenGroup {
 
@@ -89,7 +91,9 @@ abstract class ScreenGroup {
     }
 
     /**
-     * Atiende un botón si su acción es de este grupo. {@link BotController} pregunta a cada grupo por turno; los prefijos no se repiten entre grupos (lo comprueba una prueba), así que el orden no importa.
+     * Atiende un botón si su acción es de este grupo.
+     * {@link BotController} pregunta a cada grupo por turno; los prefijos no se repiten entre grupos (lo
+     * comprueba una prueba), así que el orden no importa.
      *
      * @param ctx contexto de la acción
      * @param a acción partida por {@code :}; {@code a[0]} es su prefijo
@@ -109,7 +113,10 @@ abstract class ScreenGroup {
     private static final Pattern PROVINCE_HALVES = Pattern.compile("\\s*/\\s*");
 
     /**
-     * Indica si dos nombres de provincia son la misma, sin distinguir tildes ni mayúsculas y aceptando cualquiera de las dos mitades de un nombre doble: «Alicante», «ALACANT/ALICANTE» y «Alacant» son la misma provincia. Cada fuente escribe los nombres a su manera, y el usuario puede buscar por cualquiera de ellos.
+     * Indica si dos nombres de provincia son la misma, sin distinguir tildes ni mayúsculas y aceptando
+     * cualquiera de las dos mitades de un nombre doble: «Alicante», «ALACANT/ALICANTE» y «Alacant» son la
+     * misma provincia.
+     * Cada fuente escribe los nombres a su manera, y el usuario puede buscar por cualquiera de ellos.
      *
      * @param a un nombre
      * @param b otro nombre
@@ -135,12 +142,15 @@ abstract class ScreenGroup {
     }
 
     /**
-     * Pide elegir entre varios municipios que coinciden con lo escrito: los {@link NearbyScreens#MAX_MUNICIPALITIES} con más habitantes, cada uno con su botón. Si hay más, el mensaje lo dice y sugiere escribir el nombre completo.
+     * Pide elegir entre varios municipios que coinciden con lo escrito: los
+     * {@link NearbyScreens#MAX_MUNICIPALITIES} con más habitantes, cada uno con su botón.
+     * Si hay más, el mensaje lo dice y sugiere escribir el nombre completo.
      *
      * @param ctx contexto de la acción
      * @param text lo que escribió el usuario
      * @param found municipios que coinciden, de más a menos habitantes
-     * @param prefix prefijo de la acción de cada botón, que lleva después el código INE ({@code mun:}, {@code acm:})
+     * @param prefix prefijo de la acción de cada botón, que lleva después el código INE ({@code mun:},
+     * {@code acm:})
      * @param lastRow última fila del teclado («Atrás», «Menú»…)
      * @throws Exception si Telegram rechaza el envío o falla la red
      */
@@ -160,7 +170,8 @@ abstract class ScreenGroup {
      *
      * @param incidents elementos de la lista, ya ordenados
      * @param title título del mensaje
-     * @param region comunidad cuyos datos publica su propio organismo (con su antigüedad y sus diferencias), si la hay
+     * @param region comunidad cuyos datos publica su propio organismo (con su antigüedad y sus diferencias),
+     * si la hay
      * @param pagePrefix acción de las páginas, a la que se añade el número
      * @param back acción del botón «Atrás»
      */
@@ -244,7 +255,8 @@ abstract class ScreenGroup {
         if (pages <= 1) {
             return;
         }
-        // Solo los botones que llevan a algún sitio, y un indicador corto («2 de 5») que cabe en un tercio de fila.
+        // Solo los botones que llevan a algún sitio, y un indicador corto («2 de 5») que cabe en un tercio de
+        // fila.
         var row = new ArrayList<Button>();
         if (page > 0) {
             row.add(Button.of(ctx.t.get("btn.prevPage"), prefix + (page - 1)));

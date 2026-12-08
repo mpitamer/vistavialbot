@@ -29,7 +29,8 @@ import javax.xml.stream.XMLStreamException;
  *
  * <ul>
  *   <li>Servei Català de Trànsit: catálogo WFS/GML de cámaras de Cataluña.</li>
- *   <li>Open Data Euskadi: cámaras del Gobierno Vasco, de la Diputación Foral de Bizkaia y del Ayuntamiento de Donostia-San Sebastián, en páginas JSON.</li>
+ * <li>Open Data Euskadi: cámaras del Gobierno Vasco, de la Diputación Foral de Bizkaia y del Ayuntamiento de
+ * Donostia-San Sebastián, en páginas JSON.</li>
  *   <li>Ayuntamiento de Vitoria-Gasteiz: GeoJSON de cámaras urbanas.</li>
  * </ul>
  */
@@ -38,7 +39,8 @@ public final class RegionalParsers {
     /** Catálogo de cámaras del Servei Català de Trànsit. */
     public static final String SCT_URL = "https://www.gencat.cat/transit/opendata/cameres.xml";
     /**
-     * Organismo de cada valor de {@code font} del catálogo del Servei Català de Trànsit, que también incluye cámaras de algunos ayuntamientos y de Andorra.
+     * Organismo de cada valor de {@code font} del catálogo del Servei Català de Trànsit, que también incluye
+     * cámaras de algunos ayuntamientos y de Andorra.
      */
     private static final Map<String, String> SCT_ORGANISMS = Map.of(
             "SCT", "Servei Català de Trànsit",
@@ -61,12 +63,16 @@ public final class RegionalParsers {
     static final int EUSKADI_MAX_PAGES = 100;
 
     /**
-     * Servidores de Euskadi cuyas imágenes no se pueden mostrar: los del Ayuntamiento de Bilbao responden «404» y los del de Vitoria-Gasteiz redirigen a una imagen fija de «sin señal». Sus cámaras se omiten para no ofrecer cámaras que nunca muestran nada.
+     * Servidores de Euskadi cuyas imágenes no se pueden mostrar: los del Ayuntamiento de Bilbao responden
+     * «404» y los del de Vitoria-Gasteiz redirigen a una imagen fija de «sin señal».
+     * Sus cámaras se omiten para no ofrecer cámaras que nunca muestran nada.
      */
     static final Set<String> EUSKADI_UNAVAILABLE_HOSTS = Set.of("www.bilbao.eus", "www.vitoria-gasteiz.org");
 
     /**
-     * Antiguo dominio de las imágenes del Gobierno Vasco. El catálogo aún lo publica, pero ese servidor responde «404»: las mismas imágenes están ahora en {@link #TRAFIKOA_HOST}, con la misma ruta.
+     * Antiguo dominio de las imágenes del Gobierno Vasco.
+     * El catálogo aún lo publica, pero ese servidor responde «404»: las mismas imágenes están ahora en
+     * {@link #TRAFIKOA_HOST}, con la misma ruta.
      */
     private static final Pattern TRAFIKOA_OLD = Pattern.compile("^https?://www\\.trafikoa\\.(?:eus|net)/");
     /** Servidor actual de las imágenes del Gobierno Vasco. */
@@ -100,7 +106,8 @@ public final class RegionalParsers {
     }
 
     /**
-     * Identificador estable a partir de la URL de la imagen: estas fuentes no publican identificadores, y los favoritos guardados deben seguir funcionando tras cada recarga.
+     * Identificador estable a partir de la URL de la imagen: estas fuentes no publican identificadores, y los
+     * favoritos guardados deben seguir funcionando tras cada recarga.
      *
      * @param prefix prefijo de la fuente (p. ej. {@code sct-})
      * @param url URL de la imagen
@@ -172,7 +179,9 @@ public final class RegionalParsers {
     }
 
     /**
-     * Ubicación a partir de una descripción compuesta, como «CG2 / PK 2+871 (La Bartra) / 1.175 metres»: carretera, PK y lugar. Si falta el PK o el lugar se conservan los de los campos propios.
+     * Ubicación a partir de una descripción compuesta, como «CG2 / PK 2+871 (La Bartra) / 1.175 metres»:
+     * carretera, PK y lugar.
+     * Si falta el PK o el lugar se conservan los de los campos propios.
      *
      * @param carretera descripción compuesta
      * @param municipi campo {@code municipi}, lugar si la descripción no lo da
@@ -195,7 +204,10 @@ public final class RegionalParsers {
     }
 
     /**
-     * Dirección utilizable de una imagen del catálogo del Servei Català de Trànsit. El catálogo publica las del servidor {@code mct.gencat.cat} con {@code http://}, pero ese servidor ya solo responde por HTTPS (por HTTP la conexión no llega a establecerse). Algunos enlaces llevan además espacios o saltos de línea al final.
+     * Dirección utilizable de una imagen del catálogo del Servei Català de Trànsit.
+     * El catálogo publica las del servidor {@code mct.gencat.cat} con {@code http://}, pero ese servidor ya
+     * solo responde por HTTPS (por HTTP la conexión no llega a establecerse).
+     * Algunos enlaces llevan además espacios o saltos de línea al final.
      *
      * @param url enlace publicado
      * @return la dirección que se puede descargar
@@ -206,7 +218,10 @@ public final class RegionalParsers {
     }
 
     /**
-     * Identificador de una cámara del Servei Català de Trànsit. Sale siempre de la forma {@code http://} del enlace (la que publica hoy el catálogo), aunque el catálogo pase a publicarlo con {@code https://}: así los favoritos guardados siguen encontrando su cámara.
+     * Identificador de una cámara del Servei Català de Trànsit.
+     * Sale siempre de la forma {@code http://} del enlace (la que publica hoy el catálogo), aunque el
+     * catálogo pase a publicarlo con {@code https://}: así los favoritos guardados siguen encontrando su
+     * cámara.
      *
      * @param url enlace publicado
      * @return el identificador
@@ -270,13 +285,19 @@ public final class RegionalParsers {
     }
 
     /**
-     * Catálogo completo de cámaras de Open Data Euskadi: lee todas sus páginas. Las cámaras repetidas (algunas figuran con dos organismos) se cuentan una sola vez, por su imagen.
+     * Catálogo completo de cámaras de Open Data Euskadi: lee todas sus páginas.
+     * Las cámaras repetidas (algunas figuran con dos organismos) se cuentan una sola vez, por su imagen.
      *
-     * <p>Un catálogo incompleto se rechaza entero, para conservar el anterior en lugar de publicar uno a medias: si anuncia más de {@link #EUSKADI_MAX_PAGES} páginas, si una página dice ser otra (una página repetida quedaría oculta al descartar las cámaras repetidas), si una página contradice el número de páginas o de elementos que anunció la primera (el catálogo cambió mientras se descargaba) o si se reciben menos elementos de los anunciados.
+     * <p>Un catálogo incompleto se rechaza entero, para conservar el anterior en lugar de publicar uno a
+     * medias: si anuncia más de {@link #EUSKADI_MAX_PAGES} páginas, si una página dice ser otra (una página
+     * repetida quedaría oculta al descartar las cámaras repetidas), si una página contradice el número de
+     * páginas o de elementos que anunció la primera (el catálogo cambió mientras se descargaba) o si se
+     * reciben menos elementos de los anunciados.
      *
      * @param pages acceso a las páginas
      * @return las cámaras (sin fecha de publicación)
-     * @throws IOException si una página no es JSON válido, el catálogo está incompleto o no tiene ninguna cámara utilizable
+     * @throws IOException si una página no es JSON válido, el catálogo está incompleto o no tiene ninguna
+     * cámara utilizable
      * @throws Exception si {@code pages} no puede abrir una página
      */
     public static Batch<Camera> euskadi(PageSource pages) throws Exception {
@@ -311,7 +332,9 @@ public final class RegionalParsers {
     }
 
     /**
-     * Comprueba que una página posterior a la primera anuncia el mismo catálogo: el mismo número de páginas y de elementos. Un dato que la página no indica no se compara.
+     * Comprueba que una página posterior a la primera anuncia el mismo catálogo: el mismo número de páginas y
+     * de elementos.
+     * Un dato que la página no indica no se compara.
      *
      * @param read      página leída
      * @param page      número de página
@@ -374,7 +397,9 @@ public final class RegionalParsers {
     }
 
     /**
-     * Una cámara del catálogo de Euskadi, o {@code null} si no tiene imagen que se pueda mostrar o carece de posición. La fuente no publica hacia qué sentido enfoca cada cámara.
+     * Una cámara del catálogo de Euskadi, o {@code null} si no tiene imagen que se pueda mostrar o carece de
+     * posición.
+     * La fuente no publica hacia qué sentido enfoca cada cámara.
      *
      * @param node elemento del catálogo
      * @return la cámara, o {@code null}
@@ -415,7 +440,9 @@ public final class RegionalParsers {
     }
 
     /**
-     * URL de imagen utilizable: absoluta, de un servidor que la sirve y, si es del Gobierno Vasco, en su dominio actual. Devuelve {@code null} si la cámara no tiene imagen que mostrar.
+     * URL de imagen utilizable: absoluta, de un servidor que la sirve y, si es del Gobierno Vasco, en su
+     * dominio actual.
+     * Devuelve {@code null} si la cámara no tiene imagen que mostrar.
      *
      * @param raw URL publicada
      * @return la URL utilizable, o {@code null}
@@ -435,7 +462,9 @@ public final class RegionalParsers {
     }
 
     /**
-     * Posición de una cámara de Euskadi. La fuente mezcla grados (latitud y longitud) y coordenadas UTM del huso 30 (ETRS89) en los mismos campos: en ese caso «latitude» es la coordenada norte y «longitude» la este.
+     * Posición de una cámara de Euskadi.
+     * La fuente mezcla grados (latitud y longitud) y coordenadas UTM del huso 30 (ETRS89) en los mismos
+     * campos: en ese caso «latitude» es la coordenada norte y «longitude» la este.
      *
      * @param latitude campo «latitude» (grados o coordenada norte UTM)
      * @param longitude campo «longitude» (grados o coordenada este UTM)
@@ -456,7 +485,8 @@ public final class RegionalParsers {
     }
 
     /**
-     * Convierte coordenadas UTM del hemisferio norte (elipsoide GRS80, el de ETRS89, prácticamente igual a WGS84) a latitud y longitud, con las series de Snyder (precisión inferior al milímetro en un huso).
+     * Convierte coordenadas UTM del hemisferio norte (elipsoide GRS80, el de ETRS89, prácticamente igual a
+     * WGS84) a latitud y longitud, con las series de Snyder (precisión inferior al milímetro en un huso).
      *
      * @param zone     huso UTM
      * @param easting  coordenada este, en metros
@@ -510,7 +540,9 @@ public final class RegionalParsers {
     }
 
     /**
-     * Nombre de carretera de una fuente autonómica con el formato de la DGT: «N - 637» → «N-637», «A8» → «A-8» y las radiales en romanos, «N-1» → «N-I», para que coincidan con las cámaras y las incidencias de la DGT.
+     * Nombre de carretera de una fuente autonómica con el formato de la DGT: «N - 637» → «N-637», «A8» →
+     * «A-8» y las radiales en romanos, «N-1» → «N-I», para que coincidan con las cámaras y las incidencias de
+     * la DGT.
      *
      * @param raw nombre publicado
      * @return el nombre con el formato de la DGT

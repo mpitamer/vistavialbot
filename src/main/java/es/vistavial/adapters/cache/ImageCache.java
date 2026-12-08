@@ -29,14 +29,22 @@ import javax.imageio.ImageIO;
  * <p>Objetivo: mostrar siempre la imagen más reciente que publica la DGT sin saturar sus servidores.
  *
  * <ul>
- *   <li>Durante {@code freshSeconds} (10 s por defecto) una imagen se reutiliza sin preguntar al servidor. Basta para que muchos usuarios que piden la misma cámara a la vez provoquen una sola petición.</li>
- *   <li>Pasado ese tiempo no se vuelve a descargar: se pregunta al servidor si ha cambiado ({@code If-Modified-Since} e {@code If-None-Match}). Si no ha cambiado responde 304, sin imagen, y lo atiende la red de distribución de la DGT; solo cuando hay una imagen nueva se descarga.</li>
+ * <li>Durante {@code freshSeconds} (10 s por defecto) una imagen se reutiliza sin preguntar al servidor.
+ * Basta para que muchos usuarios que piden la misma cámara a la vez provoquen una sola petición.</li>
+ * <li>Pasado ese tiempo no se vuelve a descargar: se pregunta al servidor si ha cambiado
+ * ({@code If-Modified-Since} e {@code If-None-Match}).
+ * Si no ha cambiado responde 304, sin imagen, y lo atiende la red de distribución de la DGT; solo cuando hay
+ * una imagen nueva se descarga.</li>
  *   <li>El botón «Actualizar» siempre pregunta al servidor (como mucho una vez cada 3 s por cámara).</li>
- *   <li>Si el servidor falla, se sigue mostrando la última imagen durante 10 min; el pie de foto indica su hora real.</li>
- *   <li>Nunca se retrocede: si el servidor entrega una imagen anterior a la guardada (ocurre con su red de distribución), se sigue mostrando la más reciente.</li>
+ * <li>Si el servidor falla, se sigue mostrando la última imagen durante 10 min; el pie de foto indica su hora
+ * real.</li>
+ * <li>Nunca se retrocede: si el servidor entrega una imagen anterior a la guardada (ocurre con su red de
+ * distribución), se sigue mostrando la más reciente.</li>
  * </ul>
  *
- * <p>Las imágenes se validan (formato legible y no completamente negras) y se convierten a JPEG si llegan en otro formato. Una imagen que no cambia conserva el mismo array de bytes, de modo que Telegram la reenvía sin subirla.
+ * <p>Las imágenes se validan (formato legible y no completamente negras) y se convierten a JPEG si llegan en
+ * otro formato.
+ * Una imagen que no cambia conserva el mismo array de bytes, de modo que Telegram la reenvía sin subirla.
  */
 public final class ImageCache implements ImageProvider {
 
@@ -59,7 +67,8 @@ public final class ImageCache implements ImageProvider {
      * Imagen en caché, con los datos para preguntar al servidor si ha cambiado.
      *
      * @param snapshot     imagen ya validada
-     * @param digest       huella SHA-256 de los bytes recibidos, para reconocer una imagen idéntica aunque el servidor la envíe completa
+     * @param digest       huella SHA-256 de los bytes recibidos, para reconocer una imagen idéntica aunque el
+     * servidor la envíe completa
      * @param lastModified validador {@code Last-Modified} de la última respuesta, o {@code null}
      * @param etag         validador {@code ETag} de la última respuesta, o {@code null}
      * @param checkedAt    última comprobación correcta con el servidor (milisegundos)
@@ -140,7 +149,8 @@ public final class ImageCache implements ImageProvider {
                 return revalidate(camera, cached, now);
             } catch (IOException e) {
                 if (cached != null && age < STALE_ON_ERROR_MILLIS) {
-                    // Misma imagen (mismo array, para reenviarla sin subirla), marcada como respaldo para que el pie de foto indique que no se ha podido actualizar.
+                    // Misma imagen (mismo array, para reenviarla sin subirla), marcada como respaldo para que
+                    // el pie de foto indique que no se ha podido actualizar.
                     return new Snapshot(cached.snapshot.jpeg(), cached.snapshot.capturedAt(), true);
                 }
                 throw e;
@@ -149,7 +159,8 @@ public final class ImageCache implements ImageProvider {
     }
 
     /**
-     * Pide la imagen al servidor de la cámara, condicionada a la copia en caché si la hay, y guarda el resultado.
+     * Pide la imagen al servidor de la cámara, condicionada a la copia en caché si la hay, y guarda el
+     * resultado.
      *
      * @param camera cámara
      * @param cached copia en caché, o {@code null}
@@ -171,12 +182,16 @@ public final class ImageCache implements ImageProvider {
             return cached.snapshot;
         }
         if (cached != null && isOlder(response.lastModified(), cached.snapshot.capturedAt(), now)) {
-            // La red de distribución de la DGT a veces sirve, desde otro nodo, una copia anterior a la que ya se tiene. Se conserva la más reciente (con sus validadores) en lugar de retroceder.
+            // La red de distribución de la DGT a veces sirve, desde otro nodo, una copia anterior a la que ya
+            // se tiene.
+            // Se conserva la más reciente (con sus validadores) en lugar de retroceder.
             store(camera.id(), new Entry(cached.snapshot, cached.digest, cached.lastModified, cached.etag,
                     now));
             return cached.snapshot;
         }
-        // 200: se decide por el contenido, nunca por la fecha. Dos imágenes distintas pueden compartir «Last-Modified» (precisión de segundos) y una respuesta puede llegar sin cabeceras.
+        // 200: se decide por el contenido, nunca por la fecha.
+        // Dos imágenes distintas pueden compartir «Last-Modified» (precisión de segundos) y una respuesta
+        // puede llegar sin cabeceras.
         byte[] digest = sha256(response.body());
         Snapshot snapshot = cached != null && Arrays.equals(digest, cached.digest)
                 ? cached.snapshot
@@ -204,7 +219,8 @@ public final class ImageCache implements ImageProvider {
     }
 
     /**
-     * Decodifica una imagen comprobando antes sus dimensiones: un archivo pequeño puede declarar una imagen enorme que, al decodificarla, ocuparía cientos de megabytes de memoria.
+     * Decodifica una imagen comprobando antes sus dimensiones: un archivo pequeño puede declarar una imagen
+     * enorme que, al decodificarla, ocuparía cientos de megabytes de memoria.
      *
      * @param raw bytes recibidos
      * @return la imagen decodificada
@@ -246,7 +262,9 @@ public final class ImageCache implements ImageProvider {
     /**
      * Indica si una respuesta trae una imagen anterior a la que ya se muestra y debe descartarse.
      *
-     * <p>Solo se descarta mientras la imagen guardada tenga menos de {@link #MAX_HOLD_MILLIS}: si la cámara cambiara de reloj o se reiniciara con fechas anteriores, a partir de ahí se vuelve a aceptar lo que publique el servidor y la cámara no se queda congelada.
+     * <p>Solo se descarta mientras la imagen guardada tenga menos de {@link #MAX_HOLD_MILLIS}: si la cámara
+     * cambiara de reloj o se reiniciara con fechas anteriores, a partir de ahí se vuelve a aceptar lo que
+     * publique el servidor y la cámara no se queda congelada.
      *
      * @param lastModified cabecera {@code Last-Modified} de la respuesta, o {@code null}
      * @param shown        hora de la imagen guardada, o {@code null}
@@ -294,7 +312,8 @@ public final class ImageCache implements ImageProvider {
     }
 
     /**
-     * Recodifica en JPEG una imagen recibida en otro formato (PNG, GIF…), que es el que admite Telegram como foto.
+     * Recodifica en JPEG una imagen recibida en otro formato (PNG, GIF…), que es el que admite Telegram como
+     * foto.
      *
      * @param picture imagen decodificada
      * @return la imagen en JPEG

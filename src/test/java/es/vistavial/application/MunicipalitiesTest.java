@@ -34,7 +34,8 @@ class MunicipalitiesTest {
     }
 
     /**
-     * Sin distinguir mayúsculas, tildes, guiones ni apóstrofos, con el artículo opcional y en cualquiera de las lenguas oficiales.
+     * Sin distinguir mayúsculas, tildes, guiones ni apóstrofos, con el artículo opcional y en cualquiera de
+     * las lenguas oficiales.
      */
     @ParameterizedTest
     @CsvSource(delimiter = ';', value = {

@@ -33,7 +33,8 @@ class DatabaseBackupsTest {
     }
 
     /**
-     * Una copia al día con todos los datos (también los que aún están en el WAL), ninguna más el mismo día, y solo se conservan las más recientes; los demás ficheros de la carpeta no se tocan.
+     * Una copia al día con todos los datos (también los que aún están en el WAL), ninguna más el mismo día, y
+     * solo se conservan las más recientes; los demás ficheros de la carpeta no se tocan.
      */
     @Test
     void keepsOneCopyPerDayAndRotatesThem() throws Exception {
@@ -62,7 +63,8 @@ class DatabaseBackupsTest {
     }
 
     /**
-     * Un fichero vacío, o una base SQLite que no es del bot, con el nombre de la copia de hoy no cuenta como copia: se aparta y se rehace, y la copia buena anterior solo se borra cuando ya hay una válida de hoy.
+     * Un fichero vacío, o una base SQLite que no es del bot, con el nombre de la copia de hoy no cuenta como
+     * copia: se aparta y se rehace, y la copia buena anterior solo se borra cuando ya hay una válida de hoy.
      */
     @Test
     void replacesAnInvalidCopyOfTodayBeforeRotating() throws Exception {
@@ -98,7 +100,8 @@ class DatabaseBackupsTest {
     }
 
     /**
-     * No cuentan como copia un fichero que no existe, uno con contenido que no es SQLite ni una base del bot con las páginas dañadas, aunque conserve la cabecera.
+     * No cuentan como copia un fichero que no existe, uno con contenido que no es SQLite ni una base del bot
+     * con las páginas dañadas, aunque conserve la cabecera.
      */
     @Test
     void rejectsFilesThatAreNotIntactDatabases() throws Exception {

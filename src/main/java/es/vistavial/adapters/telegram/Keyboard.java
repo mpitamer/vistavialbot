@@ -16,9 +16,14 @@ import java.util.function.UnaryOperator;
 /**
  * Constructor de teclados en línea ({@code inline_keyboard}).
  *
- * <p>Cada botón lleva una acción con el prefijo de versión {@link #VERSION}; así los botones de mensajes antiguos se reconocen y no provocan errores tras una actualización del bot. Telegram limita {@code callback_data} a 64 bytes.
+ * <p>Cada botón lleva una acción con el prefijo de versión {@link #VERSION}; así los botones de mensajes
+ * antiguos se reconocen y no provocan errores tras una actualización del bot.
+ * Telegram limita {@code callback_data} a 64 bytes.
  *
- * <p>Telegram recorta el texto de los botones que no caben («Ruta entre dos punt…»). Para evitarlo, al generar el teclado se estima el ancho de cada texto y, si una fila no cabe en un móvil estrecho, se reparte en más filas (ver {@link #fits}). Las filas marcadas con {@link #together()} se respetan siempre.
+ * <p>Telegram recorta el texto de los botones que no caben («Ruta entre dos punt…»).
+ * Para evitarlo, al generar el teclado se estima el ancho de cada texto y, si una fila no cabe en un móvil
+ * estrecho, se reparte en más filas (ver {@link #fits}).
+ * Las filas marcadas con {@link #together()} se respetan siempre.
  */
 public final class Keyboard {
 
@@ -47,7 +52,11 @@ public final class Keyboard {
     }
 
     /**
-     * Ancho disponible para el texto de un botón, en unidades de {@link #width} (aprox. una letra), según cuántos botones comparten la fila. Calibrado con un móvil en el que «🛣️ Ruta entre dos puntos» (21) no cabía en media fila, «Página 1 de 3» (10,7) no cabía en un tercio y «🚨 Avisos de cortes y accidentes: no» (31) apenas cabía en una fila entera, con margen para pantallas más estrechas.
+     * Ancho disponible para el texto de un botón, en unidades de {@link #width} (aprox. una letra), según
+     * cuántos botones comparten la fila.
+     * Calibrado con un móvil en el que «🛣️ Ruta entre dos puntos» (21) no cabía en media fila, «Página 1 de
+     * 3» (10,7) no cabía en un tercio y «🚨 Avisos de cortes y accidentes: no» (31) apenas cabía en una fila
+     * entera, con margen para pantallas más estrechas.
      *
      * @param columns botones de la fila
      * @return el ancho disponible por botón
@@ -62,7 +71,8 @@ public final class Keyboard {
     }
 
     /**
-     * Ancho aproximado de un texto: los emojis ocupan como dos letras; los espacios y signos estrechos, media.
+     * Ancho aproximado de un texto: los emojis ocupan como dos letras; los espacios y signos estrechos,
+     * media.
      *
      * @param text texto del botón
      * @return el ancho aproximado
@@ -99,7 +109,9 @@ public final class Keyboard {
     }
 
     /**
-     * Reparte una fila que no cabe en el menor número de filas equilibradas en las que sí cabe, manteniendo el orden. Si un texto no cabe ni solo en su fila, queda en una fila propia (Telegram lo recortará).
+     * Reparte una fila que no cabe en el menor número de filas equilibradas en las que sí cabe, manteniendo
+     * el orden.
+     * Si un texto no cabe ni solo en su fila, queda en una fila propia (Telegram lo recortará).
      *
      * @param labels textos de la fila
      * @return las filas resultantes, como posiciones de los botones
@@ -171,7 +183,8 @@ public final class Keyboard {
     }
 
     /**
-     * Marca la última fila para que nunca se reparta, aunque no quepa (por ejemplo, un favorito con sus botones ✏️ y 🗑: separarlos haría dudar de a qué favorito corresponden).
+     * Marca la última fila para que nunca se reparta, aunque no quepa (por ejemplo, un favorito con sus
+     * botones ✏️ y 🗑: separarlos haría dudar de a qué favorito corresponden).
      *
      * @return este teclado, para encadenar llamadas
      */
@@ -250,7 +263,8 @@ public final class Keyboard {
     }
 
     /**
-     * Representación JSON para {@code reply_markup}, con el texto de cada botón transformado por {@code label}.
+     * Representación JSON para {@code reply_markup}, con el texto de cada botón transformado por
+     * {@code label}.
      *
      * @param label transformación del texto de cada botón (p. ej. quitar emojis en lectura simplificada)
      * @return el objeto que se serializa como {@code reply_markup}

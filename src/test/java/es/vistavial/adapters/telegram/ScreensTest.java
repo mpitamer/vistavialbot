@@ -15,7 +15,8 @@ import org.junit.jupiter.api.Test;
 class ScreensTest {
 
     /**
-     * Cada prefijo de botón pertenece a un solo grupo, y ninguno a «pax», que atiende {@link BotController}: así el orden en que se pregunta a los grupos no cambia qué pantalla responde.
+     * Cada prefijo de botón pertenece a un solo grupo, y ninguno a «pax», que atiende {@link BotController}:
+     * así el orden en que se pregunta a los grupos no cambia qué pantalla responde.
      */
     @Test
     void everyButtonPrefixBelongsToOneGroup() {

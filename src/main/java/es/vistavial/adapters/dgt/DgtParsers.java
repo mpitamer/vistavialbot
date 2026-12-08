@@ -50,7 +50,8 @@ public final class DgtParsers {
     }
 
     /**
-     * Coordenadas de la fila dentro del ámbito indicado ({@code ""} o {@code "from."}), o {@code null} si faltan.
+     * Coordenadas de la fila dentro del ámbito indicado ({@code ""} o {@code "from."}), o {@code null} si
+     * faltan.
      *
      * @param r fila
      * @param scope prefijo del ámbito
@@ -114,7 +115,8 @@ public final class DgtParsers {
     }
 
     /**
-     * Mensajes de los paneles ({@code VmsPublication/datex2_v37.xml}), uno por panel: las líneas sin texto se omiten, así que un panel apagado queda con el mensaje vacío.
+     * Mensajes de los paneles ({@code VmsPublication/datex2_v37.xml}), uno por panel: las líneas sin texto se
+     * omiten, así que un panel apagado queda con el mensaje vacío.
      *
      * @param in contenido XML
      * @return los mensajes y la fecha de publicación
@@ -135,8 +137,10 @@ public final class DgtParsers {
     /**
      * Resultado de interpretar una {@code situation}.
      *
-     * @param incidents incidencias vigentes (una por carretera afectada); vacía si la situación está suspendida, aún no ha empezado o ya terminó
-     * @param valid     la situación tiene identificador y se pudo interpretar; distingue «sin incidencias vigentes» (un parte válido) de «documento ilegible» (un error)
+     * @param incidents incidencias vigentes (una por carretera afectada); vacía si la situación está
+     * suspendida, aún no ha empezado o ya terminó
+     * @param valid     la situación tiene identificador y se pudo interpretar; distingue «sin incidencias
+     * vigentes» (un parte válido) de «documento ilegible» (un error)
      */
     record Situation(List<Incident> incidents, boolean valid) {
     }
@@ -144,12 +148,16 @@ public final class DgtParsers {
     /**
      * Incidencias ({@code SituationPublication/datex2_v37.xml}) vigentes en {@code now}.
      *
-     * <p>La vigencia se decide <b>registro a registro</b> ({@code situationRecord}): una situación puede reunir un registro ya terminado y otro abierto, y solo los vigentes cuentan para el tramo, los detalles, la gravedad y el horario. Un parte en el que ninguna situación está vigente es válido y devuelve una lista vacía.
+     * <p>La vigencia se decide <b>registro a registro</b> ({@code situationRecord}): una situación puede
+     * reunir un registro ya terminado y otro abierto, y solo los vigentes cuentan para el tramo, los
+     * detalles, la gravedad y el horario.
+     * Un parte en el que ninguna situación está vigente es válido y devuelve una lista vacía.
      *
      * @param in contenido XML
      * @param now instante con el que se decide la vigencia
      * @return las incidencias vigentes y la fecha de publicación
-     * @throws XMLStreamException si el documento no es una publicación de situaciones o ninguna situación se puede interpretar
+     * @throws XMLStreamException si el documento no es una publicación de situaciones o ninguna situación se
+     * puede interpretar
      */
     public static Batch<Incident> incidents(InputStream in, Instant now) throws XMLStreamException {
         var batch = DatexReader.read(in, "situation", "situationRecord", "SituationPublication",
@@ -180,9 +188,17 @@ public final class DgtParsers {
     /**
      * Convierte una {@code situation} en incidencias a partir de sus registros vigentes.
      *
-     * <p>Los registros que describen <b>el mismo tramo</b> (misma carretera y sentido, y PK solapados o a menos de {@link #SAME_SECTION_GAP_KM}) se reúnen en una incidencia: detalles de todos, gravedad máxima, horario más amplio. Los que describen tramos distintos, aunque sean de la misma carretera, dan incidencias separadas, cada una con su propia ubicación: reunir un tramo en el PK 10 y otro en el 80 dejaría sin aviso a quien está en el 80, y rellenar el hueco declararía afectados kilómetros sin evidencia.
+     * <p>Los registros que describen <b>el mismo tramo</b> (misma carretera y sentido, y PK solapados o a
+     * menos de {@link #SAME_SECTION_GAP_KM}) se reúnen en una incidencia: detalles de todos, gravedad máxima,
+     * horario más amplio.
+     * Los que describen tramos distintos, aunque sean de la misma carretera, dan incidencias separadas, cada
+     * una con su propia ubicación: reunir un tramo en el PK 10 y otro en el 80 dejaría sin aviso a quien está
+     * en el 80, y rellenar el hueco declararía afectados kilómetros sin evidencia.
      *
-     * <p>El identificador de cada incidencia es {@code situación/registro}, con el registro de menor identificador del tramo: no depende del orden del XML ni de que la situación tenga otros tramos, de modo que los avisos ya enviados se siguen reconociendo aunque aparezcan o desaparezcan tramos hermanos. Los registros sin identificador usan uno de respaldo ({@link #fallbackId}).
+     * <p>El identificador de cada incidencia es {@code situación/registro}, con el registro de menor
+     * identificador del tramo: no depende del orden del XML ni de que la situación tenga otros tramos, de
+     * modo que los avisos ya enviados se siguen reconociendo aunque aparezcan o desaparezcan tramos hermanos.
+     * Los registros sin identificador usan uno de respaldo ({@link #fallbackId}).
      *
      * @param r fila de la {@code situation}, con un {@code situationRecord} por subfila
      * @param now instante con el que se decide la vigencia
@@ -219,7 +235,8 @@ public final class DgtParsers {
     }
 
     /**
-     * Agrupa los registros por tramo: misma carretera y sentido, y PK solapados o casi contiguos. Los registros sin PK forman cada uno su propio tramo.
+     * Agrupa los registros por tramo: misma carretera y sentido, y PK solapados o casi contiguos.
+     * Los registros sin PK forman cada uno su propio tramo.
      *
      * @param parts registros vigentes de la situación
      * @return los tramos, cada uno con sus registros
@@ -250,7 +267,12 @@ public final class DgtParsers {
     }
 
     /**
-     * Identidad de respaldo de un registro que no publica su identificador: carretera, sentido y PK inicial (o, sin PK, la posición redondeada), por ejemplo {@code A6:UP:10.0}. No depende del orden del documento ni de los demás tramos, así que dos tramos sin identificador no comparten clave de aviso. Si el PK de ese tramo cambia entre un parte y otro, se considera una incidencia nueva (la fuente no da otra forma de saber que es la misma).
+     * Identidad de respaldo de un registro que no publica su identificador: carretera, sentido y PK inicial
+     * (o, sin PK, la posición redondeada), por ejemplo {@code A6:UP:10.0}.
+     * No depende del orden del documento ni de los demás tramos, así que dos tramos sin identificador no
+     * comparten clave de aviso.
+     * Si el PK de ese tramo cambia entre un parte y otro, se considera una incidencia nueva (la fuente no da
+     * otra forma de saber que es la misma).
      *
      * @param road carretera del tramo
      * @param direction sentido del tramo
@@ -285,7 +307,8 @@ public final class DgtParsers {
     }
 
     /**
-     * Indica si un registro está vigente en {@code now}: no está suspendido, ya empezó y no ha terminado. Un registro sin fecha de fin sigue vigente.
+     * Indica si un registro está vigente en {@code now}: no está suspendido, ya empezó y no ha terminado.
+     * Un registro sin fecha de fin sigue vigente.
      *
      * @param record registro
      * @param now instante de referencia
@@ -314,7 +337,9 @@ public final class DgtParsers {
     }
 
     /**
-     * Reúne en una incidencia los registros vigentes de un mismo tramo. El tramo va del PK menor al mayor de todos sus registros, con la posición publicada en cada extremo; los detalles, la gravedad y el comentario son los de todos.
+     * Reúne en una incidencia los registros vigentes de un mismo tramo.
+     * El tramo va del PK menor al mayor de todos sus registros, con la posición publicada en cada extremo;
+     * los detalles, la gravedad y el comentario son los de todos.
      *
      * @param id        identificador de la incidencia
      * @param section   registros del tramo, al menos uno, ordenados por PK
@@ -343,7 +368,8 @@ public final class DgtParsers {
     }
 
     /**
-     * Naturaleza de las incidencias de un tramo: los campos de {@link #DETAIL_FIELDS} de todos sus registros o, si no hay ninguno útil, sus causas.
+     * Naturaleza de las incidencias de un tramo: los campos de {@link #DETAIL_FIELDS} de todos sus registros
+     * o, si no hay ninguno útil, sus causas.
      *
      * @param records registros del tramo
      * @return los códigos DATEX II, sin repetir y en orden de aparición
@@ -383,7 +409,8 @@ public final class DgtParsers {
     }
 
     /**
-     * Puntos de los registros que publican a la vez PK y posición, en el orden en que aparecen: los de origen ({@code from.}), destino ({@code to.}) y sin ámbito de cada registro.
+     * Puntos de los registros que publican a la vez PK y posición, en el orden en que aparecen: los de origen
+     * ({@code from.}), destino ({@code to.}) y sin ámbito de cada registro.
      *
      * @param records registros del tramo
      * @return los puntos
@@ -403,7 +430,8 @@ public final class DgtParsers {
     }
 
     /**
-     * Extremos del tramo: la posición del PK menor y la del mayor entre todos los puntos publicados. Si ningún PK tiene posición, la posición publicada del primer registro y los PK del tramo.
+     * Extremos del tramo: la posición del PK menor y la del mayor entre todos los puntos publicados.
+     * Si ningún PK tiene posición, la posición publicada del primer registro y los PK del tramo.
      *
      * @param section tramo, ordenado por PK
      * @param records registros del tramo

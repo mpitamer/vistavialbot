@@ -8,9 +8,13 @@ import java.util.Optional;
 import java.util.Set;
 
 /**
- * Comunidades en las que la DGT no gestiona el tráfico: allí los datos proceden de sus propios organismos y algunas funciones no se comportan igual que en el resto de España.
+ * Comunidades en las que la DGT no gestiona el tráfico: allí los datos proceden de sus propios organismos y
+ * algunas funciones no se comportan igual que en el resto de España.
  *
- * <p>Los límites son polígonos simplificados (unos pocos kilómetros de precisión), suficientes para decidir qué aviso informativo se muestra. Se comprueban, entre otras, ciudades a ambos lados de cada límite: Fraga, Perpiñán, Andorra la Vella, Castro Urdiales, Miranda de Ebro, Logroño o Altsasu quedan fuera.
+ * <p>Los límites son polígonos simplificados (unos pocos kilómetros de precisión), suficientes para decidir
+ * qué aviso informativo se muestra.
+ * Se comprueban, entre otras, ciudades a ambos lados de cada límite: Fraga, Perpiñán, Andorra la Vella,
+ * Castro Urdiales, Miranda de Ebro, Logroño o Altsasu quedan fuera.
  */
 public enum Region {
     /** Cataluña: Servei Català de Trànsit. */
@@ -35,7 +39,8 @@ public enum Region {
     /**
      * Asocia las provincias y el límite de la comunidad.
      *
-     * @param provinces nombres de sus provincias, sin tildes y en minúsculas, en castellano y en la lengua cooficial
+     * @param provinces nombres de sus provincias, sin tildes y en minúsculas, en castellano y en la lengua
+     * cooficial
      * @param polygon vértices del límite simplificado: longitud y latitud alternadas
      */
     Region(Set<String> provinces, double... polygon) {
@@ -78,7 +83,8 @@ public enum Region {
     }
 
     /**
-     * Indica si el punto está dentro del límite (algoritmo del rayo: cuenta los lados que cruza hacia el este).
+     * Indica si el punto está dentro del límite (algoritmo del rayo: cuenta los lados que cruza hacia el
+     * este).
      *
      * @param p punto
      * @return {@code true} si el punto está dentro

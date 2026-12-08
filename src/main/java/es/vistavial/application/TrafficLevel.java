@@ -11,7 +11,8 @@ import java.time.Instant;
 import java.util.Collection;
 
 /**
- * Semáforo que resume las incidencias de una zona. Cada nivel combina color, icono y texto para no depender solo del color.
+ * Semáforo que resume las incidencias de una zona.
+ * Cada nivel combina color, icono y texto para no depender solo del color.
  */
 public enum TrafficLevel {
     /** Todavía no se ha descargado ningún parte de incidencias. */

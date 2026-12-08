@@ -21,7 +21,11 @@ import java.util.stream.Collectors;
 /**
  * Configuración de la aplicación.
  *
- * <p>Se lee de {@code config/application.properties} (junto al JAR o en el directorio de trabajo). Las claves del fichero, y las de {@link #ENVIRONMENT_KEYS} aunque falten en él (como en Docker, donde no hay fichero), pueden sobrescribirse con una variable de entorno en mayúsculas y con guiones bajos: {@code search.radius.km} → {@code SEARCH_RADIUS_KM}. El token se acepta de la variable {@code TELEGRAM_BOT_TOKEN} o de la clave del mismo nombre en el fichero.
+ * <p>Se lee de {@code config/application.properties} (junto al JAR o en el directorio de trabajo).
+ * Las claves del fichero, y las de {@link #ENVIRONMENT_KEYS} aunque falten en él (como en Docker, donde no
+ * hay fichero), pueden sobrescribirse con una variable de entorno en mayúsculas y con guiones bajos:
+ * {@code search.radius.km} → {@code SEARCH_RADIUS_KM}.
+ * El token se acepta de la variable {@code TELEGRAM_BOT_TOKEN} o de la clave del mismo nombre en el fichero.
  */
 public final class Config {
 
@@ -29,7 +33,8 @@ public final class Config {
     public static final String TOKEN = "TELEGRAM_BOT_TOKEN";
 
     /**
-     * Claves que se aceptan de las variables de entorno aunque no estén en el fichero: las documentadas en {@code config/application.properties.example} y las de las copias de seguridad y del webhook.
+     * Claves que se aceptan de las variables de entorno aunque no estén en el fichero: las documentadas en
+     * {@code config/application.properties.example} y las de las copias de seguridad y del webhook.
      */
     static final List<String> ENVIRONMENT_KEYS = List.of("admin.chat.ids", "db.path", "language",
             "search.radius.km", "search.count", "images.ttl.seconds", "cameras.refresh.seconds",
@@ -60,7 +65,8 @@ public final class Config {
      * Carga la configuración buscando el fichero en {@code candidates} por orden.
      *
      * @param env variables de entorno
-     * @param candidates carpetas en las que se busca {@code config/application.properties}, por orden de preferencia (la primera es la carpeta base si no se encuentra el fichero)
+     * @param candidates carpetas en las que se busca {@code config/application.properties}, por orden de
+     * preferencia (la primera es la carpeta base si no se encuentra el fichero)
      * @return la configuración
      * @throws IOException si el fichero existe pero no se puede leer
      */
@@ -79,7 +85,8 @@ public final class Config {
     }
 
     /**
-     * Aplica las variables de entorno sobre las propiedades del fichero: las claves presentes en el fichero, las principales aunque no lo estén, y el token.
+     * Aplica las variables de entorno sobre las propiedades del fichero: las claves presentes en el fichero,
+     * las principales aunque no lo estén, y el token.
      *
      * @param properties propiedades del fichero
      * @param env variables de entorno
@@ -159,7 +166,8 @@ public final class Config {
      * @param min mínimo admitido
      * @param max máximo admitido
      * @return el valor
-     * @throws IllegalArgumentException si no es un número o está fuera de {@code [min, max]}: un error de configuración debe detener el arranque con un mensaje claro, no ignorarse
+     * @throws IllegalArgumentException si no es un número o está fuera de {@code [min, max]}: un error de
+     * configuración debe detener el arranque con un mensaje claro, no ignorarse
      */
     public int integer(String key, int defaultValue, int min, int max) {
         String raw = values.getProperty(key);

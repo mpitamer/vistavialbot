@@ -110,7 +110,8 @@ class BotControllerTest {
     }
 
     /**
-     * Comprueba que todos los textos aparecen y en ese orden; un simple {@code indexOf(a) < indexOf(b)} daría por buena una lista en la que falta {@code a}.
+     * Comprueba que todos los textos aparecen y en ese orden; un simple {@code indexOf(a) < indexOf(b)} daría
+     * por buena una lista en la que falta {@code a}.
      */
     private static void assertInOrder(String text, String... parts) {
         int from = 0;
@@ -205,12 +206,15 @@ class BotControllerTest {
     }
 
     /**
-     * Una cámara a mitad de un corte largo lo muestra en su ficha, aunque el inicio del corte esté a más de 5 km; y una incidencia de su misma carretera cuyo tramo de PK la incluye, aunque no se publique su posición final.
+     * Una cámara a mitad de un corte largo lo muestra en su ficha, aunque el inicio del corte esté a más de 5
+     * km; y una incidencia de su misma carretera cuyo tramo de PK la incluye, aunque no se publique su
+     * posición final.
      */
     @Test
     void camerasShowIncidentsWhoseSectionCoversThem() {
         accept();
-        // Corte de la A-6 entre los PK 0 y 50: empieza junto a la cámara «a» (PK 10) y termina pasado la «e» (PK 60).
+        // Corte de la A-6 entre los PK 0 y 50: empieza junto a la cámara «a» (PK 10) y termina pasado la «e»
+        // (PK 60).
         var start = camera("x", 0, Direction.UP).point();
         var end = camera("y", 50, Direction.UP).point();
         traffic.incidents = List.of(new es.vistavial.domain.Incident("cut", "A-6", 0, 50, Direction.UP, start, "",
@@ -304,7 +308,10 @@ class BotControllerTest {
     }
 
     /**
-     * Desde «Cerca de mí» se marcan cámaras y se guardan en un grupo; los favoritos muestran el grupo plegado, que abre todas sus cámaras en un álbum. Un favorito se puede mover de grupo, los grupos se renombran (uniéndose si el nombre ya existe) y deshacer un grupo conserva sus favoritos.
+     * Desde «Cerca de mí» se marcan cámaras y se guardan en un grupo; los favoritos muestran el grupo
+     * plegado, que abre todas sus cámaras en un álbum.
+     * Un favorito se puede mover de grupo, los grupos se renombran (uniéndose si el nombre ya existe) y
+     * deshacer un grupo conserva sus favoritos.
      */
     @Test
     void savesNearbyCamerasInGroups() {
@@ -344,13 +351,15 @@ class BotControllerTest {
         assertTrue(screen().contains("<b>Trabajo</b> · 2 cámaras"), "Grupos unidos");
         assertEquals(1, users.groups(USER).size());
 
-        // «Deshacer grupo» de un mensaje antiguo conserva su comportamiento: los favoritos se quedan, sin grupo.
+        // «Deshacer grupo» de un mensaje antiguo conserva su comportamiento: los favoritos se quedan, sin
+        // grupo.
         long id = users.groups(USER).getFirst().id();
         press("fgd:" + id);
         assertTrue(users.groups(USER).isEmpty());
         assertEquals(2, users.favorites(USER).size(), "Deshacer el grupo conserva los favoritos");
 
-        // Empezar a mover un favorito y marcar después una cámara de la lista: se guarda la cámara marcada, y el favorito que se iba a mover no cambia de grupo.
+        // Empezar a mover un favorito y marcar después una cámara de la lista: se guarda la cámara marcada, y
+        // el favorito que se iba a mover no cambia de grupo.
         long second = users.favorites(USER).stream().filter(f -> f.label().contains("PK 20")).findFirst()
                 .orElseThrow().id();
         location(40.42, -3.70);
@@ -365,7 +374,9 @@ class BotControllerTest {
     }
 
     /**
-     * Al guardar en un grupo, el aviso dice cuántas cámaras, cuántas se movieron de otro grupo y cuántas ya no existían; un botón de una lista de cercanas anterior muestra la actual, y «Atrás» al escribir el nombre de un grupo vuelve a donde se estaba.
+     * Al guardar en un grupo, el aviso dice cuántas cámaras, cuántas se movieron de otro grupo y cuántas ya
+     * no existían; un botón de una lista de cercanas anterior muestra la actual, y «Atrás» al escribir el
+     * nombre de un grupo vuelve a donde se estaba.
      */
     @Test
     void groupScreensReportWhatWasSavedAndGoBackWhereTheyCameFrom() {
@@ -417,7 +428,9 @@ class BotControllerTest {
     }
 
     /**
-     * Una búsqueda por PK avisa solo si la cámara más próxima está a más de 500 m; una imagen no disponible ofrece reintentar, una cámara cercana y volver a su tramo (o a los tipos de vía si no tiene PK), en un mensaje nuevo si se venía de una foto.
+     * Una búsqueda por PK avisa solo si la cámara más próxima está a más de 500 m; una imagen no disponible
+     * ofrece reintentar, una cámara cercana y volver a su tramo (o a los tipos de vía si no tiene PK), en un
+     * mensaje nuevo si se venía de una foto.
      */
     @Test
     void explainsDistantSearchesAndUnavailableImages() {
@@ -448,7 +461,9 @@ class BotControllerTest {
     }
 
     /**
-     * Un botón de una versión anterior del teclado avisa y muestra el menú (o la bienvenida si no se ha aceptado el aviso de uso); pasado el límite de consultas por minuto, los botones solo responden con un aviso.
+     * Un botón de una versión anterior del teclado avisa y muestra el menú (o la bienvenida si no se ha
+     * aceptado el aviso de uso); pasado el límite de consultas por minuto, los botones solo responden con un
+     * aviso.
      */
     @Test
     void answersOutdatedAndThrottledButtons() {
@@ -479,8 +494,8 @@ class BotControllerTest {
     }
 
     /**
-     * La lista de favoritos vacía ofrece buscar cámaras; «Ver todas» aparece solo con más de un favorito, y los tramos se
-     * distinguen de las cámaras.
+     * La lista de favoritos vacía ofrece buscar cámaras; «Ver todas» aparece solo con más de un favorito, y
+     * los tramos se distinguen de las cámaras.
      */
     @Test
     void listsFavoritesWithTheirKinds() {
@@ -500,6 +515,20 @@ class BotControllerTest {
         assertTrue(api.lastScreen().buttons().stream().anyMatch(b -> b.startsWith("🛣️ A-6 · PK 0–50")), "Tramo");
     }
 
+    /** Con un registro de consultas, se anota quién pide qué, en orden; sin él, no se guarda nada. */
+    @Test
+    void recordsWhatEachUserAsksFor() {
+        var recorded = new ArrayList<String>();
+        bot.setActivityLog((at, user, username, request) -> recorded.add(user + " " + request));
+        accept();
+        send("A-6 km 20");
+        press("cam:a");
+        press("noop");
+        location(40.42, -3.70);
+        assertEquals(List.of(USER + " /start", USER + " Acepta el aviso de uso", USER + " «A-6 km 20»",
+                USER + " Cámara A-6 PK 10,0", USER + " Ubicación 40.420, -3.700"), recorded);
+    }
+
     /** Pulsa un botón con los datos tal cual, sin la versión actual del teclado. */
     private void pressRaw(String data) {
         update("callback_query", Map.of("id", "cb" + nextUpdate, "from", Map.of("id", USER),
@@ -507,7 +536,8 @@ class BotControllerTest {
     }
 
     /**
-     * Dentro de un grupo se puede borrar una sola cámara (el grupo sigue) o el grupo entero con sus favoritos, siempre con confirmación; «Cancelar» vuelve al grupo.
+     * Dentro de un grupo se puede borrar una sola cámara (el grupo sigue) o el grupo entero con sus
+     * favoritos, siempre con confirmación; «Cancelar» vuelve al grupo.
      */
     @Test
     void removesOneFavoriteOrAWholeGroup() {
@@ -542,7 +572,8 @@ class BotControllerTest {
     }
 
     /**
-     * Desde la ficha de una cámara se puede guardar en un grupo (nuevo o existente); «Atrás» vuelve a la cámara y, si ya era favorita de otro grupo, se mueve.
+     * Desde la ficha de una cámara se puede guardar en un grupo (nuevo o existente); «Atrás» vuelve a la
+     * cámara y, si ya era favorita de otro grupo, se mueve.
      */
     @Test
     void savesTheViewedCameraInAGroup() {
@@ -624,7 +655,8 @@ class BotControllerTest {
     }
 
     /**
-     * Crea una alerta con días sueltos y hora de botón, envía sus cámaras desde la lista y la borra; un botón de una alerta ya borrada vuelve a la lista.
+     * Crea una alerta con días sueltos y hora de botón, envía sus cámaras desde la lista y la borra; un botón
+     * de una alerta ya borrada vuelve a la lista.
      */
     @Test
     void managesAlertsFromTheirButtons() {
@@ -663,7 +695,8 @@ class BotControllerTest {
     }
 
     /**
-     * Con el carril del usuario ocupado, se admiten {@link BotController#MAX_QUEUED_PER_USER} pulsaciones en espera; las siguientes se descartan con una notificación, y las admitidas se atienden al quedar libre.
+     * Con el carril del usuario ocupado, se admiten {@link BotController#MAX_QUEUED_PER_USER} pulsaciones en
+     * espera; las siguientes se descartan con una notificación, y las admitidas se atienden al quedar libre.
      */
     @Test
     void discardsButtonsBeyondTheQueueLimit() throws Exception {
@@ -766,7 +799,9 @@ class BotControllerTest {
     }
 
     /**
-     * Un municipio, escrito sin más o tras {@code /cerca}, muestra lo que hay a su alrededor; si varios se llaman igual, se elige. La ubicación enviada después vuelve a ser «Cerca de ti».
+     * Un municipio, escrito sin más o tras {@code /cerca}, muestra lo que hay a su alrededor; si varios se
+     * llaman igual, se elige.
+     * La ubicación enviada después vuelve a ser «Cerca de ti».
      */
     @Test
     void showsWhatIsNearAMunicipality() {
@@ -803,7 +838,8 @@ class BotControllerTest {
     }
 
     /**
-     * En movimiento se pide confirmar el modo acompañante; tras confirmarlo se envía lo pedido y no se vuelve a preguntar en la misma ubicación en directo.
+     * En movimiento se pide confirmar el modo acompañante; tras confirmarlo se envía lo pedido y no se vuelve
+     * a preguntar en la misma ubicación en directo.
      */
     @Test
     void asksForPassengerConsentWhileMoving() {
@@ -852,7 +888,8 @@ class BotControllerTest {
     }
 
     /**
-     * Telegram guarda su copia de cada imagen inline por dirección: la dirección cambia cada 2 minutos para que no sirva una foto antigua.
+     * Telegram guarda su copia de cada imagen inline por dirección: la dirección cambia cada 2 minutos para
+     * que no sirva una foto antigua.
      */
     @Test
     void sharesCurrentImagesInline() {
@@ -1082,7 +1119,8 @@ class BotControllerTest {
     }
 
     /**
-     * Los botones de una lista anterior (álbum, guardar en un grupo) se reconocen como caducados en lugar de actuar sobre otra lista; y las acciones lentas confirman la pulsación antes de descargar las imágenes.
+     * Los botones de una lista anterior (álbum, guardar en un grupo) se reconocen como caducados en lugar de
+     * actuar sobre otra lista; y las acciones lentas confirman la pulsación antes de descargar las imágenes.
      */
     @Test
     void rejectsButtonsFromOlderListsAndAnswersSlowActionsFirst() {
@@ -1130,7 +1168,9 @@ class BotControllerTest {
     }
 
     /**
-     * El indicador «enviando foto…» viaja mientras se descargan las imágenes, pero siempre llega antes que la respuesta; si la imagen está en caché no se envía. Las imágenes de un álbum se descargan a la vez y conservan su orden.
+     * El indicador «enviando foto…» viaja mientras se descargan las imágenes, pero siempre llega antes que la
+     * respuesta; si la imagen está en caché no se envía.
+     * Las imágenes de un álbum se descargan a la vez y conservan su orden.
      */
     @Test
     void sendsTheIndicatorInParallelAndDownloadsAlbumsTogether() {
@@ -1198,7 +1238,9 @@ class BotControllerTest {
     }
 
     /**
-     * Una cámara sin punto kilométrico se guarda con PK 0, que no es su posición: sus avisos se buscan alrededor de la cámara, no junto al origen de la carretera. Las cámaras con PK siguen buscándose por carretera y PK.
+     * Una cámara sin punto kilométrico se guarda con PK 0, que no es su posición: sus avisos se buscan
+     * alrededor de la cámara, no junto al origen de la carretera.
+     * Las cámaras con PK siguen buscándose por carretera y PK.
      */
     @Test
     void favoriteCamerasWithoutKilometrePointUseTheirPosition() {
@@ -1223,7 +1265,9 @@ class BotControllerTest {
     }
 
     /**
-     * La antigüedad de los datos es la de la fuente de cada zona: si la del Servei Català de Trànsit lleva 40 minutos sin leerse, Barcelona aparece desactualizada aunque el parte de la DGT sea reciente, y Madrid no.
+     * La antigüedad de los datos es la de la fuente de cada zona: si la del Servei Català de Trànsit lleva 40
+     * minutos sin leerse, Barcelona aparece desactualizada aunque el parte de la DGT sea reciente, y Madrid
+     * no.
      */
     @Test
     void showsTheAgeOfEachRegionsOwnSource() {
@@ -1257,7 +1301,9 @@ class BotControllerTest {
     }
 
     /**
-     * En Cataluña y el País Vasco los datos son de sus organismos: «Cerca de mí», sus incidencias, los paneles y las cámaras explican qué funciona distinto del resto de España; en el resto de España no se muestra ningún aviso.
+     * En Cataluña y el País Vasco los datos son de sus organismos: «Cerca de mí», sus incidencias, los
+     * paneles y las cámaras explican qué funciona distinto del resto de España; en el resto de España no se
+     * muestra ningún aviso.
      */
     @Test
     void explainsCataloniaAndTheBasqueCountry() {
@@ -1320,7 +1366,9 @@ class BotControllerTest {
     }
 
     /**
-     * «Accidentes» lista solo los accidentes, del más reciente al más antiguo, con la distancia a su cámara más próxima; al pulsar uno cercano llega su foto con la ficha en el pie, y el álbum reúne las cámaras de la zona.
+     * «Accidentes» lista solo los accidentes, del más reciente al más antiguo, con la distancia a su cámara
+     * más próxima; al pulsar uno cercano llega su foto con la ficha en el pie, y el álbum reúne las cámaras
+     * de la zona.
      */
     @Test
     void showsEachAccidentWithItsClosestCamera() {
@@ -1356,7 +1404,9 @@ class BotControllerTest {
     }
 
     /**
-     * Si la imagen de la cámara de un accidente no está disponible, se muestra la ficha con «Reintentar» y las demás cámaras de la zona; si el usuario se desplaza, se le pregunta antes si viaja como acompañante.
+     * Si la imagen de la cámara de un accidente no está disponible, se muestra la ficha con «Reintentar» y
+     * las demás cámaras de la zona; si el usuario se desplaza, se le pregunta antes si viaja como
+     * acompañante.
      */
     @Test
     void handlesUnavailableImagesAndMovingUsersOnAccidents() {
@@ -1385,7 +1435,8 @@ class BotControllerTest {
     }
 
     /**
-     * Si la cámara más próxima está a más de 3 km, se muestra la ficha y se ofrece verla con su distancia; sin cámaras a menos de 10 km, solo la ficha.
+     * Si la cámara más próxima está a más de 3 km, se muestra la ficha y se ofrece verla con su distancia;
+     * sin cámaras a menos de 10 km, solo la ficha.
      */
     @Test
     void offersDistantCamerasOnlyOnRequest() {
@@ -1406,7 +1457,9 @@ class BotControllerTest {
     }
 
     /**
-     * {@code /accidentes} con una carretera, una provincia o un municipio va directo a esa lista; con un nombre desconocido, lo explica. También se buscan cerca de la ubicación enviada.
+     * {@code /accidentes} con una carretera, una provincia o un municipio va directo a esa lista; con un
+     * nombre desconocido, lo explica.
+     * También se buscan cerca de la ubicación enviada.
      */
     @Test
     void findsAccidentsByRoadProvinceTownAndLocation() {
@@ -1451,7 +1504,8 @@ class BotControllerTest {
     }
 
     /**
-     * Un accidente que obliga a cortar la carretera se clasifica como corte, pero sigue figurando entre los accidentes; las provincias con nombre doble se encuentran por cualquiera de los dos.
+     * Un accidente que obliga a cortar la carretera se clasifica como corte, pero sigue figurando entre los
+     * accidentes; las provincias con nombre doble se encuentran por cualquiera de los dos.
      */
     @Test
     void includesAccidentsThatClosedTheRoad() {
@@ -1491,7 +1545,8 @@ class BotControllerTest {
     }
 
     /**
-     * Elección de cámara: la de la carretera y el sentido afectados por PK (0 dentro del tramo), sin pasar a otra vía si la propia tiene cámaras cerca; y, si no las tiene, las de cualquier vía a su alrededor.
+     * Elección de cámara: la de la carretera y el sentido afectados por PK (0 dentro del tramo), sin pasar a
+     * otra vía si la propia tiene cámaras cerca; y, si no las tiene, las de cualquier vía a su alrededor.
      */
     @Test
     void choosesCamerasOnTheSameRoadAndDirection() {

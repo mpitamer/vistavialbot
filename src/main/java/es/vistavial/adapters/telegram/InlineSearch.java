@@ -18,12 +18,14 @@ import java.util.Map;
 import java.util.function.Predicate;
 
 /**
- * Modo inline ({@code @vistavialbot A-6 km 20} en cualquier chat): busca las cámaras de un PK para compartirlas.
+ * Modo inline ({@code @vistavialbot A-6 km 20} en cualquier chat): busca las cámaras de un PK para
+ * compartirlas.
  */
 final class InlineSearch extends ScreenGroup {
 
     /**
-     * Intervalo con el que cambia la versión de las direcciones de las imágenes, en segundos: el ritmo al que las cámaras de la DGT publican una foto nueva.
+     * Intervalo con el que cambia la versión de las direcciones de las imágenes, en segundos: el ritmo al que
+     * las cámaras de la DGT publican una foto nueva.
      */
     static final long IMAGE_VERSION_SECONDS = 120;
 
@@ -42,7 +44,10 @@ final class InlineSearch extends ScreenGroup {
     }
 
     /**
-     * Modo inline ({@code @vistavialbot A-6 km 20} en cualquier chat): devuelve hasta 10 cámaras para compartir. Si el usuario no aceptó el aviso de uso o debe confirmar el modo acompañante, se le invita a abrir el bot.
+     * Modo inline ({@code @vistavialbot A-6 km 20} en cualquier chat): devuelve hasta 10 cámaras para
+     * compartir.
+     * Si el usuario no aceptó el aviso de uso o debe confirmar el modo acompañante, se le invita a abrir el
+     * bot.
      *
      * @param q consulta inline ({@code inline_query}) recibida
      * @throws Exception si Telegram rechaza la respuesta o falla la red
@@ -69,7 +74,8 @@ final class InlineSearch extends ScreenGroup {
     }
 
     /**
-     * Segundos que Telegram puede guardar la respuesta. Los resultados dependen de si el usuario se desplaza: si se mueve o va de acompañante, no se guardan.
+     * Segundos que Telegram puede guardar la respuesta.
+     * Los resultados dependen de si el usuario se desplaza: si se mueve o va de acompañante, no se guardan.
      *
      * @param user usuario que consulta
      * @param now instante actual, en segundos Unix
@@ -94,7 +100,8 @@ final class InlineSearch extends ScreenGroup {
     }
 
     /**
-     * Fotos de las cámaras más próximas al PK pedido, como resultados del modo inline: hasta 10, del sentido pedido o, si no se indica, del preferido (y de ambos si no hay ninguna), igual que en el chat.
+     * Fotos de las cámaras más próximas al PK pedido, como resultados del modo inline: hasta 10, del sentido
+     * pedido o, si no se indica, del preferido (y de ambos si no hay ninguna), igual que en el chat.
      *
      * @param user usuario que consulta
      * @param prefs sus preferencias
@@ -123,7 +130,11 @@ final class InlineSearch extends ScreenGroup {
     }
 
     /**
-     * Dirección de la imagen con una versión que cambia cada {@link #IMAGE_VERSION_SECONDS}. En el modo inline es Telegram quien descarga la imagen, y guarda su copia por dirección: como la de cada cámara es siempre la misma, seguía sirviendo una foto de horas o días antes. Los servidores de las cámaras ignoran el parámetro y devuelven la imagen actual, y Telegram la vuelve a pedir en cuanto cambia la versión.
+     * Dirección de la imagen con una versión que cambia cada {@link #IMAGE_VERSION_SECONDS}.
+     * En el modo inline es Telegram quien descarga la imagen, y guarda su copia por dirección: como la de
+     * cada cámara es siempre la misma, seguía sirviendo una foto de horas o días antes.
+     * Los servidores de las cámaras ignoran el parámetro y devuelven la imagen actual, y Telegram la vuelve a
+     * pedir en cuanto cambia la versión.
      *
      * @param url dirección de la imagen de la cámara
      * @param now instante actual, en segundos Unix

@@ -35,7 +35,9 @@ final class MenuScreens extends ScreenGroup {
     }
 
     /**
-     * Menú principal con el estado de los datos. El botón «Accidentes» indica cuántos hay vigentes en toda España ({@link Incident#accident}); contarlos recorre el parte entero, lo que es barato con el tamaño de un parte.
+     * Menú principal con el estado de los datos.
+     * El botón «Accidentes» indica cuántos hay vigentes en toda España ({@link Incident#accident}); contarlos
+     * recorre el parte entero, lo que es barato con el tamaño de un parte.
      *
      * @param ctx contexto de la acción
      * @throws Exception si Telegram rechaza el envío o falla la red
@@ -91,7 +93,8 @@ final class MenuScreens extends ScreenGroup {
     }
 
     /**
-     * El usuario se desplaza: antes de enviar imágenes se le pide que confirme que viaja como acompañante. Si lo confirma, se ejecuta {@code pendingAction} (la acción que había pedido).
+     * El usuario se desplaza: antes de enviar imágenes se le pide que confirme que viaja como acompañante.
+     * Si lo confirma, se ejecuta {@code pendingAction} (la acción que había pedido).
      *
      * @param ctx contexto de la acción
      * @param pendingAction acción que se ejecuta si confirma

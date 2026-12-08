@@ -66,7 +66,9 @@ public interface TrafficSource {
     CameraCatalog cameras();
 
     /**
-     * Momento al que corresponden las incidencias de una zona, para indicar su antigüedad: en Cataluña y el País Vasco, la última lectura correcta de su organismo; en el resto de España (o sin zona), la fecha del parte de la DGT.
+     * Momento al que corresponden las incidencias de una zona, para indicar su antigüedad: en Cataluña y el
+     * País Vasco, la última lectura correcta de su organismo; en el resto de España (o sin zona), la fecha
+     * del parte de la DGT.
      *
      * @param region comunidad con fuente propia, o {@code null}
      * @return el instante, o {@code null} si aún no hay datos de esa zona
@@ -76,7 +78,10 @@ public interface TrafficSource {
     }
 
     /**
-     * Fecha de publicación de los datos de incidencias de una zona, para mostrar su antigüedad: en Cataluña y el País Vasco, la de su documento si la indica (puede ser anterior a {@link #incidentsUpdated}, que es cuándo se leyó); en el resto, la del parte de la DGT. Por defecto, {@link #incidentsUpdated}.
+     * Fecha de publicación de los datos de incidencias de una zona, para mostrar su antigüedad: en Cataluña y
+     * el País Vasco, la de su documento si la indica (puede ser anterior a {@link #incidentsUpdated}, que es
+     * cuándo se leyó); en el resto, la del parte de la DGT.
+     * Por defecto, {@link #incidentsUpdated}.
      *
      * @param region comunidad con fuente propia, o {@code null}
      * @return el instante, o {@code null} si aún no hay datos de esa zona
@@ -86,7 +91,8 @@ public interface TrafficSource {
     }
 
     /**
-     * Fecha de publicación de los datos de una incidencia (la de su fuente), para mostrar su antigüedad. Por defecto, la del parte de la DGT.
+     * Fecha de publicación de los datos de una incidencia (la de su fuente), para mostrar su antigüedad.
+     * Por defecto, la del parte de la DGT.
      *
      * @param incident incidencia del parte
      * @return el instante, o {@code null} si no se conoce
@@ -96,7 +102,10 @@ public interface TrafficSource {
     }
 
     /**
-     * Revisión del parte de incidencias: cambia cada vez que cambia su contenido, venga el cambio de la fuente que venga (la DGT, el Servei Català de Trànsit o el Gobierno Vasco). Sirve para saber si hay un parte nuevo que revisar. Por defecto, la fecha del parte de la DGT.
+     * Revisión del parte de incidencias: cambia cada vez que cambia su contenido, venga el cambio de la
+     * fuente que venga (la DGT, el Servei Català de Trànsit o el Gobierno Vasco).
+     * Sirve para saber si hay un parte nuevo que revisar.
+     * Por defecto, la fecha del parte de la DGT.
      *
      * @return un número que cambia con cada parte distinto (no tiene por qué ser consecutivo)
      */
@@ -106,7 +115,9 @@ public interface TrafficSource {
     }
 
     /**
-     * Indica si una incidencia del parte procede de datos actuales: su fuente se ha leído hace {@code maxAge} o menos. Por defecto se juzga por la fecha del parte de la DGT.
+     * Indica si una incidencia del parte procede de datos actuales: su fuente se ha leído hace {@code maxAge}
+     * o menos.
+     * Por defecto se juzga por la fecha del parte de la DGT.
      *
      * @param incident incidencia del parte
      * @param now instante actual
@@ -126,7 +137,9 @@ public interface TrafficSource {
     List<Incident> incidents();
 
     /**
-     * Incidencias de datos actuales, para los avisos: las del parte que cumplen {@link #current}. Una fuente que combina varias puede devolver otra representación de una incidencia repetida si la que figura en el parte ha caducado.
+     * Incidencias de datos actuales, para los avisos: las del parte que cumplen {@link #current}.
+     * Una fuente que combina varias puede devolver otra representación de una incidencia repetida si la que
+     * figura en el parte ha caducado.
      *
      * @param now instante actual
      * @param maxAge antigüedad máxima admitida de cada fuente
@@ -137,7 +150,9 @@ public interface TrafficSource {
     }
 
     /**
-     * Identificadores con los que otras fuentes publican la misma incidencia (la DGT repite algunas de Cataluña y el País Vasco), para no avisar dos veces de ella. Por defecto, ninguno.
+     * Identificadores con los que otras fuentes publican la misma incidencia (la DGT repite algunas de
+     * Cataluña y el País Vasco), para no avisar dos veces de ella.
+     * Por defecto, ninguno.
      *
      * @param incident incidencia del parte
      * @return los identificadores equivalentes, o un conjunto vacío
@@ -156,7 +171,10 @@ public interface TrafficSource {
     List<Incident> incidentsNear(GeoPoint point, double radiusKm);
 
     /**
-     * Incidencias que afectan a una cámara: las que están a {@code radiusKm} o menos (medidos hasta su tramo) y las de su misma carretera cuyo tramo de PK incluye el de la cámara, aunque la fuente no publique la posición del final. Ordenadas de más a menos cercana.
+     * Incidencias que afectan a una cámara: las que están a {@code radiusKm} o menos (medidos hasta su tramo)
+     * y las de su misma carretera cuyo tramo de PK incluye el de la cámara, aunque la fuente no publique la
+     * posición del final.
+     * Ordenadas de más a menos cercana.
      *
      * @param camera cámara consultada
      * @param radiusKm radio de búsqueda en kilómetros

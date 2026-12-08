@@ -16,7 +16,8 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * Favoritos (cámaras y tramos) y grupos de favoritos: lista, ficha, renombrar, eliminar y guardar cámaras cercanas en un grupo o mover un favorito de grupo.
+ * Favoritos (cámaras y tramos) y grupos de favoritos: lista, ficha, renombrar, eliminar y guardar cámaras
+ * cercanas en un grupo o mover un favorito de grupo.
  */
 final class FavoriteScreens extends ScreenGroup {
 
@@ -39,7 +40,8 @@ final class FavoriteScreens extends ScreenGroup {
         on("fr", (ctx, a) -> askRename(ctx, Long.parseLong(a[1])));
         on("fe", (ctx, a) -> editFavorite(ctx, Long.parseLong(a[1])));
         on("fgd", (ctx, a) -> {
-            // «Deshacer grupo» de un mensaje anterior a 1.6.0: conserva su comportamiento (no borra favoritos).
+            // «Deshacer grupo» de un mensaje anterior a 1.6.0: conserva su comportamiento (no borra
+            // favoritos).
             users.removeGroup(ctx.user, Long.parseLong(a[1]));
             ctx.toast = ctx.t.get("toast.ungrouped");
             favorites(ctx, 0);
@@ -115,7 +117,8 @@ final class FavoriteScreens extends ScreenGroup {
             return;
         }
         var keyboard = new Keyboard();
-        // Primero los grupos, plegados («📁 Trabajo · 3»); después los favoritos sin grupo. Todos se paginan juntos, de modo que el teclado no crece aunque haya muchos grupos.
+        // Primero los grupos, plegados («📁 Trabajo · 3»); después los favoritos sin grupo.
+        // Todos se paginan juntos, de modo que el teclado no crece aunque haya muchos grupos.
         var entries = new ArrayList<Object>(users.groups(ctx.user));
         entries.addAll(list.stream().filter(f -> !f.grouped()).toList());
         for (Object entry : page(entries, page, 8)) {
@@ -265,7 +268,9 @@ final class FavoriteScreens extends ScreenGroup {
     }
 
     /**
-     * Comprueba si un botón pertenece a una búsqueda «Cerca de mí» anterior a la última. Si es así, avisa con una notificación y muestra la lista actual, en lugar de actuar sobre cámaras distintas de las que el usuario veía.
+     * Comprueba si un botón pertenece a una búsqueda «Cerca de mí» anterior a la última.
+     * Si es así, avisa con una notificación y muestra la lista actual, en lugar de actuar sobre cámaras
+     * distintas de las que el usuario veía.
      *
      * @param ctx contexto de la acción
      * @param a acción partida por «:», con la versión de la lista en la posición 1 (si la lleva)
@@ -305,7 +310,10 @@ final class FavoriteScreens extends ScreenGroup {
     }
 
     /**
-     * Paso 2: elegir el grupo. Ofrece los grupos del usuario, los nombres habituales que aún no tiene (casa, trabajo, universidad) y escribir otro nombre. Sirve tanto para las cámaras cercanas marcadas como para mover un favorito.
+     * Paso 2: elegir el grupo.
+     * Ofrece los grupos del usuario, los nombres habituales que aún no tiene (casa, trabajo, universidad) y
+     * escribir otro nombre.
+     * Sirve tanto para las cámaras cercanas marcadas como para mover un favorito.
      *
      * @param ctx contexto de la acción
      * @param page página de la lista de grupos, desde 0
@@ -330,7 +338,8 @@ final class FavoriteScreens extends ScreenGroup {
     }
 
     /**
-     * Aviso de que alguna de las cámaras marcadas ya está en otro grupo y se moverá: un favorito pertenece a un solo grupo.
+     * Aviso de que alguna de las cámaras marcadas ya está en otro grupo y se moverá: un favorito pertenece a
+     * un solo grupo.
      *
      * @param ctx contexto de la acción
      * @param single se guarda una sola cámara
@@ -346,7 +355,8 @@ final class FavoriteScreens extends ScreenGroup {
     }
 
     /**
-     * Adónde vuelve «Atrás» al elegir grupo: a la cámara que se veía, a la lista de cámaras marcadas o al favorito.
+     * Adónde vuelve «Atrás» al elegir grupo: a la cámara que se veía, a la lista de cámaras marcadas o al
+     * favorito.
      *
      * @param ctx contexto de la acción
      * @param favoriteId favorito que se mueve, o 0
@@ -360,7 +370,8 @@ final class FavoriteScreens extends ScreenGroup {
     }
 
     /**
-     * Teclado para elegir grupo: los demás grupos del usuario, paginados; los nombres sugeridos que aún no existen; «Nuevo grupo» y, si el favorito ya está en uno, «Sin grupo».
+     * Teclado para elegir grupo: los demás grupos del usuario, paginados; los nombres sugeridos que aún no
+     * existen; «Nuevo grupo» y, si el favorito ya está en uno, «Sin grupo».
      *
      * @param ctx contexto de la acción
      * @param current grupo actual del favorito, o 0
@@ -391,7 +402,8 @@ final class FavoriteScreens extends ScreenGroup {
     }
 
     /**
-     * Qué se va a agrupar, para el texto de la pregunta: el favorito, la cámara que se veía o cuántas cámaras.
+     * Qué se va a agrupar, para el texto de la pregunta: el favorito, la cámara que se veía o cuántas
+     * cámaras.
      *
      * @param ctx contexto de la acción
      * @param favorite favorito que se está editando, si lo hay
@@ -412,7 +424,9 @@ final class FavoriteScreens extends ScreenGroup {
     }
 
     /**
-     * Aplica el grupo elegido: guarda las cámaras marcadas como favoritos de ese grupo (las que ya lo eran se mueven a él) o mueve el favorito que se estaba editando. Con {@code groupId = 0} el favorito queda sin grupo.
+     * Aplica el grupo elegido: guarda las cámaras marcadas como favoritos de ese grupo (las que ya lo eran se
+     * mueven a él) o mueve el favorito que se estaba editando.
+     * Con {@code groupId = 0} el favorito queda sin grupo.
      *
      * @param ctx contexto de la acción
      * @param groupId identificador del grupo elegido, o 0 para ninguno
@@ -436,7 +450,9 @@ final class FavoriteScreens extends ScreenGroup {
     }
 
     /**
-     * Guarda en el grupo las cámaras marcadas y abre el grupo. Se resuelven contra el catálogo actual y se guardan en una sola operación; las que ya no existen se cuentan en el aviso.
+     * Guarda en el grupo las cámaras marcadas y abre el grupo.
+     * Se resuelven contra el catálogo actual y se guardan en una sola operación; las que ya no existen se
+     * cuentan en el aviso.
      *
      * @param ctx contexto de la acción
      * @param groupId grupo elegido, o 0 si no se eligió ninguno
@@ -553,7 +569,8 @@ final class FavoriteScreens extends ScreenGroup {
     }
 
     /**
-     * Nombre escrito por el usuario sin caracteres de control ni espacios sobrantes, y con {@code max} caracteres.
+     * Nombre escrito por el usuario sin caracteres de control ni espacios sobrantes, y con {@code max}
+     * caracteres.
      *
      * @param text texto escrito por el usuario
      * @param max longitud máxima, en caracteres
@@ -585,7 +602,8 @@ final class FavoriteScreens extends ScreenGroup {
     }
 
     /**
-     * Elimina un favorito confirmado y vuelve a su grupo (si el grupo sigue teniendo favoritos) o a la lista de favoritos.
+     * Elimina un favorito confirmado y vuelve a su grupo (si el grupo sigue teniendo favoritos) o a la lista
+     * de favoritos.
      *
      * @param ctx contexto de la acción
      * @param id identificador del favorito
@@ -639,7 +657,9 @@ final class FavoriteScreens extends ScreenGroup {
     }
 
     /**
-     * «Guardar en un grupo» desde la ficha de una cámara: elige el grupo de la cámara que se está viendo (si ya era favorita, se mueve a ese grupo). «Atrás» vuelve a la cámara.
+     * «Guardar en un grupo» desde la ficha de una cámara: elige el grupo de la cámara que se está viendo (si
+     * ya era favorita, se mueve a ese grupo).
+     * «Atrás» vuelve a la cámara.
      *
      * @param ctx contexto de la acción
      * @param cameraId identificador de la cámara

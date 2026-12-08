@@ -11,9 +11,18 @@ import java.util.Set;
 import java.util.concurrent.locks.ReentrantLock;
 
 /**
- * Reparte los envíos a Telegram para no superar su límite global (unos 30 mensajes por segundo para todo el bot), dando prioridad a quien está usando el bot sobre los envíos en segundo plano (alertas programadas y avisos).
+ * Reparte los envíos a Telegram para no superar su límite global (unos 30 mensajes por segundo para todo el
+ * bot), dando prioridad a quien está usando el bot sobre los envíos en segundo plano (alertas programadas y
+ * avisos).
  *
- * <p>Es un cubo de fichas: admite ráfagas de hasta {@code capacity} envíos y, después, {@code perSecond} por segundo. Las respuestas a los usuarios reservan su turno aunque el cubo esté vacío (quedan «en deuda» y esperan su parte del ritmo), así que se atienden por orden de llegada. Los envíos en segundo plano, en cambio, solo salen cuando hay fichas de sobra: nunca dejan deuda y, mientras alguien espera respuesta, aguardan. Así, cientos de alertas a la misma hora salen a todo el ritmo que permite Telegram cuando nadie más está usando el bot, sin retrasar a quien sí lo usa.
+ * <p>Es un cubo de fichas: admite ráfagas de hasta {@code capacity} envíos y, después, {@code perSecond} por
+ * segundo.
+ * Las respuestas a los usuarios reservan su turno aunque el cubo esté vacío (quedan «en deuda» y esperan su
+ * parte del ritmo), así que se atienden por orden de llegada.
+ * Los envíos en segundo plano, en cambio, solo salen cuando hay fichas de sobra: nunca dejan deuda y,
+ * mientras alguien espera respuesta, aguardan.
+ * Así, cientos de alertas a la misma hora salen a todo el ritmo que permite Telegram cuando nadie más está
+ * usando el bot, sin retrasar a quien sí lo usa.
  */
 final class SendLimiter {
 
@@ -110,7 +119,8 @@ final class SendLimiter {
     }
 
     /**
-     * Reserva {@code n} fichas, aunque quede deuda, y devuelve los nanosegundos que hay que esperar para usarlas.
+     * Reserva {@code n} fichas, aunque quede deuda, y devuelve los nanosegundos que hay que esperar para
+     * usarlas.
      *
      * @param n fichas
      * @return la espera en nanosegundos (0 si se pueden usar ya)

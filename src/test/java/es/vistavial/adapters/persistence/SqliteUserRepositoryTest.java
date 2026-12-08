@@ -129,7 +129,8 @@ class SqliteUserRepositoryTest {
     }
 
     /**
-     * Eliminar un grupo borra sus favoritos y los quita de las alertas, sin tocar los favoritos sin grupo ni los grupos de otros usuarios.
+     * Eliminar un grupo borra sus favoritos y los quita de las alertas, sin tocar los favoritos sin grupo ni
+     * los grupos de otros usuarios.
      */
     @Test
     void deletesAGroupWithItsFavorites() throws Exception {
@@ -160,7 +161,9 @@ class SqliteUserRepositoryTest {
     }
 
     /**
-     * Un favorito no se puede asignar al grupo de otro usuario; los nombres equivalentes (mayúsculas y tildes) son el mismo grupo; y al abrir la base de datos se reparan las asociaciones incoherentes y los grupos duplicados.
+     * Un favorito no se puede asignar al grupo de otro usuario; los nombres equivalentes (mayúsculas y
+     * tildes) son el mismo grupo; y al abrir la base de datos se reparan las asociaciones incoherentes y los
+     * grupos duplicados.
      */
     @Test
     void keepsGroupsConsistentAcrossUsersAndNames() throws Exception {
@@ -290,7 +293,8 @@ class SqliteUserRepositoryTest {
     }
 
     /**
-     * En una sola consulta: los favoritos de todos los suscritos a los avisos (no los de quien no lo está) y los avisos enviados a un usuario que empiezan por un prefijo.
+     * En una sola consulta: los favoritos de todos los suscritos a los avisos (no los de quien no lo está) y
+     * los avisos enviados a un usuario que empiezan por un prefijo.
      */
     @Test
     void loadsWarningDataInBulk() throws Exception {
