@@ -103,4 +103,25 @@ final class MenuScreens extends ScreenGroup {
                 .row(ctx.t.get("btn.passenger"), "pax")
                 .row(ctx.t.get("btn.back"), ctx.s.albumBack, ctx.t.get("btn.home"), "menu"));
     }
+
+    /**
+     * Atiende los botones de este grupo de pantallas (véase la tabla de acciones de {@link BotController}).
+     *
+     * @param ctx contexto de la acción
+     * @param a acción partida por {@code :}; {@code a[0]} es su prefijo
+     * @return {@code true} si la acción es de este grupo y se ha atendido
+     * @throws Exception si Telegram rechaza el envío, falla la red o la acción está mal formada
+     */
+    @Override
+    boolean action(Ctx ctx, String[] a) throws Exception {
+        switch (a[0]) {
+            case "menu" -> menu(ctx);
+            case "help" -> help(ctx);
+            case "noop" -> ctx.toast = ctx.t.get("toast.page"); // Indicador de página.
+            default -> {
+                return false;
+            }
+        }
+        return true;
+    }
 }

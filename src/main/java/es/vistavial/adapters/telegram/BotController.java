@@ -9,7 +9,6 @@ import es.vistavial.adapters.telegram.Messenger.Target;
 import es.vistavial.application.CameraCatalog;
 import es.vistavial.application.Corridor;
 import es.vistavial.application.MotionGuard;
-import es.vistavial.domain.Direction;
 import es.vistavial.domain.GeoPoint;
 import es.vistavial.domain.Incident;
 import es.vistavial.domain.RoadQuery;
@@ -740,212 +739,16 @@ public final class BotController implements AutoCloseable {
      */
     private void action(Ctx ctx, String action) throws Exception {
         String[] a = action.split(":", -1);
-        switch (a[0]) {
-            case "menu" -> screens.menu.menu(ctx);
-            case "help" -> screens.menu.help(ctx);
-            case "noop" -> ctx.toast = ctx.t.get("toast.page"); // Indicador de página.
-            case "pax" -> confirmPassenger(ctx);
-            case "alalb" -> {
-                ctx.ackNow("");
-                var alarm = users.alarms(ctx.user).stream().filter(x -> x.id() == Long.parseLong(a[1])).findFirst();
-                if (alarm.isPresent()) {
-                    ctx.s.albumBack = "alerts";
-                    screens.cameras.album(ctx, screens.favorites.expand(ctx.user, alarm.get().favorites()),
-                            "alalb:" + a[1]);
-                } else {
-                    screens.alerts.alerts(ctx);
-                }
-            }
-            // Cámaras
-            case "types" -> screens.cameras.roadGroups(ctx);
-            case "grp" -> screens.cameras.roads(ctx, Roads.Group.valueOf(a[1]), Integer.parseInt(a[2]));
-            case "road" -> screens.cameras.roadRanges(ctx, a[1], a.length > 2 ? Integer.parseInt(a[2]) : 0);
-            case "rng" -> screens.cameras.rangeDirections(ctx, a[1], Integer.parseInt(a[2]));
-            case "rnp" -> screens.cameras.roadWithoutPk(ctx, a[1], a.length > 2 ? Integer.parseInt(a[2]) : 0);
-            case "rl" -> screens.cameras.rangeList(ctx, a[1], Integer.parseInt(a[2]), Direction.valueOf(a[3]),
-                    Integer.parseInt(a[4]));
-            case "pk" -> screens.cameras.pkList(ctx, a[1], Double.parseDouble(a[2]), Direction.valueOf(a[3]),
-                    Integer.parseInt(a[4]));
-            case "segfav" -> screens.cameras.saveSegment(ctx, a[1], Integer.parseInt(a[2]));
-            case "cam", "nx", "pv", "op", "map", "fav+", "inc5" -> screens.cameras.cameraAction(ctx, a[0], a[1]);
-            case "album" -> {
-                if (a.length > 2 && !a[2].equals(String.valueOf(ctx.s.albumSeq))) {
-                    // Botón de un álbum anterior: su lista ya no está disponible.
-                    ctx.toast = ctx.t.get("toast.staleList");
-                    return;
-                }
-                ctx.ackNow("");
-                screens.cameras.album(ctx, ctx.s.album, "album", a.length > 1 ? Integer.parseInt(a[1]) : 0);
-            }
-            // Cerca de mí
-            case "loc" -> {
-                ctx.s.locationBack = a.length > 1 ? action.substring("loc:".length()) : "menu";
-                screens.nearby.askLocation(ctx, "near");
-            }
-            case "near" -> {
-                if (ctx.s.location == null) {
-                    screens.nearby.askLocation(ctx, "near");
-                } else {
-                    screens.nearby.nearby(ctx, ctx.s.location);
-                }
-            }
-            case "mun" -> screens.nearby.municipalityByCode(ctx, a[1]);
-            case "panels" -> screens.nearby.panels(ctx);
-            // Incidencias
-            case "inc" -> screens.incidents.incidentMenu(ctx);
-            case "iprov" -> screens.incidents.provinces(ctx, Integer.parseInt(a[1]));
-            case "iroads" -> screens.incidents.incidentRoads(ctx, Integer.parseInt(a[1]));
-            case "ip" -> screens.incidents.incidents(ctx, "p", a[1], Integer.parseInt(a[2]));
-            case "ir" -> screens.incidents.incidents(ctx, "r", a[1], Integer.parseInt(a[2]));
-            case "iw" -> screens.incidents.incidents(ctx, "w", "", Integer.parseInt(a[1]));
-            case "in" -> screens.incidents.incidents(ctx, "n", "", Integer.parseInt(a[1]));
-            case "if" -> screens.incidents.incidents(ctx, "f", "", Integer.parseInt(a[1]));
-            case "isearch" -> {
-                ctx.s.prompt = "incident-search";
-                out.text(ctx.target, ctx.t.get("incidents.searchPrompt"), ScreenGroup.back(ctx, "inc"));
-            }
-            // Accidentes
-            case "acc" -> screens.accidents.zones(ctx);
-            case "acl" -> screens.accidents.askLocation(ctx);
-            case "acn" -> screens.accidents.list(ctx, "n", "", Integer.parseInt(a[1]));
-            case "acf" -> screens.accidents.list(ctx, "f", "", Integer.parseInt(a[1]));
-            case "ace" -> screens.accidents.list(ctx, "e", "", Integer.parseInt(a[1]));
-            case "acr" -> screens.accidents.list(ctx, "r", a[1], Integer.parseInt(a[2]));
-            case "acp" -> screens.accidents.list(ctx, "p", a[1], Integer.parseInt(a[2]));
-            case "acm" -> screens.accidents.municipalityByCode(ctx, a[1]);
-            case "ac" -> screens.accidents.open(ctx, a[1], false);
-            case "acv" -> screens.accidents.open(ctx, a[1], true);
-            case "aco" -> screens.accidents.zoneAlbum(ctx, a[1]);
-            case "acs" -> screens.accidents.save(ctx, a[1]);
-            // Favoritos
-            case "favs" -> screens.favorites.favorites(ctx, Integer.parseInt(a[1]));
-            case "fo" -> screens.favorites.openFavorite(ctx, Long.parseLong(a[1]),
-                    a.length > 2 ? Integer.parseInt(a[2]) : 0);
-            case "fr" -> screens.favorites.askRename(ctx, Long.parseLong(a[1]));
-            case "fe" -> screens.favorites.editFavorite(ctx, Long.parseLong(a[1]));
-            // Grupos de favoritos
-            case "ng" -> {
-                if (screens.favorites.staleNearList(ctx, a)) {
-                    return;
-                }
-                ctx.s.groupCameras = List.of();
-                ctx.s.groupFavorite = 0;
-                ctx.s.groupBack = "";
-                screens.favorites.groupPickCameras(ctx);
-            }
-            case "ngl" -> screens.favorites.groupPickCameras(ctx);
-            case "ngt" -> {
-                if (!screens.favorites.staleNearList(ctx, a.length > 2 ? new String[] {a[0], a[2]} : a)) {
-                    screens.favorites.toggleGroupCamera(ctx, a[1]);
-                }
-            }
-            case "ngc" -> screens.favorites.groupChoose(ctx, 0);
-            case "gch" -> screens.favorites.groupChoose(ctx, Integer.parseInt(a[1]));
-            case "fgm" -> {
-                ctx.s.groupFavorite = Long.parseLong(a[1]);
-                ctx.s.groupCameras = List.of();
-                ctx.s.groupBack = "";
-                screens.favorites.groupChoose(ctx, 0);
-            }
-            case "cg" -> screens.favorites.cameraToGroup(ctx, a[1]);
-            case "gpk" -> {
-                // Botón de un mensaje anterior: el grupo puede haberse deshecho desde entonces.
-                long id = Long.parseLong(a[1]);
-                if (users.group(ctx.user, id).isPresent()) {
-                    screens.favorites.applyGroup(ctx, id);
-                } else {
-                    screens.favorites.groupChoose(ctx, 0);
-                }
-            }
-            case "gps" -> screens.favorites.applyGroup(ctx, users.addGroup(ctx.user, ctx.t.get("group.name." + a[1])));
-            case "gp0" -> screens.favorites.applyGroup(ctx, 0);
-            case "gpt" -> screens.favorites.askGroupName(ctx, "group-new", 0);
-            case "fg" -> screens.favorites.group(ctx, Long.parseLong(a[1]), a.length > 2 ? Integer.parseInt(a[2]) : 0);
-            case "fga" -> {
-                ctx.ackNow("");
-                long id = Long.parseLong(a[1]);
-                ctx.s.albumBack = "fg:" + id;
-                var members = screens.favorites.groupFavorites(ctx.user, id);
-                screens.cameras.album(ctx, screens.favorites.expand(ctx.user, members), "fga:" + id);
-            }
-            case "fgr" -> screens.favorites.askGroupName(ctx, "group-rename", Long.parseLong(a[1]));
-            case "fgx" -> screens.favorites.confirmRemoveGroup(ctx, Long.parseLong(a[1]));
-            case "fgxy" -> screens.favorites.removeGroup(ctx, Long.parseLong(a[1]));
-            case "fgd" -> {
-                // «Deshacer grupo» de un mensaje anterior a 1.6.0: conserva su comportamiento (no borra favoritos).
-                users.removeGroup(ctx.user, Long.parseLong(a[1]));
-                ctx.toast = ctx.t.get("toast.ungrouped");
-                screens.favorites.favorites(ctx, 0);
-            }
-            case "fd" -> screens.favorites.confirmRemove(ctx, Long.parseLong(a[1]));
-            case "fdy" -> screens.favorites.removeFavorite(ctx, Long.parseLong(a[1]));
-            case "fall" -> {
-                ctx.ackNow("");
-                ctx.s.albumBack = "favs:0";
-                var all = users.favorites(ctx.user).stream().map(Favorite::id).toList();
-                screens.cameras.album(ctx, screens.favorites.expand(ctx.user, all), "fall");
-            }
-            // Alertas
-            case "alerts" -> screens.alerts.alerts(ctx);
-            case "an" -> {
-                ctx.s.alarmFavorites = List.of();
-                ctx.s.alarmDays = "";
-                screens.alerts.alarmFavorites(ctx);
-            }
-            case "at" -> screens.alerts.toggleAlarmFavorite(ctx, Long.parseLong(a[1]),
-                    a.length > 2 ? Integer.parseInt(a[2]) : 0);
-            case "afp" -> screens.alerts.alarmFavorites(ctx, Integer.parseInt(a[1]));
-            case "ad" -> screens.alerts.alarmDays(ctx);
-            case "ady" -> {
-                ctx.s.alarmDays = a[1];
-                screens.alerts.alarmTime(ctx);
-            }
-            case "adt" -> screens.alerts.toggleAlarmDay(ctx, a[1]);
-            case "atime" -> screens.alerts.alarmTime(ctx);
-            case "atm" -> {
-                if (!screens.alerts.createAlarm(ctx, a[1] + ":" + a[2])) {
-                    screens.alerts.alarmTime(ctx);
-                }
-            }
-            case "adel" -> {
-                users.removeAlarm(ctx.user, Long.parseLong(a[1]));
-                ctx.toast = ctx.t.get("toast.alarmRemoved");
-                screens.alerts.alerts(ctx);
-            }
-            // Ruta
-            case "route" -> screens.nearby.routeStart(ctx);
-            case "rres" -> {
-                if (ctx.s.lastRoute == null) {
-                    screens.nearby.routeStart(ctx);
-                } else {
-                    screens.nearby.route(ctx, ctx.s.lastRoute);
-                }
-            }
-            // Ajustes
-            case "set" -> screens.settings.settings(ctx);
-            case "setr" -> screens.settings.settingOptions(ctx, "r");
-            case "setc" -> screens.settings.settingOptions(ctx, "c");
-            case "setd" -> screens.settings.settingOptions(ctx, "d");
-            case "rad" -> screens.settings.updateSetting(ctx, Setting.RADIUS, Integer.parseInt(a[1]));
-            case "cnt" -> screens.settings.updateSetting(ctx, Setting.COUNT, Integer.parseInt(a[1]));
-            case "pdir" -> screens.settings.updateSetting(ctx, Setting.DIRECTION, Direction.valueOf(a[1]));
-            case "warnon" -> screens.settings.setWarnings(ctx, true);
-            case "warnoff" -> screens.settings.setWarnings(ctx, false);
-            // Botón de una versión anterior (alternaba el estado): se muestra el ajuste sin cambiarlo.
-            case "warn" -> screens.settings.settings(ctx);
-            case "lang" -> {
-                users.update(ctx.user, Setting.LANGUAGE, a[1].equals("en") ? "en" : "es");
-                screens.settings.settings(new Ctx(screens, ctx.user, ctx.target, users.preferences(ctx.user), null));
-            }
-            case "plain" -> {
-                users.update(ctx.user, Setting.PLAIN_TEXT, !ctx.prefs.plainText());
-                var updated = users.preferences(ctx.user);
-                var target = new Target(ctx.target.chatId(), ctx.target.messageId(), ctx.target.photo(),
-                        updated.plainText());
-                screens.settings.settings(new Ctx(screens, ctx.user, target, updated, null));
-            }
-            default -> screens.menu.menu(ctx);
+        if (a[0].equals("pax")) {
+            confirmPassenger(ctx); // Aquí y no en una pantalla: repite la acción pendiente con este mismo método.
+            return;
         }
+        for (ScreenGroup group : screens.groups) {
+            if (group.action(ctx, a)) {
+                return;
+            }
+        }
+        screens.menu.menu(ctx); // Prefijo desconocido (de una versión anterior o manipulado): al menú.
     }
 
     // ================================================================ Modo acompañante y teclados de respuesta

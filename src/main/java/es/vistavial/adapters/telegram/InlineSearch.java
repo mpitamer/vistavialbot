@@ -102,4 +102,17 @@ final class InlineSearch extends ScreenGroup {
     static String versionedUrl(String url, long now) {
         return url + (url.contains("?") ? "&" : "?") + "vv=" + now / IMAGE_VERSION_SECONDS;
     }
+
+    /**
+     * El modo inline no tiene botones propios: sus resultados abren el chat con el bot, donde los atiende el grupo de
+     * cada pantalla.
+     *
+     * @param ctx contexto de la acción
+     * @param a acción partida por {@code :}
+     * @return siempre {@code false}
+     */
+    @Override
+    boolean action(Ctx ctx, String[] a) {
+        return false;
+    }
 }

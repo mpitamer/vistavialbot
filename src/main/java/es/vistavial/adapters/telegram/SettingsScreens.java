@@ -5,6 +5,7 @@
 package es.vistavial.adapters.telegram;
 
 import es.vistavial.adapters.telegram.Keyboard.Button;
+import es.vistavial.adapters.telegram.Messenger.Target;
 import es.vistavial.domain.Direction;
 import es.vistavial.ports.UserRepository.Setting;
 import java.util.List;
@@ -122,5 +123,46 @@ final class SettingsScreens extends ScreenGroup {
         if (ctx.target.messageId() != 0 && !ctx.target.photo()) {
             settings(new Ctx(screens, ctx.user, ctx.target, users.preferences(ctx.user), null));
         }
+    }
+
+    /**
+     * Atiende los botones de este grupo de pantallas (véase la tabla de acciones de {@link BotController}).
+     *
+     * @param ctx contexto de la acción
+     * @param a acción partida por {@code :}; {@code a[0]} es su prefijo
+     * @return {@code true} si la acción es de este grupo y se ha atendido
+     * @throws Exception si Telegram rechaza el envío, falla la red o la acción está mal formada
+     */
+    @Override
+    boolean action(Ctx ctx, String[] a) throws Exception {
+        switch (a[0]) {
+            case "set" -> settings(ctx);
+            case "setr" -> settingOptions(ctx, "r");
+            case "setc" -> settingOptions(ctx, "c");
+            case "setd" -> settingOptions(ctx, "d");
+            case "rad" -> updateSetting(ctx, Setting.RADIUS, Integer.parseInt(a[1]));
+            case "cnt" -> updateSetting(ctx, Setting.COUNT, Integer.parseInt(a[1]));
+            case "pdir" -> updateSetting(ctx, Setting.DIRECTION, Direction.valueOf(a[1]));
+            case "warnon" -> setWarnings(ctx, true);
+            case "warnoff" -> setWarnings(ctx, false);
+            // Botón de una versión anterior (alternaba el estado): se muestra el ajuste sin cambiarlo.
+            case "warn" -> settings(ctx);
+            case "lang" -> {
+                users.update(ctx.user, Setting.LANGUAGE, a[1].equals("en") ? "en" : "es");
+                settings(new Ctx(screens, ctx.user, ctx.target, users.preferences(ctx.user), null));
+            }
+            case "plain" -> {
+                users.update(ctx.user, Setting.PLAIN_TEXT, !ctx.prefs.plainText());
+                var updated = users.preferences(ctx.user);
+                var target = new Target(ctx.target.chatId(), ctx.target.messageId(), ctx.target.photo(),
+                        updated.plainText());
+                settings(new Ctx(screens, ctx.user, target, updated, null));
+            }
+
+            default -> {
+                return false;
+            }
+        }
+        return true;
     }
 }

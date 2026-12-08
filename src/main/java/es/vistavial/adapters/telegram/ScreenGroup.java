@@ -43,6 +43,17 @@ abstract class ScreenGroup {
     }
 
     /**
+     * Atiende un botón si su acción es de este grupo. {@link BotController} pregunta a cada grupo por turno; los
+     * prefijos no se repiten entre grupos, así que el orden no importa.
+     *
+     * @param ctx contexto de la acción
+     * @param a acción partida por {@code :}; {@code a[0]} es su prefijo
+     * @return {@code true} si la acción es de este grupo y se ha atendido
+     * @throws Exception si Telegram rechaza el envío, falla la red o la acción está mal formada
+     */
+    abstract boolean action(Ctx ctx, String[] a) throws Exception;
+
+    /**
      * Teclado con un único botón «🏠 Menú».
      *
      * @param ctx contexto de la acción

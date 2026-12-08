@@ -344,4 +344,59 @@ final class AlertScreens extends ScreenGroup {
                 .row(ctx.t.get("btn.favorites"), "favs:0", ctx.t.get("btn.disableWarnings"), "warnoff")
                 .row(ctx.t.get("btn.home"), "menu"));
     }
+
+    /**
+     * Atiende los botones de este grupo de pantallas (véase la tabla de acciones de {@link BotController}).
+     *
+     * @param ctx contexto de la acción
+     * @param a acción partida por {@code :}; {@code a[0]} es su prefijo
+     * @return {@code true} si la acción es de este grupo y se ha atendido
+     * @throws Exception si Telegram rechaza el envío, falla la red o la acción está mal formada
+     */
+    @Override
+    boolean action(Ctx ctx, String[] a) throws Exception {
+        switch (a[0]) {
+            case "alalb" -> {
+                ctx.ackNow("");
+                var alarm = users.alarms(ctx.user).stream().filter(x -> x.id() == Long.parseLong(a[1])).findFirst();
+                if (alarm.isPresent()) {
+                    ctx.s.albumBack = "alerts";
+                    screens.cameras.album(ctx, screens.favorites.expand(ctx.user, alarm.get().favorites()),
+                            "alalb:" + a[1]);
+                } else {
+                    alerts(ctx);
+                }
+            }
+            case "alerts" -> alerts(ctx);
+            case "an" -> {
+                ctx.s.alarmFavorites = List.of();
+                ctx.s.alarmDays = "";
+                alarmFavorites(ctx);
+            }
+            case "at" -> toggleAlarmFavorite(ctx, Long.parseLong(a[1]),
+                    a.length > 2 ? Integer.parseInt(a[2]) : 0);
+            case "afp" -> alarmFavorites(ctx, Integer.parseInt(a[1]));
+            case "ad" -> alarmDays(ctx);
+            case "ady" -> {
+                ctx.s.alarmDays = a[1];
+                alarmTime(ctx);
+            }
+            case "adt" -> toggleAlarmDay(ctx, a[1]);
+            case "atime" -> alarmTime(ctx);
+            case "atm" -> {
+                if (!createAlarm(ctx, a[1] + ":" + a[2])) {
+                    alarmTime(ctx);
+                }
+            }
+            case "adel" -> {
+                users.removeAlarm(ctx.user, Long.parseLong(a[1]));
+                ctx.toast = ctx.t.get("toast.alarmRemoved");
+                alerts(ctx);
+            }
+            default -> {
+                return false;
+            }
+        }
+        return true;
+    }
 }

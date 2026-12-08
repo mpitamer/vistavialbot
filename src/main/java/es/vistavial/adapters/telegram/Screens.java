@@ -9,6 +9,7 @@ import es.vistavial.ports.ImageProvider;
 import es.vistavial.ports.TrafficSource;
 import es.vistavial.ports.UserRepository;
 import java.time.Instant;
+import java.util.List;
 import java.util.concurrent.ConcurrentMap;
 import java.util.function.Supplier;
 
@@ -52,6 +53,8 @@ final class Screens {
     final AlertScreens alerts;
     /** Ajustes. */
     final SettingsScreens settings;
+    /** Todos los grupos, a los que {@link BotController} pregunta por turno quién atiende cada botón. */
+    final List<ScreenGroup> groups;
 
     /**
      * Crea las pantallas sobre los servicios del bot.
@@ -81,5 +84,6 @@ final class Screens {
         this.favorites = new FavoriteScreens(this);
         this.alerts = new AlertScreens(this);
         this.settings = new SettingsScreens(this);
+        this.groups = List.of(menu, cameras, nearby, incidents, accidents, favorites, alerts, settings);
     }
 }

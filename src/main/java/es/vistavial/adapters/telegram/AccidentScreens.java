@@ -551,4 +551,34 @@ final class AccidentScreens extends ScreenGroup {
         }
         return c.point() == null ? Double.POSITIVE_INFINITY : i.distanceKm(c.point());
     }
+
+    /**
+     * Atiende los botones de este grupo de pantallas (véase la tabla de acciones de {@link BotController}).
+     *
+     * @param ctx contexto de la acción
+     * @param a acción partida por {@code :}; {@code a[0]} es su prefijo
+     * @return {@code true} si la acción es de este grupo y se ha atendido
+     * @throws Exception si Telegram rechaza el envío, falla la red o la acción está mal formada
+     */
+    @Override
+    boolean action(Ctx ctx, String[] a) throws Exception {
+        switch (a[0]) {
+            case "acc" -> zones(ctx);
+            case "acl" -> askLocation(ctx);
+            case "acn" -> list(ctx, "n", "", Integer.parseInt(a[1]));
+            case "acf" -> list(ctx, "f", "", Integer.parseInt(a[1]));
+            case "ace" -> list(ctx, "e", "", Integer.parseInt(a[1]));
+            case "acr" -> list(ctx, "r", a[1], Integer.parseInt(a[2]));
+            case "acp" -> list(ctx, "p", a[1], Integer.parseInt(a[2]));
+            case "acm" -> municipalityByCode(ctx, a[1]);
+            case "ac" -> open(ctx, a[1], false);
+            case "acv" -> open(ctx, a[1], true);
+            case "aco" -> zoneAlbum(ctx, a[1]);
+            case "acs" -> save(ctx, a[1]);
+            default -> {
+                return false;
+            }
+        }
+        return true;
+    }
 }

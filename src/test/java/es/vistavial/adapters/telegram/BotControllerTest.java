@@ -328,6 +328,20 @@ class BotControllerTest {
         press("fgd:" + id);
         assertTrue(users.groups(USER).isEmpty());
         assertEquals(2, users.favorites(USER).size(), "Deshacer el grupo conserva los favoritos");
+
+        // Empezar a mover un favorito y marcar después una cámara de la lista: se guarda la cámara marcada, y el
+        // favorito que se iba a mover no cambia de grupo.
+        long second = users.favorites(USER).stream().filter(f -> f.label().contains("PK 20")).findFirst()
+                .orElseThrow().id();
+        location(40.42, -3.70);
+        pressLabel("Guardar en un grupo");
+        String markFirst = api.lastScreen().action("PK 10");
+        press("fgm:" + second);
+        press(markFirst);
+        pressLabel("Continuar");
+        assertTrue(screen().contains("1 cámara") && !screen().contains("PK 20"), "Se guarda la cámara marcada");
+        pressLabel("Casa");
+        assertEquals(0, users.favorite(USER, second).orElseThrow().group(), "El favorito no se ha movido");
     }
 
     /**

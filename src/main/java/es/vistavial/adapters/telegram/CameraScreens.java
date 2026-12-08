@@ -714,4 +714,42 @@ final class CameraScreens extends ScreenGroup {
         users.addFavorite(ctx.user, name + " · PK " + lo + "–" + (lo + RANGE_SIZE), "", roadKey, lo, lo + RANGE_SIZE);
         ctx.toast = ctx.t.get("toast.segmentSaved");
     }
+
+    /**
+     * Atiende los botones de este grupo de pantallas (véase la tabla de acciones de {@link BotController}).
+     *
+     * @param ctx contexto de la acción
+     * @param a acción partida por {@code :}; {@code a[0]} es su prefijo
+     * @return {@code true} si la acción es de este grupo y se ha atendido
+     * @throws Exception si Telegram rechaza el envío, falla la red o la acción está mal formada
+     */
+    @Override
+    boolean action(Ctx ctx, String[] a) throws Exception {
+        switch (a[0]) {
+            case "types" -> roadGroups(ctx);
+            case "grp" -> roads(ctx, Roads.Group.valueOf(a[1]), Integer.parseInt(a[2]));
+            case "road" -> roadRanges(ctx, a[1], a.length > 2 ? Integer.parseInt(a[2]) : 0);
+            case "rng" -> rangeDirections(ctx, a[1], Integer.parseInt(a[2]));
+            case "rnp" -> roadWithoutPk(ctx, a[1], a.length > 2 ? Integer.parseInt(a[2]) : 0);
+            case "rl" -> rangeList(ctx, a[1], Integer.parseInt(a[2]), Direction.valueOf(a[3]),
+                    Integer.parseInt(a[4]));
+            case "pk" -> pkList(ctx, a[1], Double.parseDouble(a[2]), Direction.valueOf(a[3]),
+                    Integer.parseInt(a[4]));
+            case "segfav" -> saveSegment(ctx, a[1], Integer.parseInt(a[2]));
+            case "cam", "nx", "pv", "op", "map", "fav+", "inc5" -> cameraAction(ctx, a[0], a[1]);
+            case "album" -> {
+                if (a.length > 2 && !a[2].equals(String.valueOf(ctx.s.albumSeq))) {
+                    // Botón de un álbum anterior: su lista ya no está disponible.
+                    ctx.toast = ctx.t.get("toast.staleList");
+                    return true;
+                }
+                ctx.ackNow("");
+                album(ctx, ctx.s.album, "album", a.length > 1 ? Integer.parseInt(a[1]) : 0);
+            }
+            default -> {
+                return false;
+            }
+        }
+        return true;
+    }
 }
