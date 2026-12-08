@@ -33,6 +33,10 @@ public final class Roads {
     private static final Pattern HIGHWAY = Pattern.compile("AP?\\d.*");
     /** Nacionales, sobre la clave: N6, NVI. */
     private static final Pattern NATIONAL = Pattern.compile("N(\\d|[IVX]).*");
+    /** Cifras romanas, en el orden de {@link #ROMAN_VALUES}. */
+    private static final String ROMAN_DIGITS = "IVXLCDM";
+    /** Valor de cada cifra de {@link #ROMAN_DIGITS}. */
+    private static final int[] ROMAN_VALUES = {1, 5, 10, 50, 100, 500, 1000};
     /** Marcas diacríticas que deja la descomposición NFD (tildes, diéresis). */
     private static final Pattern MARKS = Pattern.compile("\\p{M}");
 
@@ -119,16 +123,8 @@ public final class Roads {
         int total = 0;
         int previous = 0;
         for (int i = s.length() - 1; i >= 0; i--) {
-            int v = switch (s.charAt(i)) {
-                case 'I' -> 1;
-                case 'V' -> 5;
-                case 'X' -> 10;
-                case 'L' -> 50;
-                case 'C' -> 100;
-                case 'D' -> 500;
-                case 'M' -> 1000;
-                default -> 0;
-            };
+            int digit = ROMAN_DIGITS.indexOf(s.charAt(i));
+            int v = digit < 0 ? 0 : ROMAN_VALUES[digit];
             total += v < previous ? -v : v;
             previous = Math.max(previous, v);
         }

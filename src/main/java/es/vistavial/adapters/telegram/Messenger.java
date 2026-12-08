@@ -99,21 +99,27 @@ public final class Messenger {
      */
     static String stripEmoji(String text) {
         var out = new StringBuilder(text.length());
-        text.codePoints().forEach(cp -> {
-            boolean emoji = Character.isExtendedPictographic(cp)
-                    || cp == 0xFE0F || cp == 0x200D || cp == 0x20E3
-                    || cp >= 0x2190 && cp <= 0x21FF
-                    || cp >= 0x2B00 && cp <= 0x2BFF
-                    || cp >= 0x1F1E6 && cp <= 0x1F1FF
-                    || cp == 0x2022;
-            if (!emoji) {
-                out.appendCodePoint(cp);
-            }
-        });
+        text.codePoints().filter(cp -> !isEmoji(cp)).forEach(out::appendCodePoint);
         String s = LEADING.matcher(out).replaceAll("");
         s = REPEATED_SPACES.matcher(s).replaceAll(" ");
         s = TRAILING.matcher(s).replaceAll("");
         return EMPTY_PARENTHESES.matcher(s).replaceAll("").strip();
+    }
+
+    /**
+     * Indica si un carácter es parte de un emoji o un símbolo que se quita en lectura simplificada: pictogramas,
+     * selector de variación (U+FE0F), unión (U+200D), tecla (U+20E3), flechas (U+2190–21FF, U+2B00–2BFF), letras de
+     * bandera (U+1F1E6–1F1FF) y viñeta «•» (U+2022).
+     *
+     * @param cp punto de código
+     * @return {@code true} si se quita
+     */
+    private static boolean isEmoji(int cp) {
+        return Character.isExtendedPictographic(cp)
+                || cp == 0xFE0F || cp == 0x200D || cp == 0x20E3 || cp == 0x2022
+                || cp >= 0x2190 && cp <= 0x21FF
+                || cp >= 0x2B00 && cp <= 0x2BFF
+                || cp >= 0x1F1E6 && cp <= 0x1F1FF;
     }
 
     /** Espacios y viñetas «·» al principio de cada línea, que quedan al quitar el emoji que las seguía. */

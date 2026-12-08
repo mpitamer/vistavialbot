@@ -18,6 +18,7 @@ import java.util.function.Function;
 import javax.xml.stream.XMLInputFactory;
 import javax.xml.stream.XMLStreamConstants;
 import javax.xml.stream.XMLStreamException;
+import javax.xml.stream.XMLStreamReader;
 
 /**
  * Lector XML en streaming (StAX) para publicaciones DATEX II y documentos similares.
@@ -223,69 +224,13 @@ public final class DatexReader {
     public static <T> Batch<T> read(InputStream in, String rowElement, String partElement, String publication,
             Function<Row, T> mapper) throws XMLStreamException {
         var xml = FACTORY.createXMLStreamReader(in);
-        var result = new ArrayList<T>();
-        Deque<String> path = new ArrayDeque<>();
-        var text = new StringBuilder();
-        Row row = null;
-        Row part = null;
-        int partDepth = 0;
-        int rowDepth = 0;
-        int rowsSeen = 0;
-        boolean recognised = false;
-        Instant published = null;
+        var reading = new Reading<>(xml, rowElement, partElement, publication, mapper);
         try {
             while (xml.hasNext()) {
                 switch (xml.next()) {
-                    case XMLStreamConstants.START_ELEMENT -> {
-                        String tag = xml.getLocalName();
-                        path.push(tag);
-                        text.setLength(0);
-                        String type = xml.getAttributeValue("http://www.w3.org/2001/XMLSchema-instance", "type");
-                        if (tag.equalsIgnoreCase(publication)
-                                || type != null && localName(type).equalsIgnoreCase(publication)) {
-                            recognised = true;
-                        }
-                        if (row == null && tag.equals(rowElement)) {
-                            row = new Row();
-                            rowDepth = path.size();
-                            rowsSeen++;
-                        }
-                        if (row != null && part == null && tag.equals(partElement)) {
-                            part = new Row();
-                            partDepth = path.size();
-                        }
-                        if (row != null) {
-                            for (int i = 0; i < xml.getAttributeCount(); i++) {
-                                row.add(tag + "@" + xml.getAttributeLocalName(i), xml.getAttributeValue(i));
-                                if (part != null) {
-                                    part.add(tag + "@" + xml.getAttributeLocalName(i), xml.getAttributeValue(i));
-                                }
-                            }
-                        }
-                    }
-                    case XMLStreamConstants.CHARACTERS, XMLStreamConstants.CDATA -> text.append(xml.getText());
-                    case XMLStreamConstants.END_ELEMENT -> {
-                        String tag = path.pop();
-                        String value = text.toString().strip();
-                        text.setLength(0);
-                        if (row == null && tag.equals("publicationTime")) {
-                            published = parseInstant(value);
-                        }
-                        if (row != null) {
-                            record(row, path, rowDepth, tag, value);
-                            if (part != null) {
-                                record(part, path, partDepth, tag, value);
-                                if (path.size() + 1 == partDepth) {
-                                    row.parts.add(part);
-                                    part = null;
-                                }
-                            }
-                            if (path.size() + 1 == rowDepth) {
-                                addMapped(result, mapper, row);
-                                row = null;
-                            }
-                        }
-                    }
+                    case XMLStreamConstants.START_ELEMENT -> reading.start();
+                    case XMLStreamConstants.CHARACTERS, XMLStreamConstants.CDATA -> reading.text.append(xml.getText());
+                    case XMLStreamConstants.END_ELEMENT -> reading.end();
                     default -> {
                         // Comentarios, instrucciones de proceso, etc.
                     }
@@ -294,13 +239,123 @@ public final class DatexReader {
         } finally {
             xml.close();
         }
-        if (!recognised) {
+        if (!reading.recognised) {
             throw new XMLStreamException("El documento no es una publicación " + publication);
         }
-        if (rowsSeen > 0 && result.isEmpty()) {
-            throw new XMLStreamException("Ningún registro interpretable de " + rowsSeen);
+        if (reading.rowsSeen > 0 && reading.result.isEmpty()) {
+            throw new XMLStreamException("Ningún registro interpretable de " + reading.rowsSeen);
         }
-        return new Batch<>(List.copyOf(result), published);
+        return new Batch<>(List.copyOf(reading.result), reading.published);
+    }
+
+    /**
+     * Estado de una lectura: los elementos abiertos, la fila y la subfila en curso y lo ya interpretado.
+     *
+     * @param <T> tipo de las filas interpretadas
+     */
+    private static final class Reading<T> {
+        /** Documento que se lee. */
+        private final XMLStreamReader xml;
+        /** Elemento que delimita cada fila. */
+        private final String rowElement;
+        /** Elemento que delimita cada subfila, o {@code null}. */
+        private final String partElement;
+        /** Nombre o {@code xsi:type} que identifica el tipo de documento. */
+        private final String publication;
+        /** Transformación de cada fila. */
+        private final Function<Row, T> mapper;
+        /** Elementos abiertos, del más interno al más externo. */
+        private final Deque<String> path = new ArrayDeque<>();
+        /** Texto del elemento en curso. */
+        final StringBuilder text = new StringBuilder();
+        /** Filas interpretadas. */
+        final List<T> result = new ArrayList<>();
+        /** Fila en curso, o {@code null} fuera de una fila. */
+        private Row row;
+        /** Subfila en curso, o {@code null}. */
+        private Row part;
+        /** Profundidad del elemento fila en curso. */
+        private int rowDepth;
+        /** Profundidad del elemento subfila en curso. */
+        private int partDepth;
+        /** Filas encontradas, interpretables o no. */
+        int rowsSeen;
+        /** Ha aparecido el nombre o el tipo de la publicación esperada. */
+        boolean recognised;
+        /** Fecha de publicación del documento, o {@code null} si no la indica. */
+        Instant published;
+
+        /**
+         * Prepara la lectura.
+         *
+         * @param xml documento
+         * @param rowElement elemento que delimita cada fila
+         * @param partElement elemento que delimita cada subfila, o {@code null}
+         * @param publication nombre o {@code xsi:type} esperado
+         * @param mapper transformación de cada fila
+         */
+        Reading(XMLStreamReader xml, String rowElement, String partElement, String publication,
+                Function<Row, T> mapper) {
+            this.xml = xml;
+            this.rowElement = rowElement;
+            this.partElement = partElement;
+            this.publication = publication;
+            this.mapper = mapper;
+        }
+
+        /** Apertura de un elemento: puede reconocer el documento o empezar una fila o subfila. */
+        void start() {
+            String tag = xml.getLocalName();
+            path.push(tag);
+            text.setLength(0);
+            String type = xml.getAttributeValue("http://www.w3.org/2001/XMLSchema-instance", "type");
+            if (tag.equalsIgnoreCase(publication) || type != null && localName(type).equalsIgnoreCase(publication)) {
+                recognised = true;
+            }
+            if (row == null && tag.equals(rowElement)) {
+                row = new Row();
+                rowDepth = path.size();
+                rowsSeen++;
+            }
+            if (row != null && part == null && tag.equals(partElement)) {
+                part = new Row();
+                partDepth = path.size();
+            }
+            if (row != null) {
+                for (int i = 0; i < xml.getAttributeCount(); i++) {
+                    String key = tag + "@" + xml.getAttributeLocalName(i);
+                    row.add(key, xml.getAttributeValue(i));
+                    if (part != null) {
+                        part.add(key, xml.getAttributeValue(i));
+                    }
+                }
+            }
+        }
+
+        /** Cierre de un elemento: registra su texto y, si cierra la fila o la subfila, la completa. */
+        void end() {
+            String tag = path.pop();
+            String value = text.toString().strip();
+            text.setLength(0);
+            if (row == null) {
+                if (tag.equals("publicationTime")) {
+                    published = parseInstant(value);
+                }
+                return;
+            }
+            record(row, path, rowDepth, tag, value);
+            if (part != null) {
+                record(part, path, partDepth, tag, value);
+                if (path.size() + 1 == partDepth) {
+                    row.parts.add(part);
+                    part = null;
+                }
+            }
+            if (path.size() + 1 == rowDepth) {
+                addMapped(result, mapper, row);
+                row = null;
+            }
+        }
     }
 
     /**

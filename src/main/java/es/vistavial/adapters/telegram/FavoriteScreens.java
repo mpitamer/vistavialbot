@@ -266,7 +266,28 @@ final class FavoriteScreens extends ScreenGroup {
             favorites(ctx, 0);
             return;
         }
-        long current = favorite.map(Favorite::group).orElse(0L);
+        var keyboard = groupKeyboard(ctx, favorite.map(Favorite::group).orElse(0L), page);
+        boolean single = favoriteId != 0 || !ctx.s.groupBack.isEmpty(); // Un favorito o la cámara que se veía.
+        String what = groupSubject(ctx, favorite, single);
+        if (moving > 0) {
+            what += "\n" + (single ? t.get("groups.willMoveOne") : t.get("groups.willMove", moving));
+        }
+        String back = !ctx.s.groupBack.isEmpty() ? ctx.s.groupBack : favoriteId == 0 ? "ngl" : "fe:" + favoriteId;
+        keyboard.add(backRow(ctx, back));
+        out.text(ctx.target, t.get(single ? "groups.chooseOne" : "groups.choose", what), keyboard);
+    }
+
+    /**
+     * Teclado para elegir grupo: los demás grupos del usuario, paginados; los nombres sugeridos que aún no existen;
+     * «Nuevo grupo» y, si el favorito ya está en uno, «Sin grupo».
+     *
+     * @param ctx contexto de la acción
+     * @param current grupo actual del favorito, o 0
+     * @param page página de la lista de grupos, desde 0
+     * @return el teclado, sin la fila «Atrás»
+     */
+    private Keyboard groupKeyboard(Ctx ctx, long current, int page) {
+        var t = ctx.t;
         var groups = users.groups(ctx.user);
         var keyboard = new Keyboard();
         var others = groups.stream().filter(g -> g.id() != current).toList();
@@ -285,23 +306,28 @@ final class FavoriteScreens extends ScreenGroup {
         if (current != 0) {
             keyboard.row(t.get("btn.noGroup"), "gp0");
         }
-        boolean single = favoriteId != 0 || !ctx.s.groupBack.isEmpty(); // Un favorito o la cámara que se veía.
-        String what;
+        return keyboard;
+    }
+
+    /**
+     * Qué se va a agrupar, para el texto de la pregunta: el favorito, la cámara que se veía o cuántas cámaras.
+     *
+     * @param ctx contexto de la acción
+     * @param favorite favorito que se está editando, si lo hay
+     * @param single se agrupa un solo elemento (un favorito o la cámara que se veía)
+     * @return el texto
+     */
+    private String groupSubject(Ctx ctx, Optional<Favorite> favorite, boolean single) {
+        var t = ctx.t;
         if (favorite.isPresent()) {
-            what = t.get("groups.chooseFavorite", Views.html(favorite.get().label()));
-        } else if (single) {
-            what = feeds.cameras().get(ctx.s.groupCameras.getFirst())
+            return t.get("groups.chooseFavorite", Views.html(favorite.get().label()));
+        }
+        if (single) {
+            return feeds.cameras().get(ctx.s.groupCameras.getFirst())
                     .map(c -> t.get("groups.chooseCamera", ctx.v.cameraTitle(c)))
                     .orElse(ctx.v.count(1, "groups.cameras"));
-        } else {
-            what = ctx.v.count(ctx.s.groupCameras.size(), "groups.cameras");
         }
-        if (moving > 0) {
-            what += "\n" + (single ? t.get("groups.willMoveOne") : t.get("groups.willMove", moving));
-        }
-        String back = !ctx.s.groupBack.isEmpty() ? ctx.s.groupBack : favoriteId == 0 ? "ngl" : "fe:" + favoriteId;
-        keyboard.add(backRow(ctx, back));
-        out.text(ctx.target, t.get(single ? "groups.chooseOne" : "groups.choose", what), keyboard);
+        return ctx.v.count(ctx.s.groupCameras.size(), "groups.cameras");
     }
 
     /**
