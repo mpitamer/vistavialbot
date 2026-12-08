@@ -710,6 +710,23 @@ class BotControllerTest {
         assertTrue(screen().contains("Ruta aproximada"));
     }
 
+    /** Una pantalla sin botón de álbum no deja sin servicio el botón de álbum de un mensaje anterior. */
+    @Test
+    void keepsTheLastAlbumWhenAScreenHasNone() {
+        accept();
+        send("/camaras");
+        pressLabel("Autopistas");
+        pressLabel("A-6 (5)");
+        pressLabel("PK 0–50");
+        pressLabel("Creciente (3)");
+        String album = api.lastScreen().action("Ver en álbum");
+        send("/ruta");
+        send("36.10,-5.40 / 36.20,-5.50"); // Lejos de todas las cámaras: la ruta no ofrece álbum.
+        assertTrue(screen().contains("0 cámaras"), screen());
+        press(album);
+        assertEquals(1, api.count("sendMediaGroup"), "El álbum anterior sigue disponible");
+    }
+
     /** Aplica la lectura sin emojis, el idioma y los ajustes con sus pantallas de opciones. */
     @Test
     void appliesAccessibilityAndLanguageSettings() {

@@ -333,7 +333,6 @@ final class CameraScreens extends ScreenGroup {
             showCamera(ctx, list.getFirst());
             return;
         }
-        albumAction(ctx, list, 0); // Lista del botón de álbum (con su versión).
         ctx.s.albumBack = pagePrefix + page;
         var keyboard = new Keyboard();
         for (Camera c : page(list, page, 8)) {

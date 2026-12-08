@@ -201,7 +201,6 @@ final class NearbyScreens extends ScreenGroup {
         int radius = ctx.prefs.radiusKm();
         var cameras = feeds.cameras().closest(point, ctx.prefs.cameraCount(), ctx.prefs.direction());
         var incidents = feeds.incidentsNear(point, radius);
-        screens.cameras.albumAction(ctx, cameras, 0); // Lista del botón de álbum (con su versión).
         ctx.s.nearCameras = cameras;
         ctx.s.nearSeq++;
         ctx.s.albumBack = "near";
@@ -294,7 +293,6 @@ final class NearbyScreens extends ScreenGroup {
         ctx.s.lastRoute = corridor;
         var cameras = corridor.filter(feeds.cameras().all());
         var incidents = corridor.incidents(feeds.incidents()); // También los tramos que cruzan el recorrido.
-        screens.cameras.albumAction(ctx, cameras, 0); // Lista del botón de álbum (con su versión).
         ctx.s.albumBack = "rres";
         var lines = new ArrayList<String>();
         lines.add(t.get("route.result", t.number(corridor.lengthKm()), cameras.size()));
