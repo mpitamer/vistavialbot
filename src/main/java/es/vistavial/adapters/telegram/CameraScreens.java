@@ -61,9 +61,18 @@ final class CameraScreens extends ScreenGroup {
         on("pk", (ctx, a) -> pkList(ctx, a[1], Double.parseDouble(a[2]), Direction.valueOf(a[3]),
                 Integer.parseInt(a[4])));
         on("segfav", (ctx, a) -> saveSegment(ctx, a[1], Integer.parseInt(a[2])));
-        for (String prefix : List.of("cam", "nx", "pv", "op", "map", "fav+", "inc5")) {
-            on(prefix, (ctx, a) -> cameraAction(ctx, a[0], a[1]));
-        }
+        // Desde la propia foto, «cam» es el botón «Actualizar»; desde una lista, abre la cámara con la imagen en caché.
+        onCamera("cam", (ctx, c) -> showCamera(ctx, c, ctx.target.photo()));
+        onCamera("nx", (ctx, c) -> step(ctx, c, 1));
+        onCamera("pv", (ctx, c) -> step(ctx, c, -1));
+        onCamera("op", this::opposite);
+        onCamera("map", this::map);
+        onCamera("fav+", (ctx, c) -> {
+            if (saveFavorite(ctx, c)) {
+                replaceKeyboard(ctx, cameraKeyboard(ctx, c));
+            }
+        });
+        onCamera("inc5", this::incidentsAround);
         on("album", (ctx, a) -> {
             if (a.length > 2 && !a[2].equals(String.valueOf(ctx.s.albumSeq))) {
                 // Botón de un álbum anterior: su lista ya no está disponible.
@@ -508,60 +517,99 @@ final class CameraScreens extends ScreenGroup {
         }
     }
 
+    /** Lo que hace un botón con la cámara que indica. */
+    @FunctionalInterface
+    private interface CameraHandler {
+        /**
+         * Atiende el botón.
+         *
+         * @param ctx contexto de la acción
+         * @param c la cámara del botón
+         * @throws Exception si Telegram rechaza el envío o falla la red
+         */
+        void handle(Ctx ctx, Camera c) throws Exception;
+    }
+
     /**
-     * Acciones sobre una cámara: verla, anterior o siguiente, sentido contrario, mapa, guardar e incidencias cercanas.
+     * Registra un botón {@code prefijo:idCámara}. Si la cámara ya no está en el catálogo, se avisa y se vuelve a los
+     * tipos de vía.
+     *
+     * @param prefix prefijo de la acción
+     * @param handler lo que hace con la cámara
+     */
+    private void onCamera(String prefix, CameraHandler handler) {
+        on(prefix, (ctx, a) -> {
+            Optional<Camera> found = feeds.cameras().get(a[1]);
+            if (found.isPresent()) {
+                handler.handle(ctx, found.get());
+            } else {
+                ctx.toast = ctx.t.get("toast.cameraGone");
+                roadGroups(ctx);
+            }
+        });
+    }
+
+    /**
+     * Cámara siguiente o anterior de la misma carretera y sentido.
      *
      * @param ctx contexto de la acción
-     * @param kind acción ({@code cam}, {@code nx}, {@code pv}, {@code op}, {@code map}, {@code fav+} o {@code inc5})
-     * @param id   identificador de la cámara
+     * @param c cámara actual
+     * @param step 1 para la siguiente, -1 para la anterior
      * @throws Exception si Telegram rechaza el envío o falla la red
      */
-    void cameraAction(Ctx ctx, String kind, String id) throws Exception {
-        Optional<Camera> found = feeds.cameras().get(id);
-        if (found.isEmpty()) {
-            ctx.toast = ctx.t.get("toast.cameraGone");
-            roadGroups(ctx);
-            return;
+    private void step(Ctx ctx, Camera c, int step) throws Exception {
+        var next = feeds.cameras().step(c, step);
+        if (next.isPresent()) {
+            showCamera(ctx, next.get());
+        } else {
+            ctx.toast = ctx.t.get(step > 0 ? "toast.lastCamera" : "toast.firstCamera");
         }
-        Camera c = found.get();
-        switch (kind) {
-            // Desde la propia foto es el botón «Actualizar»; desde una lista, abre la cámara con la imagen en caché.
-            case "cam" -> showCamera(ctx, c, ctx.target.photo());
-            case "nx", "pv" -> {
-                var next = feeds.cameras().step(c, kind.equals("nx") ? 1 : -1);
-                if (next.isPresent()) {
-                    showCamera(ctx, next.get());
-                } else {
-                    ctx.toast = ctx.t.get(kind.equals("nx") ? "toast.lastCamera" : "toast.firstCamera");
-                }
-            }
-            case "op" -> {
-                var opposite = feeds.cameras().opposite(c);
-                if (opposite.isPresent()) {
-                    showCamera(ctx, opposite.get());
-                } else {
-                    ctx.toast = ctx.t.get("toast.noOpposite");
-                }
-            }
-            case "map" -> out.api().call("sendVenue", Map.of("chat_id", ctx.target.chatId(),
-                    "latitude", c.point().lat(), "longitude", c.point().lon(),
-                    "title", ctx.v.cameraButton(c),
-                    "address", venueAddress(ctx, c),
-                    "reply_markup", new Keyboard().row(ctx.t.get("btn.backToCamera"), "cam:" + c.id(),
-                            ctx.t.get("btn.home"), "menu").markup(plainFilter(ctx))));
-            case "fav+" -> {
-                if (saveFavorite(ctx, c)) {
-                    replaceKeyboard(ctx, cameraKeyboard(ctx, c));
-                }
-            }
-            case "inc5" -> {
-                ctx.s.location = c.point();
-                ctx.s.locationName = null;
-                ctx.s.nearBack = "cam:" + c.id();
-                screens.incidents.incidents(new Ctx(screens, ctx.user, ctx.target.asNew(), ctx.prefs, null), "n", "", 0);
-            }
-            default -> showCamera(ctx, c);
+    }
+
+    /**
+     * Cámara del mismo punto en el sentido contrario.
+     *
+     * @param ctx contexto de la acción
+     * @param c cámara actual
+     * @throws Exception si Telegram rechaza el envío o falla la red
+     */
+    private void opposite(Ctx ctx, Camera c) throws Exception {
+        var opposite = feeds.cameras().opposite(c);
+        if (opposite.isPresent()) {
+            showCamera(ctx, opposite.get());
+        } else {
+            ctx.toast = ctx.t.get("toast.noOpposite");
         }
+    }
+
+    /**
+     * Ubicación de la cámara en el mapa, con botones para volver a ella o al menú.
+     *
+     * @param ctx contexto de la acción
+     * @param c cámara
+     * @throws Exception si Telegram rechaza el envío o falla la red
+     */
+    private void map(Ctx ctx, Camera c) throws Exception {
+        out.api().call("sendVenue", Map.of("chat_id", ctx.target.chatId(),
+                "latitude", c.point().lat(), "longitude", c.point().lon(),
+                "title", ctx.v.cameraButton(c),
+                "address", venueAddress(ctx, c),
+                "reply_markup", new Keyboard().row(ctx.t.get("btn.backToCamera"), "cam:" + c.id(),
+                        ctx.t.get("btn.home"), "menu").markup(plainFilter(ctx))));
+    }
+
+    /**
+     * Incidencias cerca de la cámara, en un mensaje nuevo que vuelve a ella.
+     *
+     * @param ctx contexto de la acción
+     * @param c cámara
+     * @throws Exception si Telegram rechaza el envío o falla la red
+     */
+    private void incidentsAround(Ctx ctx, Camera c) throws Exception {
+        ctx.s.location = c.point();
+        ctx.s.locationName = null;
+        ctx.s.nearBack = "cam:" + c.id();
+        screens.incidents.incidents(new Ctx(screens, ctx.user, ctx.target.asNew(), ctx.prefs, null), "n", "", 0);
     }
 
     /**

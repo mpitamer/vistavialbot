@@ -24,6 +24,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -150,6 +151,11 @@ public final class BotController implements AutoCloseable {
     private final ConcurrentMap<Long, Session> sessions = new ConcurrentHashMap<>();
     /** Pantallas del bot, agrupadas por parte del menú. */
     private final Screens screens;
+    /**
+     * Comandos por nombre, en los dos idiomas. Reciben {@code a[0]}, el comando en minúsculas y sin «@bot», y
+     * {@code a[1]} si el comando llevaba texto detrás.
+     */
+    private final Map<String, ScreenGroup.Handler> commands = new HashMap<>();
     /** Respuestas del modo inline. */
     private final InlineSearch inline;
     /** Acciones de cada usuario en el minuto actual: {@code [minuto, acciones]}. */
@@ -181,7 +187,35 @@ public final class BotController implements AutoCloseable {
         this.clock = clock;
         this.screens = new Screens(out, feeds, users, images, clock, motion, sessions);
         this.inline = new InlineSearch(screens, user -> countAction(user) > rateLimit);
+        onCommand((ctx, a) -> startCommand(ctx, a.length > 1), "/start");
+        onCommand((ctx, a) -> screens.menu.menu(ctx), "/menu");
+        onCommand((ctx, a) -> screens.cameras.roadGroups(ctx), "/camaras", "/cameras", "/carreteras", "/roads");
+        onCommand((ctx, a) -> {
+            ctx.s.locationBack = "menu";
+            screens.nearby.askLocation(ctx, "near");
+        }, "/cerca", "/near");
+        onCommand((ctx, a) -> screens.incidents.incidentMenu(ctx), "/incidencias", "/incidents");
+        onCommand((ctx, a) -> screens.accidents.zones(ctx), "/accidentes", "/accidents");
+        onCommand((ctx, a) -> screens.incidents.incidents(ctx, "w", "", 0), "/puertos", "/winter");
+        onCommand((ctx, a) -> screens.favorites.favorites(ctx, 0), "/favoritos", "/favourites", "/favorites");
+        onCommand((ctx, a) -> screens.alerts.alerts(ctx), "/alertas", "/alerts");
+        onCommand((ctx, a) -> screens.nearby.routeStart(ctx), "/ruta", "/route");
+        onCommand((ctx, a) -> screens.settings.settings(ctx), "/ajustes", "/settings");
+        onCommand((ctx, a) -> screens.menu.help(ctx), "/ayuda", "/help");
+        onCommand((ctx, a) -> adminCommand(ctx, a[0]), "/stats", "/recargar", "/reload");
         janitor.scheduleWithFixedDelay(this::housekeeping, 10, 10, TimeUnit.MINUTES);
+    }
+
+    /**
+     * Registra un comando con todos sus nombres.
+     *
+     * @param handler lo que hace el comando
+     * @param names sus nombres, con la barra
+     */
+    private void onCommand(ScreenGroup.Handler handler, String... names) {
+        for (String name : names) {
+            commands.put(name, handler);
+        }
     }
 
     /**
@@ -540,25 +574,9 @@ public final class BotController implements AutoCloseable {
         if (!arg.isEmpty() && commandWithArgument(ctx, command, arg)) {
             return;
         }
-        switch (command) {
-            case "/start" -> startCommand(ctx, parts.length > 1);
-            case "/menu" -> screens.menu.menu(ctx);
-            case "/camaras", "/cameras", "/carreteras", "/roads" -> screens.cameras.roadGroups(ctx);
-            case "/cerca", "/near" -> {
-                ctx.s.locationBack = "menu";
-                screens.nearby.askLocation(ctx, "near");
-            }
-            case "/incidencias", "/incidents" -> screens.incidents.incidentMenu(ctx);
-            case "/accidentes", "/accidents" -> screens.accidents.zones(ctx);
-            case "/puertos", "/winter" -> screens.incidents.incidents(ctx, "w", "", 0);
-            case "/favoritos", "/favourites", "/favorites" -> screens.favorites.favorites(ctx, 0);
-            case "/alertas", "/alerts" -> screens.alerts.alerts(ctx);
-            case "/ruta", "/route" -> screens.nearby.routeStart(ctx);
-            case "/ajustes", "/settings" -> screens.settings.settings(ctx);
-            case "/ayuda", "/help" -> screens.menu.help(ctx);
-            case "/stats", "/recargar", "/reload" -> adminCommand(ctx, command);
-            default -> screens.menu.help(ctx);
-        }
+        String[] a = parts.length > 1 ? new String[] {command, parts[1]} : new String[] {command};
+        // Un comando desconocido muestra la ayuda.
+        commands.getOrDefault(command, (c, x) -> screens.menu.help(c)).handle(ctx, a);
     }
 
     /**
