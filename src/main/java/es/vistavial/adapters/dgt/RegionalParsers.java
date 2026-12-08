@@ -132,36 +132,73 @@ public final class RegionalParsers {
             }
             var point = new GeoPoint(DatexReader.parseNumber(lonLat[1]), DatexReader.parseNumber(lonLat[0]));
             String font = r.first("font");
-            String carretera = r.first("carretera");
-            String municipi = r.first("municipi");
-            String road = carretera;
-            String destination = municipi;
-            double pk = r.number("pk");
-            if (carretera.contains("/")) {
-                // Descripción compuesta, como «CG2 / PK 2+871 (La Bartra) / 1.175 metres»: carretera, PK y lugar.
-                road = regionalRoad(carretera.substring(0, carretera.indexOf('/')));
-                var exactPk = SCT_COMPOUND_PK.matcher(carretera);
-                if (exactPk.find()) {
-                    pk = Integer.parseInt(exactPk.group(1)) + Integer.parseInt(exactPk.group(2)) / 1000.0;
-                }
-                var place = SCT_COMPOUND_PLACE.matcher(carretera);
-                if (place.find()) {
-                    destination = place.group(1).strip();
-                }
-            } else if (!Double.isFinite(pk) && !font.equals("SCT") && !municipi.isBlank()) {
-                // Cámara urbana de un ayuntamiento: se agrupa por municipio y se nombra por su calle o plaza.
-                road = municipi;
-                destination = carretera;
-            }
-            if (road.isBlank()) {
-                road = municipi; // Sin carretera: se agrupa por municipio para que no aparezca sin nombre.
-            }
-            if (road.isBlank()) {
+            SctPlace place = sctPlace(r.first("carretera"), r.first("municipi"), font, r.number("pk"));
+            if (place.road().isBlank()) {
                 return null;
             }
-            return new Camera(sctId(url), road, pk, Direction.UNKNOWN, point, destination, "", sctImage(url),
-                    SCT_ORGANISMS.getOrDefault(font, font.isBlank() ? SCT_ORGANISMS.get("SCT") : font));
+            return new Camera(sctId(url), place.road(), place.pk(), Direction.UNKNOWN, point, place.destination(), "",
+                    sctImage(url), SCT_ORGANISMS.getOrDefault(font, font.isBlank() ? SCT_ORGANISMS.get("SCT") : font));
         });
+    }
+
+    /**
+     * Carretera, PK y lugar de una cámara del Servei Català de Trànsit.
+     *
+     * @param road carretera, o municipio si la cámara se agrupa por municipio
+     * @param pk punto kilométrico ({@code NaN} si no se conoce)
+     * @param destination lugar que nombra la cámara
+     */
+    private record SctPlace(String road, double pk, String destination) {
+    }
+
+    /**
+     * Carretera, PK y lugar de una cámara del Servei Català de Trànsit a partir de sus campos.
+     *
+     * @param carretera campo {@code carretera}: carretera, descripción compuesta o calle
+     * @param municipi campo {@code municipi}
+     * @param font organismo que publica la cámara
+     * @param pk campo {@code pk}
+     * @return la ubicación; su carretera queda en blanco si no hay ni carretera ni municipio
+     */
+    private static SctPlace sctPlace(String carretera, String municipi, String font, double pk) {
+        SctPlace place;
+        if (carretera.contains("/")) {
+            place = sctCompoundPlace(carretera, municipi, pk);
+        } else if (!Double.isFinite(pk) && !font.equals("SCT") && !municipi.isBlank()) {
+            // Cámara urbana de un ayuntamiento: se agrupa por municipio y se nombra por su calle o plaza.
+            place = new SctPlace(municipi, pk, carretera);
+        } else {
+            place = new SctPlace(carretera, pk, municipi);
+        }
+        if (place.road().isBlank()) {
+            // Sin carretera: se agrupa por municipio para que no aparezca sin nombre.
+            return new SctPlace(municipi, place.pk(), place.destination());
+        }
+        return place;
+    }
+
+    /**
+     * Ubicación a partir de una descripción compuesta, como «CG2 / PK 2+871 (La Bartra) / 1.175 metres»: carretera,
+     * PK y lugar. Si falta el PK o el lugar se conservan los de los campos propios.
+     *
+     * @param carretera descripción compuesta
+     * @param municipi campo {@code municipi}, lugar si la descripción no lo da
+     * @param pk campo {@code pk}, PK si la descripción no lo da
+     * @return la ubicación
+     */
+    private static SctPlace sctCompoundPlace(String carretera, String municipi, double pk) {
+        String road = regionalRoad(carretera.substring(0, carretera.indexOf('/')));
+        double exact = pk;
+        var exactPk = SCT_COMPOUND_PK.matcher(carretera);
+        if (exactPk.find()) {
+            exact = Integer.parseInt(exactPk.group(1)) + Integer.parseInt(exactPk.group(2)) / 1000.0;
+        }
+        String destination = municipi;
+        var place = SCT_COMPOUND_PLACE.matcher(carretera);
+        if (place.find()) {
+            destination = place.group(1).strip();
+        }
+        return new SctPlace(road, exact, destination);
     }
 
     /**
@@ -272,12 +309,7 @@ public final class RegionalParsers {
         first.cameras().forEach(c -> byImage.putIfAbsent(c.imageUrl(), c));
         for (int page = 2; page <= total; page++) {
             EuskadiPage read = euskadiPage(pages, page);
-            if (read.totalPages() != 0 && read.totalPages() != total
-                    || announced >= 0 && read.totalItems() >= 0 && read.totalItems() != announced) {
-                throw new IOException("Catálogo de Euskadi: la página " + page + " anuncia " + read.totalPages()
-                        + " páginas y " + read.totalItems() + " elementos, y la primera " + total + " y " + announced
-                        + " (ha cambiado durante la descarga)");
-            }
+            requireSameCatalogue(read, page, total, announced);
             if (announced < 0) {
                 announced = read.totalItems();
             }
@@ -292,6 +324,26 @@ public final class RegionalParsers {
             throw new IOException("Catálogo de Euskadi sin cámaras con imagen");
         }
         return new Batch<>(List.copyOf(byImage.values()), null);
+    }
+
+    /**
+     * Comprueba que una página posterior a la primera anuncia el mismo catálogo: el mismo número de páginas y de
+     * elementos. Un dato que la página no indica no se compara.
+     *
+     * @param read      página leída
+     * @param page      número de página
+     * @param total     páginas que anunció la primera
+     * @param announced elementos anunciados hasta ahora, o negativo si ninguna página los indicó
+     * @throws IOException si el catálogo cambió durante la descarga
+     */
+    private static void requireSameCatalogue(EuskadiPage read, int page, int total, int announced)
+            throws IOException {
+        if (read.totalPages() != 0 && read.totalPages() != total
+                || announced >= 0 && read.totalItems() >= 0 && read.totalItems() != announced) {
+            throw new IOException("Catálogo de Euskadi: la página " + page + " anuncia " + read.totalPages()
+                    + " páginas y " + read.totalItems() + " elementos, y la primera " + total + " y " + announced
+                    + " (ha cambiado durante la descarga)");
+        }
     }
 
     /**
