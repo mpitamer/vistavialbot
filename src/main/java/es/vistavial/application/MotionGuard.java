@@ -59,12 +59,34 @@ public final class MotionGuard {
             if (sameSession && time <= previous.time) {
                 return previous;
             }
-            boolean moving = sameSession
-                    && previous.expires >= time
-                    && speedKmh(previous.point, point, time - previous.time) > SPEED_LIMIT_KMH;
-            long expires = livePeriodSec >= LIVE_PERIOD_FOREVER ? Long.MAX_VALUE : startedAt + livePeriodSec;
-            return new Sample(messageId, point, time, expires, moving, sameSession && previous.passenger);
+            boolean moving = sameSession && fastSince(previous, point, time);
+            return new Sample(messageId, point, time, expiry(startedAt, livePeriodSec), moving,
+                    sameSession && previous.passenger);
         });
+    }
+
+    /**
+     * Indica si, desde la muestra anterior, el usuario ha ido más rápido que {@link #SPEED_LIMIT_KMH}. Si la ubicación
+     * en directo anterior ya había terminado, no se compara.
+     *
+     * @param previous muestra anterior de la misma ubicación en directo
+     * @param point    posición nueva
+     * @param time     instante de la posición nueva (segundos Unix)
+     * @return {@code true} si se desplaza
+     */
+    private static boolean fastSince(Sample previous, GeoPoint point, long time) {
+        return previous.expires >= time && speedKmh(previous.point, point, time - previous.time) > SPEED_LIMIT_KMH;
+    }
+
+    /**
+     * Fin de una ubicación en directo.
+     *
+     * @param startedAt     inicio (segundos Unix)
+     * @param livePeriodSec duración en segundos ({@code 0x7FFFFFFF}: sin fin)
+     * @return el fin en segundos Unix, o {@link Long#MAX_VALUE} si no termina
+     */
+    private static long expiry(long startedAt, long livePeriodSec) {
+        return livePeriodSec >= LIVE_PERIOD_FOREVER ? Long.MAX_VALUE : startedAt + livePeriodSec;
     }
 
     /**
