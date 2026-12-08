@@ -147,6 +147,37 @@ class ApplicationTest {
         assertFalse(route.contains(crossing.point()), "El inicio del corte está fuera de la franja");
     }
 
+    /**
+     * Un tramo alcanza la ruta si la cruza en cualquier punto (también en diagonal y lejos del centro) o se acerca a
+     * menos del margen; cruzar la prolongación de la ruta, antes del origen o después del destino, no cuenta.
+     */
+    @Test
+    void sectionsReachTheRouteOnlyWhereItRuns() {
+        var route = new Corridor(new GeoPoint(40.5, -4.0), new GeoPoint(40.5, -3.0), 1);
+        assertTrue(route.reaches(new GeoPoint(40.3, -3.85), new GeoPoint(40.7, -3.65)), "Cruce en diagonal");
+        assertFalse(route.reaches(new GeoPoint(40.3, -2.7), new GeoPoint(40.7, -2.7)), "Después del destino");
+        assertFalse(route.reaches(new GeoPoint(40.3, -4.3), new GeoPoint(40.7, -4.3)), "Antes del origen");
+        // Tramo en diagonal que no cruza: su extremo más cercano queda a unos 2,2 km de la ruta.
+        var a = new GeoPoint(40.52, -3.9);
+        var b = new GeoPoint(40.9, -3.1);
+        assertFalse(route.reaches(a, b), "A más del margen de 1 km");
+        assertTrue(new Corridor(route.origin(), route.destination(), 3).reaches(a, b), "Dentro de un margen de 3 km");
+    }
+
+    /**
+     * El avance se mide sobre el plano proyectado: en una ruta en diagonal, un punto de la esquina avanza según la
+     * proporción real entre grados de longitud y de latitud a esa altura.
+     */
+    @Test
+    void measuresProgressAlongTheRoute() {
+        var route = new Corridor(new GeoPoint(40.0, -4.0), new GeoPoint(41.0, -3.0), 5);
+        // cos(40,5°) ≈ 0,7604: dx ≈ 84,6 km, dy ≈ 111,2 km; la esquina (40, -3) avanza dx² / (dx² + dy²).
+        assertEquals(0.366, route.progress(new GeoPoint(40.0, -3.0)), 0.005);
+        assertEquals(0.5, route.progress(new GeoPoint(40.5, -3.5)), 0.005);
+        assertEquals(0, route.progress(new GeoPoint(39.0, -5.0)), "Antes del origen, 0");
+        assertEquals(1, route.progress(new GeoPoint(42.0, -2.0)), "Después del destino, 1");
+    }
+
     /** Incidencia de prueba que ocupa el tramo {@code a}–{@code b}. */
     private static es.vistavial.domain.Incident section(String id, GeoPoint a, GeoPoint b) {
         return new es.vistavial.domain.Incident(id, "M-1", 0, 10, Direction.UP, a, "", "", IncidentType.CLOSURE,
