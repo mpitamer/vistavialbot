@@ -5,6 +5,8 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 
 ## [Sin publicar]
 
+## [1.8.1] - 2026-12-08
+
 ### Corregido
 - Las provincias con nombre doble, como «Alacant/Alicante», se encuentran por cualquiera de sus nombres en
   las listas y búsquedas de incidencias y accidentes.
@@ -474,7 +476,8 @@ Revisión completa del proyecto tras probarlo con los datos reales de la DGT.
 
 Primera versión, construida a partir de la especificación inicial.
 
-[Sin publicar]: https://github.com/mpitamer/vistavialbot/compare/v1.8.0...HEAD
+[Sin publicar]: https://github.com/mpitamer/vistavialbot/compare/v1.8.1...HEAD
+[1.8.1]: https://github.com/mpitamer/vistavialbot/compare/v1.8.0...v1.8.1
 [1.8.0]: https://github.com/mpitamer/vistavialbot/releases/tag/v1.8.0
 [1.7.1]: https://github.com/mpitamer/vistavialbot/releases/tag/v1.7.1
 [1.7.0]: https://github.com/mpitamer/vistavialbot/releases/tag/v1.7.0
