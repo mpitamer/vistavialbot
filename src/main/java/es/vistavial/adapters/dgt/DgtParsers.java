@@ -342,6 +342,32 @@ public final class DgtParsers {
     private static Incident incident(String id, List<Part> section, Row situation) {
         var records = section.stream().map(Part::row).toList();
         Row first = records.getFirst();
+        var details = details(records);
+        Extent extent = extent(section, records);
+        Severity severity = severity(records, situation);
+        Instant start = records.stream().map(rec -> earliest(rec.all("overallStartTime"))).filter(Objects::nonNull)
+                .min(Instant::compareTo).orElse(null);
+        // Si algún registro vigente no tiene fin, la incidencia tampoco lo tiene.
+        boolean open = records.stream().anyMatch(rec -> latest(rec.all("overallEndTime")) == null);
+        Instant end = open ? null : records.stream().map(rec -> latest(rec.all("overallEndTime")))
+                .max(Instant::compareTo).orElse(null);
+        var comments = new LinkedHashSet<String>();
+        records.forEach(rec -> comments.addAll(concat(rec.all("generalPublicComment.value"), rec.all("comment.value"))));
+        double hi = Double.isFinite(extent.hi()) ? extent.hi() : extent.lo();
+        return new Incident(id, road(first, situation), extent.lo(), hi, section.getFirst().direction(), extent.from(),
+                first.first("from.municipality", "municipality"), first.first("from.province", "province"),
+                DatexVocabulary.classify(details), List.copyOf(details), severity, start, end,
+                String.join(" ", comments), TrafficSource.DGT, extent.to());
+    }
+
+    /**
+     * Naturaleza de las incidencias de un tramo: los campos de {@link #DETAIL_FIELDS} de todos sus registros o, si no
+     * hay ninguno útil, sus causas.
+     *
+     * @param records registros del tramo
+     * @return los códigos DATEX II, sin repetir y en orden de aparición
+     */
+    private static LinkedHashSet<String> details(List<Row> records) {
         var details = new LinkedHashSet<String>();
         for (Row record : records) {
             for (String field : DETAIL_FIELDS) {
@@ -352,11 +378,33 @@ public final class DgtParsers {
             records.forEach(rec -> rec.all("causeType").stream().filter(v -> !IGNORED.contains(v))
                     .forEach(details::add));
         }
-        // Extremos del tramo: la posición del PK menor y la del mayor entre todos los puntos publicados.
+        return details;
+    }
+
+    /**
+     * Extremos de un tramo, en PK y en posición.
+     *
+     * @param lo PK menor
+     * @param hi PK mayor ({@code NaN} si no se conoce)
+     * @param from posición del PK menor
+     * @param to posición del PK mayor, o {@code null}
+     */
+    private record Extent(double lo, double hi, GeoPoint from, GeoPoint to) {
+    }
+
+    /**
+     * Extremos del tramo: la posición del PK menor y la del mayor entre todos los puntos publicados. Si ningún PK
+     * tiene posición, la posición publicada del primer registro y los PK del tramo.
+     *
+     * @param section tramo, ordenado por PK
+     * @param records registros del tramo
+     * @return los extremos
+     */
+    private static Extent extent(List<Part> section, List<Row> records) {
         double lo = Double.NaN;
         double hi = Double.NaN;
-        GeoPoint point = null;
-        GeoPoint endPoint = null;
+        GeoPoint from = null;
+        GeoPoint to = null;
         for (Row record : records) {
             for (String scope : List.of("from.", "to.", "")) {
                 double pk = record.number(scope + "kilometerPoint");
@@ -366,21 +414,31 @@ public final class DgtParsers {
                 }
                 if (!Double.isFinite(lo) || pk < lo) {
                     lo = pk;
-                    point = at;
+                    from = at;
                 }
                 if (!Double.isFinite(hi) || pk > hi) {
                     hi = pk;
-                    endPoint = at;
+                    to = at;
                 }
             }
         }
-        if (point == null) {
-            // Sin PK con posición: la posición publicada del primer registro.
-            point = point(first, "from.") != null ? point(first, "from.") : point(first, "");
-            endPoint = point(first, "to.");
-            lo = section.getFirst().lo();
-            hi = section.stream().mapToDouble(Part::hi).max().orElse(lo);
+        if (from != null) {
+            return new Extent(lo, hi, from, to);
         }
+        Row first = records.getFirst();
+        double sectionLo = section.getFirst().lo();
+        return new Extent(sectionLo, section.stream().mapToDouble(Part::hi).max().orElse(sectionLo),
+                point(first, "from.") != null ? point(first, "from.") : point(first, ""), point(first, "to."));
+    }
+
+    /**
+     * Gravedad de un tramo: la mayor de sus registros y de la situación.
+     *
+     * @param records registros del tramo
+     * @param situation situación completa
+     * @return la gravedad
+     */
+    private static Severity severity(List<Row> records, Row situation) {
         Severity severity = Severity.UNKNOWN;
         for (Row record : records) {
             for (String s : record.all("severity")) {
@@ -390,18 +448,7 @@ public final class DgtParsers {
         for (String s : situation.all("overallSeverity")) {
             severity = severity.max(Severity.parse(s));
         }
-        Instant start = records.stream().map(rec -> earliest(rec.all("overallStartTime"))).filter(Objects::nonNull)
-                .min(Instant::compareTo).orElse(null);
-        // Si algún registro vigente no tiene fin, la incidencia tampoco lo tiene.
-        boolean open = records.stream().anyMatch(rec -> latest(rec.all("overallEndTime")) == null);
-        Instant end = open ? null : records.stream().map(rec -> latest(rec.all("overallEndTime")))
-                .max(Instant::compareTo).orElse(null);
-        var comments = new LinkedHashSet<String>();
-        records.forEach(rec -> comments.addAll(concat(rec.all("generalPublicComment.value"), rec.all("comment.value"))));
-        return new Incident(id, road(first, situation), lo, Double.isFinite(hi) ? hi : lo, section.getFirst().direction(),
-                point, first.first("from.municipality", "municipality"), first.first("from.province", "province"),
-                DatexVocabulary.classify(details), List.copyOf(details), severity, start, end,
-                String.join(" ", comments), TrafficSource.DGT, endPoint);
+        return severity;
     }
 
     /**

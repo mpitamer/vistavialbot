@@ -548,6 +548,31 @@ public final class Views {
     public String incidentCard(Incident i, GeoPoint from) {
         var lines = new ArrayList<String>();
         lines.add(i.type().icon() + " <b>" + typeName(i.type()) + "</b> · <b>" + html(i.road()) + pkRange(i) + "</b>");
+        addIfPresent(lines, cardPlace(i, from));
+        addIfPresent(lines, cardDetail(i));
+        if (!i.comment().isBlank()) {
+            // En una sola línea: shortenHtml recorta por líneas y no debe partir el blockquote.
+            String comment = SPACES.matcher(i.comment()).replaceAll(" ");
+            lines.add("<blockquote>" + html(shorten(sentenceCase(comment), 300)) + "</blockquote>");
+        }
+        String time = cardTime(i);
+        if (!time.isEmpty()) {
+            lines.add("🕒 " + time);
+        }
+        if (!i.source().equals(TrafficSource.DGT)) {
+            lines.add(t.get("incident.source", html(i.source())));
+        }
+        return String.join("\n", lines);
+    }
+
+    /**
+     * Línea de situación de una ficha: sentido, lugar y distancia, los que se conozcan.
+     *
+     * @param i incidencia
+     * @param from ubicación del usuario, o {@code null}
+     * @return la línea, o cadena vacía
+     */
+    private String cardPlace(Incident i, GeoPoint from) {
         var where = new ArrayList<String>();
         if (i.direction() != Direction.UNKNOWN) {
             where.add(direction(i.direction()));
@@ -560,14 +585,21 @@ public final class Views {
             double km = i.distanceKm(from);
             where.add(km < 0.05 ? t.get("distance.onSection") : t.get("distance.km", t.number(km)));
         }
-        if (!where.isEmpty()) {
-            lines.add(String.join(" · ", where));
-        }
+        return String.join(" · ", where);
+    }
+
+    /**
+     * Línea de detalle de una ficha: los códigos DATEX II traducidos (sin repetir el tipo) y la gravedad si es alta.
+     * Comparten línea para que cada ficha ocupe menos.
+     *
+     * @param i incidencia
+     * @return la línea, o cadena vacía
+     */
+    private String cardDetail(Incident i) {
         String typeName = typeName(i.type());
         String details = i.details().stream().map(this::datex)
                 .filter(d -> !d.equalsIgnoreCase(typeName))
                 .distinct().collect(Collectors.joining(", "));
-        // Detalle y gravedad comparten línea para que cada ficha ocupe menos.
         var detail = new ArrayList<String>();
         if (!details.isBlank()) {
             detail.add("<i>" + html(capitalise(details)) + "</i>");
@@ -575,28 +607,36 @@ public final class Views {
         if (i.severity() == Severity.HIGHEST || i.severity() == Severity.HIGH) {
             detail.add(t.get("severity." + i.severity().name()));
         }
-        if (!detail.isEmpty()) {
-            lines.add(String.join(" · ", detail));
-        }
-        if (!i.comment().isBlank()) {
-            // En una sola línea: shortenHtml recorta por líneas y no debe partir el blockquote.
-            String comment = SPACES.matcher(i.comment()).replaceAll(" ");
-            lines.add("<blockquote>" + html(shorten(sentenceCase(comment), 300)) + "</blockquote>");
-        }
-        String time = "";
+        return String.join(" · ", detail);
+    }
+
+    /**
+     * Vigencia de una ficha: «desde …», «hasta …» o las dos.
+     *
+     * @param i incidencia
+     * @return el texto, o cadena vacía si no se conoce ninguna fecha
+     */
+    private String cardTime(Incident i) {
+        var time = new ArrayList<String>();
         if (i.start() != null) {
-            time = t.get("incident.since", t.when(i.start(), now));
+            time.add(t.get("incident.since", t.when(i.start(), now)));
         }
         if (i.end() != null) {
-            time += (time.isEmpty() ? "" : " · ") + t.get("incident.until", t.when(i.end(), now));
+            time.add(t.get("incident.until", t.when(i.end(), now)));
         }
-        if (!time.isEmpty()) {
-            lines.add("🕒 " + time);
+        return String.join(" · ", time);
+    }
+
+    /**
+     * Añade una línea si no está vacía.
+     *
+     * @param lines líneas del mensaje
+     * @param line línea que se añade
+     */
+    private static void addIfPresent(List<String> lines, String line) {
+        if (!line.isEmpty()) {
+            lines.add(line);
         }
-        if (!i.source().equals(TrafficSource.DGT)) {
-            lines.add(t.get("incident.source", html(i.source())));
-        }
-        return String.join("\n", lines);
     }
 
     /**
