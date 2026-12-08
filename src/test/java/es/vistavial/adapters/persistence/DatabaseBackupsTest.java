@@ -98,4 +98,36 @@ class DatabaseBackupsTest {
             }
         }
     }
+
+    /**
+     * No cuentan como copia un fichero que no existe, uno con contenido que no es SQLite ni una base del bot con las
+     * páginas dañadas, aunque conserve la cabecera.
+     */
+    @Test
+    void rejectsFilesThatAreNotIntactDatabases() throws Exception {
+        assertFalse(DatabaseBackups.valid(dir.resolve("no-existe.db")), "No existe");
+
+        Path text = dir.resolve("texto.db");
+        Files.writeString(text, "no es una base de datos ".repeat(100));
+        assertFalse(DatabaseBackups.valid(text), "Sin cabecera SQLite");
+
+        Path backups = dir.resolve("backups");
+        Path good;
+        try (var users = new SqliteUserRepository(dir.resolve("bot.db"), 25, 5, "es");
+                var copies = new DatabaseBackups(users, backups, 3, () -> Instant.parse("2026-12-04T09:00:00Z"))) {
+            users.addFavorite(7, "A-6", "a", "A6", 10, 10);
+            good = copies.backupIfDue();
+        }
+        byte[] bytes = Files.readAllBytes(good);
+        for (int page : new int[] {0, 1}) {
+            byte[] damaged = bytes.clone();
+            // Se respeta la cabecera de 100 bytes del fichero y se estropea el resto de la página.
+            int from = page == 0 ? 100 : 4096;
+            java.util.Arrays.fill(damaged, from, Math.min(damaged.length, from + 4096 - (page == 0 ? 100 : 0)),
+                    (byte) 0x5A);
+            Path copy = dir.resolve("dañada-" + page + ".db");
+            Files.write(copy, damaged);
+            assertFalse(DatabaseBackups.valid(copy), "Página " + page + " dañada");
+        }
+    }
 }

@@ -146,34 +146,53 @@ public final class DatabaseBackups implements AutoCloseable {
      */
     static boolean valid(Path copy) {
         try {
-            if (Files.size(copy) < 512) {
-                return false;
-            }
-            byte[] header = new byte[SQLITE_HEADER.length];
-            try (var in = Files.newInputStream(copy)) {
-                if (in.readNBytes(header, 0, header.length) != header.length || !Arrays.equals(header, SQLITE_HEADER)) {
+            return hasSqliteHeader(copy) && isBotDatabase(copy);
+        } catch (IOException | SQLException e) {
+            return false;
+        }
+    }
+
+    /**
+     * Indica si el fichero tiene al menos el tamaño de una página mínima de SQLite y empieza por su cabecera.
+     *
+     * @param copy fichero que se comprueba
+     * @return {@code true} si parece una base SQLite
+     * @throws IOException si no se puede leer el fichero
+     */
+    private static boolean hasSqliteHeader(Path copy) throws IOException {
+        if (Files.size(copy) < 512) {
+            return false;
+        }
+        byte[] header = new byte[SQLITE_HEADER.length];
+        try (var in = Files.newInputStream(copy)) {
+            return in.readNBytes(header, 0, header.length) == header.length && Arrays.equals(header, SQLITE_HEADER);
+        }
+    }
+
+    /**
+     * Abre la base en solo lectura y comprueba que supera {@code PRAGMA quick_check} y que tiene las tablas del bot.
+     *
+     * @param copy fichero que se comprueba
+     * @return {@code true} si es una base del bot intacta
+     * @throws SQLException si no se puede abrir o consultar
+     */
+    private static boolean isBotDatabase(Path copy) throws SQLException {
+        var config = new SQLiteConfig();
+        config.setReadOnly(true);
+        try (Connection db = config.createConnection("jdbc:sqlite:" + copy.toAbsolutePath());
+                Statement s = db.createStatement()) {
+            try (ResultSet rs = s.executeQuery("pragma quick_check")) {
+                if (!rs.next() || !"ok".equalsIgnoreCase(rs.getString(1))) {
                     return false;
                 }
             }
-            var config = new SQLiteConfig();
-            config.setReadOnly(true);
-            try (Connection db = config.createConnection("jdbc:sqlite:" + copy.toAbsolutePath());
-                    Statement s = db.createStatement()) {
-                try (ResultSet rs = s.executeQuery("pragma quick_check")) {
-                    if (!rs.next() || !"ok".equalsIgnoreCase(rs.getString(1))) {
-                        return false;
-                    }
+            var tables = new HashSet<String>();
+            try (ResultSet rs = s.executeQuery("select name from sqlite_master where type = 'table'")) {
+                while (rs.next()) {
+                    tables.add(rs.getString(1));
                 }
-                var tables = new HashSet<String>();
-                try (ResultSet rs = s.executeQuery("select name from sqlite_master where type = 'table'")) {
-                    while (rs.next()) {
-                        tables.add(rs.getString(1));
-                    }
-                }
-                return tables.containsAll(TABLES);
             }
-        } catch (IOException | SQLException e) {
-            return false;
+            return tables.containsAll(TABLES);
         }
     }
 
