@@ -259,33 +259,26 @@ public final class RegionalParsers {
      * @throws Exception si {@code pages} no puede abrir una página
      */
     public static Batch<Camera> euskadi(PageSource pages) throws Exception {
+        EuskadiPage first = euskadiPage(pages, 1);
+        // La primera página fija el tamaño del catálogo; las demás no pueden cambiarlo.
+        int total = Math.max(1, first.totalPages());
+        if (total > EUSKADI_MAX_PAGES) {
+            throw new IOException("Catálogo de Euskadi: anuncia " + total + " páginas, más que el límite de "
+                    + EUSKADI_MAX_PAGES);
+        }
+        int announced = first.totalItems();
+        int received = first.received();
         var byImage = new LinkedHashMap<String, Camera>();
-        int total = 1;
-        int announced = -1;
-        int received = 0;
-        for (int page = 1; page <= total; page++) {
-            EuskadiPage read;
-            try (InputStream in = pages.open(page)) {
-                read = euskadiPage(in);
-            }
-            if (read.currentPage() != 0 && read.currentPage() != page) {
-                throw new IOException("Catálogo de Euskadi: se pidió la página " + page + " y llegó la "
-                        + read.currentPage());
-            }
-            if (page == 1) {
-                // La primera página fija el tamaño del catálogo; las demás no pueden cambiarlo.
-                total = Math.max(1, read.totalPages());
-                if (total > EUSKADI_MAX_PAGES) {
-                    throw new IOException("Catálogo de Euskadi: anuncia " + total + " páginas, más que el límite de "
-                            + EUSKADI_MAX_PAGES);
-                }
-                announced = read.totalItems();
-            } else if (read.totalPages() != 0 && read.totalPages() != total
+        first.cameras().forEach(c -> byImage.putIfAbsent(c.imageUrl(), c));
+        for (int page = 2; page <= total; page++) {
+            EuskadiPage read = euskadiPage(pages, page);
+            if (read.totalPages() != 0 && read.totalPages() != total
                     || announced >= 0 && read.totalItems() >= 0 && read.totalItems() != announced) {
                 throw new IOException("Catálogo de Euskadi: la página " + page + " anuncia " + read.totalPages()
                         + " páginas y " + read.totalItems() + " elementos, y la primera " + total + " y " + announced
                         + " (ha cambiado durante la descarga)");
-            } else if (announced < 0) {
+            }
+            if (announced < 0) {
                 announced = read.totalItems();
             }
             received += read.received();
@@ -299,6 +292,27 @@ public final class RegionalParsers {
             throw new IOException("Catálogo de Euskadi sin cámaras con imagen");
         }
         return new Batch<>(List.copyOf(byImage.values()), null);
+    }
+
+    /**
+     * Descarga e interpreta una página del catálogo de Euskadi, comprobando que es la pedida.
+     *
+     * @param pages acceso a las páginas
+     * @param page  número de página, desde 1
+     * @return la página
+     * @throws IOException si no es JSON válido o llega otra página
+     * @throws Exception si {@code pages} no puede abrirla
+     */
+    private static EuskadiPage euskadiPage(PageSource pages, int page) throws Exception {
+        EuskadiPage read;
+        try (InputStream in = pages.open(page)) {
+            read = euskadiPage(in);
+        }
+        if (read.currentPage() != 0 && read.currentPage() != page) {
+            throw new IOException("Catálogo de Euskadi: se pidió la página " + page + " y llegó la "
+                    + read.currentPage());
+        }
+        return read;
     }
 
     /**
