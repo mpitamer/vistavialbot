@@ -115,28 +115,54 @@ public final class TelegramClient implements MessageGateway {
         HttpRequest request = uploads.isEmpty() ? json(method, fields) : multipart(method, fields, uploads);
         for (int attempt = 0; ; attempt++) {
             HttpResponse<byte[]> response = http.send(request, HttpResponse.BodyHandlers.ofByteArray());
-            JsonNode body;
-            try {
-                body = JSON.readTree(response.body());
-            } catch (IOException e) {
-                throw new TelegramException(response.statusCode(), "respuesta no válida");
-            }
+            JsonNode body = parse(response);
             if (body != null && body.path("ok").asBoolean()) {
                 return body.path("result");
             }
             int code = body == null ? response.statusCode() : body.path("error_code").asInt(response.statusCode());
-            String description = body == null ? "" : body.path("description").asText("");
-            if (code == 429 && attempt < MAX_RATE_LIMIT_RETRIES) {
-                int wait = body == null ? 2 : body.at("/parameters/retry_after").asInt(2);
-                if (wait <= MAX_RETRY_WAIT_SECONDS) {
-                    Thread.sleep(1000L * Math.max(1, wait));
-                    continue;
-                }
-                // Una espera larga no se hace aquí (retendría el carril de un usuario): se informa del error y quien
-                // llamó decide (las alertas, por ejemplo, se reintentan en la siguiente comprobación).
+            long wait = retryWaitMillis(code, body, attempt);
+            if (wait < 0) {
+                throw new TelegramException(code, body == null ? "" : body.path("description").asText(""));
             }
-            throw new TelegramException(code, description);
+            Thread.sleep(wait);
         }
+    }
+
+    /**
+     * Interpreta el cuerpo JSON de una respuesta de la Bot API.
+     *
+     * @param response respuesta
+     * @return el cuerpo, o {@code null} si llegó vacío
+     * @throws TelegramException si el cuerpo no es JSON
+     */
+    private static JsonNode parse(HttpResponse<byte[]> response) throws TelegramException {
+        try {
+            return JSON.readTree(response.body());
+        } catch (IOException e) {
+            throw new TelegramException(response.statusCode(), "respuesta no válida");
+        }
+    }
+
+    /**
+     * Espera antes de repetir una petición rechazada: solo se repite si Telegram pide esperar (429), quedan intentos y
+     * la espera es corta.
+     *
+     * @param code código de error
+     * @param body cuerpo de la respuesta, o {@code null}
+     * @param attempt intentos ya hechos, desde 0
+     * @return la espera en milisegundos, o -1 si no se repite
+     */
+    private static long retryWaitMillis(int code, JsonNode body, int attempt) {
+        if (code != 429 || attempt >= MAX_RATE_LIMIT_RETRIES) {
+            return -1;
+        }
+        int wait = body == null ? 2 : body.at("/parameters/retry_after").asInt(2);
+        if (wait > MAX_RETRY_WAIT_SECONDS) {
+            // Una espera larga no se hace aquí (retendría el carril de un usuario): se informa del error y quien llamó
+            // decide (las alertas, por ejemplo, se reintentan en la siguiente comprobación).
+            return -1;
+        }
+        return 1000L * Math.max(1, wait);
     }
 
     /**

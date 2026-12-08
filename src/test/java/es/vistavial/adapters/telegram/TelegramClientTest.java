@@ -47,10 +47,11 @@ class TelegramClientTest {
                 case "slow" -> "{\"ok\":false,\"error_code\":429,\"description\":\"Too Many Requests\","
                         + "\"parameters\":{\"retry_after\":120}}";
                 case "editMessageText" -> "{\"ok\":false,\"error_code\":400,\"description\":\"Bad Request: message is not modified\"}";
+                case "broken" -> "<html>Bad Gateway</html>";
                 default -> "{\"ok\":true,\"result\":true}";
             };
             byte[] bytes = reply.getBytes(StandardCharsets.UTF_8);
-            exchange.sendResponseHeaders(200, bytes.length);
+            exchange.sendResponseHeaders(method.equals("broken") ? 502 : 200, bytes.length);
             exchange.getResponseBody().write(bytes);
             exchange.close();
         });
@@ -90,5 +91,13 @@ class TelegramClientTest {
         assertEquals(400, error.code());
         assertTrue(error.notModified());
         assertFalse(error.getMessage().contains("bot/"), "El mensaje de error no expone la URL con el token");
+    }
+
+    /** Una respuesta que no es JSON (una página de error de un intermediario) se informa con su código HTTP. */
+    @Test
+    void reportsAResponseThatIsNotJson() {
+        var error = assertThrows(TelegramException.class, () -> client.call("broken", Map.of()));
+        assertEquals(502, error.code());
+        assertEquals("respuesta no válida", error.description());
     }
 }
