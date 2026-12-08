@@ -370,6 +370,60 @@ class BotControllerTest {
     }
 
     /**
+     * Al guardar en un grupo, el aviso dice cuántas cámaras, cuántas se movieron de otro grupo y cuántas ya no
+     * existían; un botón de una lista de cercanas anterior muestra la actual, y «Atrás» al escribir el nombre de un
+     * grupo vuelve a donde se estaba.
+     */
+    @Test
+    void groupScreensReportWhatWasSavedAndGoBackWhereTheyCameFrom() {
+        accept();
+        press("ng:5"); // Lista de cercanas de otra sesión, sin ubicación todavía.
+        assertEquals("Esa lista ya no está disponible: te muestro la actual", api.toasts().getLast());
+        assertTrue(screen().contains("Cerca de mí"), "Pide la ubicación: " + screen());
+        press("gpt"); // «Otro nombre» de un mensaje anterior, sin nada que guardar.
+        assertEquals("favs:0", api.lastScreen().action("Atrás"));
+
+        send("/cerca");
+        location(40.42, -3.70);
+        String stale = api.lastScreen().action("Guardar en un grupo");
+        location(40.42, -3.70); // Lista nueva: el botón anterior caduca.
+        api.clear();
+        press(stale);
+        assertTrue(api.toasts().getLast().startsWith("Esa lista ya no está disponible"));
+        assertTrue(screen().contains("Cámaras más cercanas")
+                && api.lastScreen().buttons().stream().anyMatch(b -> b.contains("PK 10")), "Muestra las cercanas actuales");
+
+        pressLabel("Guardar en un grupo");
+        pressLabel("PK 10");
+        pressLabel("Continuar");
+        pressLabel("Otro nombre");
+        assertEquals("ngc", api.lastScreen().action("Atrás"), "Vuelve a elegir el grupo");
+        pressLabel("Atrás");
+        pressLabel("Casa");
+        assertEquals("⭐ Guardado en «Casa»", api.toasts().getLast(), "Una sola cámara, en singular");
+
+        location(40.42, -3.70);
+        pressLabel("Guardar en un grupo");
+        pressLabel("PK 10");
+        pressLabel("PK 20 ⬆️");
+        pressLabel("Continuar");
+        traffic.catalog = new CameraCatalog(List.of(camera("a", 10, Direction.UP), camera("c", 30, Direction.UP),
+                camera("d", 20.2, Direction.DOWN), camera("e", 60, Direction.DOWN))); // Desaparece la del PK 20.
+        pressLabel("Trabajo");
+        assertEquals("⭐ Guardado en «Trabajo» · 1 movidas de otro grupo · 1 ya no disponibles",
+                api.toasts().getLast());
+
+        long work = users.groups(USER).stream().filter(g -> g.name().equals("Trabajo")).findFirst().orElseThrow()
+                .id();
+        pressLabel("Renombrar");
+        assertEquals("fg:" + work, api.lastScreen().action("Atrás"), "Renombrar vuelve al grupo");
+        long favorite = users.favorites(USER).getFirst().id();
+        press("fgm:" + favorite);
+        pressLabel("Otro nombre");
+        assertEquals("fgm:" + favorite, api.lastScreen().action("Atrás"), "Mover un favorito vuelve a elegir grupo");
+    }
+
+    /**
      * Dentro de un grupo se puede borrar una sola cámara (el grupo sigue) o el grupo entero con sus favoritos, siempre
      * con confirmación; «Cancelar» vuelve al grupo.
      */

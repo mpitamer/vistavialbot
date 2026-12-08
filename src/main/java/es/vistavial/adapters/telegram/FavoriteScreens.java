@@ -549,10 +549,13 @@ final class FavoriteScreens extends ScreenGroup {
         ctx.s.promptArg = String.valueOf(id);
         String text = purpose.equals("group-new") ? ctx.t.get("groups.namePrompt")
                 : ctx.t.get("groups.renamePrompt", users.group(ctx.user, id).map(g -> Views.html(g.name())).orElse(""));
-        String back = purpose.equals("group-new") ? (ctx.s.groupFavorite != 0 || !ctx.s.groupCameras.isEmpty() ? "ngc"
-                : "favs:0") : "fg:" + id;
-        if (purpose.equals("group-new") && ctx.s.groupFavorite != 0) {
+        String back;
+        if (!purpose.equals("group-new")) {
+            back = "fg:" + id;
+        } else if (ctx.s.groupFavorite != 0) {
             back = "fgm:" + ctx.s.groupFavorite;
+        } else {
+            back = ctx.s.groupCameras.isEmpty() ? "favs:0" : "ngc";
         }
         out.text(ctx.target, text, back(ctx, back));
     }
