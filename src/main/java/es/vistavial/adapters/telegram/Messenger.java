@@ -115,9 +115,28 @@ public final class Messenger {
      * @return {@code true} si se quita
      */
     private static boolean isEmoji(int cp) {
-        return Character.isExtendedPictographic(cp)
-                || cp == 0xFE0F || cp == 0x200D || cp == 0x20E3 || cp == 0x2022
-                || cp >= 0x2190 && cp <= 0x21FF
+        return Character.isExtendedPictographic(cp) || isEmojiMark(cp) || isArrowOrFlagLetter(cp);
+    }
+
+    /**
+     * Indica si un carácter es uno de los que acompañan a los emojis: selector de variación (U+FE0F), unión (U+200D),
+     * tecla (U+20E3) o viñeta «•» (U+2022).
+     *
+     * @param cp punto de código
+     * @return {@code true} si lo es
+     */
+    private static boolean isEmojiMark(int cp) {
+        return cp == 0xFE0F || cp == 0x200D || cp == 0x20E3 || cp == 0x2022;
+    }
+
+    /**
+     * Indica si un carácter es una flecha (U+2190–21FF, U+2B00–2BFF) o una letra de bandera (U+1F1E6–1F1FF).
+     *
+     * @param cp punto de código
+     * @return {@code true} si lo es
+     */
+    private static boolean isArrowOrFlagLetter(int cp) {
+        return cp >= 0x2190 && cp <= 0x21FF
                 || cp >= 0x2B00 && cp <= 0x2BFF
                 || cp >= 0x1F1E6 && cp <= 0x1F1FF;
     }
