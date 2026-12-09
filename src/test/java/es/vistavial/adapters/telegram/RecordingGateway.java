@@ -156,6 +156,8 @@ final class RecordingGateway implements MessageGateway {
         boolean home = markup.contains("callback_data=" + Keyboard.VERSION + ":menu")
                 || markup.contains("text=🏠") || markup.contains("text=Menú") || markup.contains("text=Menu")
                 || lastScreen.buttons().stream().anyMatch(b -> b.endsWith(":accept"))
+                // Quien no tiene permiso no tiene a dónde volver.
+                || String.valueOf(lastScreen.text()).contains("No tienes permiso")
                 // El propio menú principal.
                 || lastScreen.buttons().stream().anyMatch(b -> b.endsWith(" => " + Keyboard.VERSION + ":types"))
                         && lastScreen.buttons().stream().anyMatch(b -> b.endsWith(" => " + Keyboard.VERSION + ":set"));

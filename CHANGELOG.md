@@ -8,10 +8,15 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 ### Añadido
 - Registro de consultas en `data/consultas.txt`: fecha y hora, usuario, alias y lo que se pidió, en columnas. Solo
   lo puede abrir el usuario del equipo que ejecuta el bot.
+- Lista negra (`data/blacklist.txt`) y lista blanca (`data/whitelist.txt`) de usuarios, por identificador de
+  Telegram. Quien no tiene permiso recibe un aviso claro y no recibe alertas. Los cambios se aplican sin reiniciar.
+
+### Cambiado
+- Dependencias al día: SQLite JDBC 3.55.0.0 y JaCoCo 0.8.16.
 
 ### Interno
 - Los comentarios del código se parten por frases y, si una frase no cabe, a 110 columnas, para leerlos en GitHub.
-- 234 pruebas automáticas.
+- 239 pruebas automáticas.
 
 ## [1.8.1] - 2026-12-08
 

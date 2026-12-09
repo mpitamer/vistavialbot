@@ -13,6 +13,7 @@ import es.vistavial.domain.GeoPoint;
 import es.vistavial.domain.Incident;
 import es.vistavial.domain.RoadQuery;
 import es.vistavial.domain.Roads;
+import es.vistavial.ports.AccessPolicy;
 import es.vistavial.ports.ActivityLog;
 import es.vistavial.ports.ImageProvider;
 import es.vistavial.ports.TrafficSource;
@@ -159,6 +160,8 @@ public final class BotController implements AutoCloseable {
     private final Screens screens;
     /** Registro de lo que consulta cada usuario; por defecto no se guarda nada. */
     private volatile ActivityLog activity = ActivityLog.NONE;
+    /** Quién puede usar el bot; por defecto, todos. */
+    private volatile AccessPolicy access = AccessPolicy.OPEN;
     /**
      * Comandos por nombre, en los dos idiomas.
      * Reciben {@code a[0]}, el comando en minúsculas y sin «@bot», y {@code a[1]} si el comando llevaba texto
@@ -384,6 +387,43 @@ public final class BotController implements AutoCloseable {
     }
 
     /**
+     * Fija quién puede usar el bot (listas negra y blanca).
+     * Vale para todos, administradores incluidos, y se aplica en cada mensaje: quitar el permiso surte efecto
+     * en la siguiente acción del usuario.
+     *
+     * @param access política de acceso
+     */
+    public void setAccessPolicy(AccessPolicy access) {
+        this.access = access;
+    }
+
+    /**
+     * Avisa a un usuario sin permiso de que no puede usar el bot.
+     * Se le responde con un mensaje en el chat privado; si pulsó un botón, además se cierra su espera.
+     * Las consultas inline y los mensajes editados no se responden, y no se avisa por encima del límite de
+     * acciones por minuto.
+     *
+     * @param update actualización recibida
+     * @param user identificador de Telegram del usuario
+     * @throws Exception si Telegram no responde
+     */
+    private void refuse(JsonNode update, long user) throws Exception {
+        boolean button = update.has("callback_query");
+        if (countAction(user) > rateLimit || !button && !update.has("message")) {
+            return;
+        }
+        Preferences prefs = users.preferences(user);
+        String text = Texts.of(prefs.language()).get("access.denied");
+        if (button) {
+            out.toast(update.at("/callback_query/id").asText(), null, false);
+        }
+        long chat = chatOf(update);
+        if (chat != 0) {
+            out.text(Target.fresh(chat, prefs.plainText()), text, new Keyboard());
+        }
+    }
+
+    /**
      * Procesa una actualización de forma síncrona (público para las pruebas).
      *
      * @param update actualización recibida
@@ -391,7 +431,10 @@ public final class BotController implements AutoCloseable {
     public void handle(JsonNode update) {
         try {
             recordActivity(update);
-            if (update.has("inline_query")) {
+            long user = userOf(update);
+            if (user != 0 && !access.allows(user)) {
+                refuse(update, user);
+            } else if (update.has("inline_query")) {
                 inline.answer(update.path("inline_query"));
             } else if (update.has("callback_query")) {
                 callback(update.path("callback_query"));
@@ -940,6 +983,7 @@ public final class BotController implements AutoCloseable {
 
     /**
      * Entrega una alerta programada en dos partes, resumen y álbum, para poder reintentar solo la que falle.
+     * No se entrega a quien no puede usar el bot (listas negra y blanca).
      *
      * @param alarm alerta que se entrega
      * @param summarySent el resumen ya se envió en un intento anterior: solo se envía el álbum
@@ -947,6 +991,9 @@ public final class BotController implements AutoCloseable {
      * @throws Exception si Telegram rechaza el envío o falla la red (la entrega se reintentará)
      */
     public void deliverAlarm(Alarm alarm, boolean summarySent, Runnable onSummary) throws Exception {
+        if (!access.allows(alarm.user())) {
+            return;
+        }
         screens.alerts.deliverAlarm(alarm, summarySent, onSummary);
     }
 
@@ -993,7 +1040,7 @@ public final class BotController implements AutoCloseable {
     }
 
     /**
-     * Envía un aviso de incidencias graves en los favoritos del usuario.
+     * Envía un aviso de incidencias graves en los favoritos del usuario, si puede usar el bot.
      *
      * @param user identificador de Telegram del usuario
      * @param incidents incidencias que se muestran con su ficha
@@ -1002,6 +1049,9 @@ public final class BotController implements AutoCloseable {
      * @throws Exception si Telegram rechaza el envío o falla la red (el aviso se reintentará)
      */
     public void deliverWarning(long user, List<Incident> incidents, Set<String> escalated, int more) throws Exception {
+        if (!access.allows(user)) {
+            return;
+        }
         screens.alerts.deliverWarning(user, incidents, escalated, more);
     }
 

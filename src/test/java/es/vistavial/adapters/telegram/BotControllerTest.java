@@ -529,6 +529,41 @@ class BotControllerTest {
                 USER + " Cámara A-6 PK 10,0", USER + " Ubicación 40.420, -3.700"), recorded);
     }
 
+    /**
+     * Quien no tiene permiso recibe un aviso claro y nada más, ni pantallas ni alertas, aunque haya usado el
+     * bot antes o sea administrador; con permiso, el bot funciona sin decir nada.
+     */
+    @Test
+    void tellsUsersWithoutPermissionThatTheyCannotUseTheBot() throws Exception {
+        accept();
+        bot.setAccessPolicy(user -> user != USER);
+        send("/menu");
+        assertTrue(screen().contains("No tienes permiso"), screen());
+        api.clear();
+        press("menu");
+        assertTrue(screen().contains("No tienes permiso"), screen());
+        assertEquals(1, api.count("answerCallbackQuery"), "Se cierra la espera del botón");
+        assertEquals(1, api.calls.stream().filter(c -> c.method().startsWith("send")
+                || c.method().startsWith("edit")).count(), "Solo el aviso");
+
+        var closure = List.of(incident("i9", "A-6", 12, 14, IncidentType.CLOSURE,
+                new GeoPoint(40.55, -3.83)));
+        api.clear();
+        bot.deliverWarning(USER, closure, Set.of(), 0);
+        assertEquals(0, api.calls.size(), "Sin avisos de incidencias");
+
+        bot.setAccessPolicy(user -> false);
+        send(ADMIN, "/start");
+        assertTrue(screen().contains("No tienes permiso"), "Las listas también valen para los administradores");
+
+        bot.setAccessPolicy(user -> true);
+        send("/menu");
+        assertFalse(screen().contains("No tienes permiso"), screen());
+        api.clear();
+        bot.deliverWarning(USER, closure, Set.of(), 0);
+        assertTrue(api.calls.size() > 0, "Con permiso, el aviso sí llega");
+    }
+
     /** Pulsa un botón con los datos tal cual, sin la versión actual del teclado. */
     private void pressRaw(String data) {
         update("callback_query", Map.of("id", "cb" + nextUpdate, "from", Map.of("id", USER),

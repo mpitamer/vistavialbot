@@ -8,6 +8,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import es.vistavial.adapters.cache.ImageCache;
 import es.vistavial.adapters.dgt.HttpFetcher;
 import es.vistavial.adapters.dgt.TrafficFeeds;
+import es.vistavial.adapters.persistence.AccessLists;
 import es.vistavial.adapters.persistence.ActivityFile;
 import es.vistavial.adapters.persistence.DatabaseBackups;
 import es.vistavial.adapters.persistence.SqliteUserRepository;
@@ -196,6 +197,8 @@ public final class Main {
             bot.setBotUsername(username);
             // Junto a la base de datos, fuera del repositorio (data/ está en .gitignore).
             bot.setActivityLog(new ActivityFile(database.resolveSibling("consultas.txt"), ZoneId.systemDefault()));
+            bot.setAccessPolicy(new AccessLists(database.resolveSibling("blacklist.txt"),
+                    database.resolveSibling("whitelist.txt")));
             Runtime.getRuntime().addShutdownHook(Thread.ofPlatform().unstarted(() -> {
                 log.info("Deteniendo Vista Vial…");
                 polling.stop();

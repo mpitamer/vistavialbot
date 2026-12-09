@@ -135,6 +135,22 @@ accesible solo para el usuario del equipo que ejecuta el bot, y `data/` no se su
 búsquedas del modo inline (Telegram envía una por cada letra), las actualizaciones de la ubicación en directo ni los
 cambios de página. Contiene datos personales de quienes usan el bot: guárdalo y bórralo con ese cuidado.
 
+### Lista negra y lista blanca
+
+Junto a la base de datos están `data/blacklist.txt` y `data/whitelist.txt`, con un identificador de Telegram por
+línea (el número de la columna «Usuario» de `consultas.txt`); lo que va detrás de `#` es un comentario. El bot los
+crea vacíos la primera vez, con un ejemplo comentado, y los vuelve a leer en cuanto cambian, sin reiniciarlo:
+
+- **Lista negra:** quien figure en ella no puede usar el bot.
+- **Lista blanca:** si tiene algún identificador, solo pueden usar el bot los que figuran en ella; vacía, el bot
+  está abierto a todos.
+
+La lista negra tiene prioridad, y las listas valen para todos, administradores (`admin.ids`) incluidos: si usas
+la lista blanca, incluye tu propio identificador. El permiso se comprueba en cada mensaje y en cada botón, así que
+retirarlo o darlo surte efecto en la siguiente acción del usuario, aunque ya estuviera usando el bot. Quien no tiene
+permiso recibe el mensaje «⛔ No tienes permiso para usar este bot» y deja de recibir sus alertas y avisos; quien lo
+tiene no nota nada.
+
 ### Compilar desde el código fuente
 
 ```sh
