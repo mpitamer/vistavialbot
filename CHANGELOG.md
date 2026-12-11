@@ -5,6 +5,8 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 
 ## [Sin publicar]
 
+## [1.9.1] - 2026-12-11
+
 ### Corregido
 - El bot ya no se detiene al arrancar con «Unable to establish loopback connection» cuando la carpeta está en una
   ruta larga y el antivirus bloquea las conexiones internas de Java en `AppData`: ahora prueba antes en la carpeta
@@ -515,7 +517,8 @@ Revisión completa del proyecto tras probarlo con los datos reales de la DGT.
 
 Primera versión, construida a partir de la especificación inicial.
 
-[Sin publicar]: https://github.com/mpitamer/vistavialbot/compare/v1.9.0...HEAD
+[Sin publicar]: https://github.com/mpitamer/vistavialbot/compare/v1.9.1...HEAD
+[1.9.1]: https://github.com/mpitamer/vistavialbot/compare/v1.9.0...v1.9.1
 [1.9.0]: https://github.com/mpitamer/vistavialbot/compare/v1.8.1...v1.9.0
 [1.8.1]: https://github.com/mpitamer/vistavialbot/compare/v1.8.0...v1.8.1
 [1.8.0]: https://github.com/mpitamer/vistavialbot/releases/tag/v1.8.0
