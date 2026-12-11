@@ -455,6 +455,51 @@ class AlertSchedulerTest {
         }
     }
 
+    /**
+     * Al arrancar, una alerta que vence antes de leer las cámaras espera a que estén, sin gastar intentos ni
+     * darse por entregada con el álbum vacío.
+     */
+    @Test
+    void waitsForTheCamerasToLoadAfterStarting() throws Exception {
+        var traffic = traffic();
+        var cameras = traffic.catalog;
+        traffic.catalog = new es.vistavial.application.CameraCatalog(List.of());
+        traffic.pendingCameras = Set.of(es.vistavial.ports.TrafficSource.CAMERAS);
+        try (var users = repository();
+                var bot = new BotController(new Messenger(api), traffic, users, traffic, Set.of(), now::get);
+                var alerts = new AlertScheduler(users, traffic, bot, now::get, (user, task) -> task.run())) {
+            alerts.tick(MONDAY);
+            for (int s = 0; s <= 60; s += 15) {
+                alerts.tick(MONDAY.plusMinutes(2).plusSeconds(s)); // Más que los intentos de una entrega fallida.
+            }
+            assertEquals(0, delivered(), "Espera a las cámaras");
+            assertEquals(1, users.pendingAlarms().size());
+            traffic.catalog = cameras;
+            traffic.pendingCameras = Set.of();
+            alerts.tick(MONDAY.plusMinutes(3).plusSeconds(15));
+            assertEquals(1, delivered());
+            assertEquals(1, api.recorded.count("sendPhoto"), "Con su foto");
+        }
+    }
+
+    /** Si las cámaras no llegan a leerse, la alerta no espera más de {@link AlertScheduler#CAMERA_WAIT}. */
+    @Test
+    void doesNotWaitForeverForTheCameras() throws Exception {
+        var traffic = traffic();
+        traffic.catalog = new es.vistavial.application.CameraCatalog(List.of());
+        traffic.pendingCameras = Set.of(es.vistavial.ports.TrafficSource.CAMERAS);
+        try (var users = repository();
+                var bot = new BotController(new Messenger(api), traffic, users, traffic, Set.of(), now::get);
+                var alerts = new AlertScheduler(users, traffic, bot, now::get, (user, task) -> task.run())) {
+            alerts.tick(MONDAY);
+            alerts.tick(MONDAY.plusMinutes(2));
+            var late = MONDAY.plusMinutes(2).plus(AlertScheduler.CAMERA_WAIT).plusSeconds(15);
+            now.set(late.toInstant());
+            alerts.tick(late);
+            assertEquals(1, delivered(), "Se envía lo que haya");
+        }
+    }
+
     /** Si el resumen llega y falla el álbum, el reintento envía solo el álbum (sin repetir el resumen). */
     @Test
     void retriesOnlyThePartThatFailed() throws Exception {

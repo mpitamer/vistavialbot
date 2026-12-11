@@ -103,6 +103,14 @@ final class FakeTraffic implements TrafficSource, ImageProvider {
         return updated;
     }
 
+    /** Fuentes de cámaras que aún no se han leído. */
+    volatile Set<String> pendingCameras = Set.of();
+
+    @Override
+    public Set<String> pendingCameraSources() {
+        return pendingCameras;
+    }
+
     @Override
     public Map<String, FeedStatus> status() {
         return Map.of(INCIDENTS, new FeedStatus(INCIDENTS, true, incidents.size(), updated, ""));

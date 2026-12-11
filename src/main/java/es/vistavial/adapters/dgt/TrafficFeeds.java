@@ -28,6 +28,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Properties;
 import java.util.Set;
+import java.util.stream.Collectors;
 import java.util.TreeMap;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executors;
@@ -62,6 +63,8 @@ public final class TrafficFeeds implements TrafficSource, AutoCloseable {
     private static final Logger log = LoggerFactory.getLogger(TrafficFeeds.class);
     /** Raíz de las publicaciones DATEX II 3.7 del Punto de Acceso Nacional. */
     private static final String NAP = "https://nap.dgt.es/datex2/v3/dgt/";
+    /** Fuentes que aportan cámaras al catálogo. */
+    private static final Set<String> CAMERA_SOURCES = Set.of(CAMERAS, "sct", "euskadi", "vitoria");
 
     /** Antigüedad máxima de las incidencias autonómicas que no se han podido actualizar. */
     static final Duration REGIONAL_MAX_AGE = Duration.ofMinutes(30);
@@ -520,6 +523,13 @@ public final class TrafficFeeds implements TrafficSource, AutoCloseable {
     @Override
     public CameraCatalog cameras() {
         return catalog;
+    }
+
+    @Override
+    public Set<String> pendingCameraSources() {
+        // Solo las activas: las demás no tienen estado.
+        return CAMERA_SOURCES.stream().filter(statuses::containsKey)
+                .filter(name -> statuses.get(name).updated() == null).collect(Collectors.toUnmodifiableSet());
     }
 
     @Override

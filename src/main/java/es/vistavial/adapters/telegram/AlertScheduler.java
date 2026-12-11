@@ -5,6 +5,7 @@
 package es.vistavial.adapters.telegram;
 
 import es.vistavial.application.CameraCatalog;
+import es.vistavial.domain.Direction;
 import es.vistavial.domain.Incident;
 import es.vistavial.domain.Roads;
 import es.vistavial.ports.TrafficSource;
@@ -121,6 +122,11 @@ public final class AlertScheduler implements AutoCloseable {
     private final Set<Long> retryWarnings = ConcurrentHashMap.newKeySet();
     /** Entregas de alertas y avisos que se preparan y envían a la vez, como máximo. */
     static final int MAX_PARALLEL_DELIVERIES = 16;
+    /**
+     * Espera máxima de una alerta a que se lean por primera vez las cámaras (al arrancar); después se envía lo
+     * que haya.
+     */
+    static final Duration CAMERA_WAIT = Duration.ofMinutes(5);
     /** Turnos de entrega: un permiso por entrega en curso, repartidos por orden de llegada. */
     private final Semaphore deliveries = new Semaphore(MAX_PARALLEL_DELIVERIES, true);
     /** Hilos que esperan turno de entrega, para despertarlos al cerrar. */
@@ -136,11 +142,21 @@ public final class AlertScheduler implements AutoCloseable {
         RETRY,
         /** Falló definitivamente (usuario que bloqueó el bot o intentos agotados). */
         GIVE_UP,
+        /** Aún no se puede enviar (faltan por leer las cámaras): se deja pendiente sin gastar intentos. */
+        POSTPONED,
         /** Ya no procedía al llegarle el turno (alerta borrada o caducada): no se envió ni se reintenta. */
         CANCELLED
     }
 
     /** Lo lanza un envío que, al llegarle el turno, ya no procede. */
+    private static final class Postponed extends Exception {
+        /** Crea la excepción sin traza: es un aviso de control, no un error. */
+        Postponed() {
+            super(null, null, false, false);
+        }
+    }
+
+    /** La entrega se cancela antes de enviar nada: ni se reintenta ni se da por entregada. */
     private static final class Cancelled extends Exception {
         /** Crea la excepción sin traza: es un aviso de control, no un error. */
         Cancelled() {
@@ -286,10 +302,14 @@ public final class AlertScheduler implements AutoCloseable {
                         || users.isBlocked(p.user()) || !bot.mayUse(p.user())) {
                     throw new Cancelled(); // Ni se envía ni se da por entregada.
                 }
+                if (clock.get().getEpochSecond() - p.created() < CAMERA_WAIT.toSeconds()
+                        && !feeds.pendingCameraSources().isEmpty() && missingCameras(current.get())) {
+                    throw new Postponed(); // Recién arrancado: faltan cámaras porque aún no se han leído.
+                }
                 bot.deliverAlarm(current.get(), users.wasSent(p.user(), summary),
                         () -> users.markSent(p.user(), summary));
             }, outcome -> {
-                if (outcome != Outcome.RETRY) {
+                if (outcome != Outcome.RETRY && outcome != Outcome.POSTPONED) {
                     users.removePendingAlarm(p.user(), p.key());
                 }
             });
@@ -344,6 +364,20 @@ public final class AlertScheduler implements AutoCloseable {
         }
         // Solo se da el parte por revisado cuando se recorrieron todos los usuarios sin error.
         lastWarnings = revision;
+    }
+
+    /**
+     * Indica si falta en el catálogo alguna cámara de la alerta: una cámara favorita que no está o un tramo sin
+     * ninguna.
+     *
+     * @param alarm alerta
+     * @return {@code true} si falta alguna
+     */
+    private boolean missingCameras(Alarm alarm) {
+        var catalog = feeds.cameras();
+        return users.favorites(alarm.user()).stream().filter(f -> alarm.favorites().contains(f.id()))
+                .anyMatch(f -> f.isSegment() ? catalog.range(f.road(), f.lo(), f.hi(), Direction.BOTH).isEmpty()
+                        : catalog.get(f.camera()).isEmpty());
     }
 
     /** Resultado de volver a comprobar un aviso justo antes de enviarlo. */
@@ -635,6 +669,8 @@ public final class AlertScheduler implements AutoCloseable {
             } catch (Cancelled e) {
                 ids.forEach(attempts::remove);
                 outcome.accept(Outcome.CANCELLED);
+            } catch (Postponed e) {
+                outcome.accept(Outcome.POSTPONED);
             } catch (Exception e) {
                 boolean blocked = failed(user, e);
                 int n = 0;

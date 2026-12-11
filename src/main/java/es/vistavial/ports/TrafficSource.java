@@ -150,6 +150,16 @@ public interface TrafficSource {
     }
 
     /**
+     * Fuentes de cámaras activas que aún no se han leído ni una vez (por ejemplo, nada más arrancar).
+     * Mientras haya alguna, que falte una cámara no significa que se haya retirado.
+     *
+     * @return sus nombres; vacío si están todas leídas
+     */
+    default Set<String> pendingCameraSources() {
+        return Set.of();
+    }
+
+    /**
      * Identificadores con los que otras fuentes publican la misma incidencia (la DGT repite algunas de
      * Cataluña y el País Vasco), para no avisar dos veces de ella.
      * Por defecto, ninguno.
