@@ -5,6 +5,8 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 
 ## [Sin publicar]
 
+## [1.9.0] - 2026-12-11
+
 ### Añadido
 - Registro de consultas en `data/consultas.txt`: fecha y hora, usuario, alias y lo que se pidió, en columnas. Solo
   lo puede abrir el usuario del equipo que ejecuta el bot.
@@ -35,7 +37,7 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 - Los comentarios del código se parten por frases y, si una frase no cabe, a 110 columnas, para leerlos en GitHub.
 - Pruebas más fiables: se reactiva la que estaba desactivada, `MainTest` no depende de la ruta de la carpeta
   temporal y `HttpFetcherTest` pasa de 32 s a 4 s.
-- 260 pruebas automáticas, ninguna omitida.
+- 259 pruebas automáticas, ninguna omitida.
 
 ## [1.8.1] - 2026-12-08
 
@@ -508,7 +510,8 @@ Revisión completa del proyecto tras probarlo con los datos reales de la DGT.
 
 Primera versión, construida a partir de la especificación inicial.
 
-[Sin publicar]: https://github.com/mpitamer/vistavialbot/compare/v1.8.1...HEAD
+[Sin publicar]: https://github.com/mpitamer/vistavialbot/compare/v1.9.0...HEAD
+[1.9.0]: https://github.com/mpitamer/vistavialbot/compare/v1.8.1...v1.9.0
 [1.8.1]: https://github.com/mpitamer/vistavialbot/compare/v1.8.0...v1.8.1
 [1.8.0]: https://github.com/mpitamer/vistavialbot/releases/tag/v1.8.0
 [1.7.1]: https://github.com/mpitamer/vistavialbot/releases/tag/v1.7.1
