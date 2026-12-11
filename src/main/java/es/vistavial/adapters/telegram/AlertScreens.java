@@ -321,7 +321,7 @@ final class AlertScreens extends ScreenGroup {
             onSummary.run();
         }
         ctx.s.albumBack = "alerts";
-        screens.cameras.album(ctx, tripCameras, "alalb:" + alarm.id());
+        screens.cameras.deliverAlbum(ctx, tripCameras, "alalb:" + alarm.id());
     }
 
     /**

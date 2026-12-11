@@ -43,12 +43,16 @@ class AlertSchedulerTest {
         int code = 500;
         /** Método que falla ({@code null}: cualquier envío). */
         String failMethod;
+        /** Llamadas de ese método que se dejan pasar antes de empezar a fallar. */
+        int skip;
 
         @Override
         public JsonNode call(String method, Map<String, Object> fields, Map<String, byte[]> uploads) throws Exception {
             boolean target = failMethod == null ? method.startsWith("send") && !method.equals("sendChatAction")
                     : method.equals(failMethod);
-            if (target && failures > 0) {
+            if (target && skip > 0) {
+                skip--;
+            } else if (target && failures > 0) {
                 failures--;
                 throw new TelegramException(code, "fallo simulado");
             }
@@ -347,6 +351,48 @@ class AlertSchedulerTest {
             alerts.tick(MONDAY.plusMinutes(3));
             assertEquals(2, delivered(), "Un resumen por alerta (hay dos), sin repetirlo tras el fallo del álbum");
             assertEquals(2, api.recorded.count("sendPhoto"), "Las fotos de las dos alertas acaban llegando");
+        }
+    }
+
+    /**
+     * Si la foto llega y falla el mensaje de navegación que va detrás, no se vuelve a enviar la foto: la alerta
+     * ya está entregada.
+     */
+    @Test
+    void doesNotResendThePhotosWhenOnlyTheNavigationFails() throws Exception {
+        var traffic = traffic();
+        try (var users = repository();
+                var bot = new BotController(new Messenger(api), traffic, users, traffic, Set.of(), now::get);
+                var alerts = new AlertScheduler(users, traffic, bot, now::get, (user, task) -> task.run())) {
+            api.failMethod = "sendMessage";
+            api.skip = 1; // El resumen pasa; falla el mensaje que va detrás de la foto.
+            api.failures = 1;
+            alerts.tick(MONDAY);
+            alerts.tick(MONDAY.plusMinutes(2));
+            alerts.tick(MONDAY.plusMinutes(2).plusSeconds(15));
+            assertEquals(1, delivered(), "Un resumen");
+            assertEquals(1, api.recorded.count("sendPhoto"), "Una foto");
+        }
+    }
+
+    /** Lo mismo con un álbum de dos cámaras: un solo álbum. */
+    @Test
+    void doesNotResendTheAlbumWhenOnlyTheNavigationFails() throws Exception {
+        var traffic = new FakeTraffic(List.of(camera("a", 10, Direction.UP), camera("b", 20, Direction.UP)), List.of(),
+                now.get());
+        try (var users = repository();
+                var bot = new BotController(new Messenger(api), traffic, users, traffic, Set.of(), now::get);
+                var alerts = new AlertScheduler(users, traffic, bot, now::get, (user, task) -> task.run())) {
+            long b = users.addFavorite(USER, "B", "b", "A6", 20, 20);
+            users.removeAlarm(USER, users.alarms(USER).getFirst().id());
+            users.addAlarm(USER, "07:40", "12345", List.of(users.favorites(USER).getFirst().id(), b));
+            api.failMethod = "sendMessage";
+            api.skip = 1;
+            api.failures = 1;
+            alerts.tick(MONDAY);
+            alerts.tick(MONDAY.plusMinutes(2));
+            alerts.tick(MONDAY.plusMinutes(2).plusSeconds(15));
+            assertEquals(1, api.recorded.count("sendMediaGroup"), "Un álbum");
         }
     }
 

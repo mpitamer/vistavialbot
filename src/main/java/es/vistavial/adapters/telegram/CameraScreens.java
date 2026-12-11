@@ -714,6 +714,36 @@ final class CameraScreens extends ScreenGroup {
      * @throws Exception si Telegram rechaza el envío o falla la red
      */
     void album(Ctx ctx, List<Camera> cameras, String pendingAction, int offset) throws Exception {
+        album(ctx, cameras, pendingAction, offset, false);
+    }
+
+    /**
+     * Envía el primer bloque de un álbum como parte de una alerta programada.
+     * Si las fotos llegan y falla el mensaje de navegación que va detrás, la alerta se da por entregada: al
+     * reintentarla se repetirían las fotos.
+     * Un 403 (el usuario bloqueó el bot) y el cierre del bot sí se propagan.
+     *
+     * @param ctx contexto de la acción
+     * @param cameras cámaras
+     * @param pendingAction acción que se repite si hay que confirmar antes el modo acompañante
+     * @throws Exception si Telegram rechaza las fotos o falla la red
+     */
+    void deliverAlbum(Ctx ctx, List<Camera> cameras, String pendingAction) throws Exception {
+        album(ctx, cameras, pendingAction, 0, true);
+    }
+
+    /**
+     * Envía un bloque del álbum.
+     *
+     * @param ctx contexto de la acción
+     * @param cameras cámaras
+     * @param pendingAction acción que se repite si hay que confirmar antes el modo acompañante
+     * @param offset posición de la primera cámara de este bloque
+     * @param delivery es una entrega programada (véase {@link #deliverAlbum})
+     * @throws Exception si Telegram rechaza el envío o falla la red
+     */
+    private void album(Ctx ctx, List<Camera> cameras, String pendingAction, int offset, boolean delivery)
+            throws Exception {
         String nextAction = albumAction(ctx, cameras, offset + 10); // Para «Siguientes», venga de donde venga.
         var navigation = new Keyboard();
         String retry = offset == 0 ? pendingAction : "album:" + offset;
@@ -745,7 +775,15 @@ final class CameraScreens extends ScreenGroup {
             navigation.row(ctx.t.get("btn.albumNext", Math.min(10, cameras.size() - end)), nextAction);
         }
         navigation.add(backRow(ctx, ctx.s.albumBack));
-        out.text(ctx.target.asNew(), note, navigation);
+        try {
+            out.text(ctx.target.asNew(), note, navigation);
+        } catch (Exception e) {
+            boolean blocked = e instanceof TelegramClient.TelegramException t && t.code() == 403;
+            if (!delivery || items.isEmpty() || blocked || e instanceof InterruptedException) {
+                throw e;
+            }
+            log.warn("Fotos de una alerta entregadas sin su mensaje de navegación: {}", e.toString());
+        }
     }
 
     /**
