@@ -63,15 +63,18 @@ class MainTest {
         assertTrue(refused.getMessage().contains("telegram.replace.webhook=true"));
     }
 
-    /** Las carpetas candidatas para el socket local: la del programa y, si existe, la del perfil del usuario. */
+    /**
+     * Las carpetas candidatas para el socket local: la del programa, la personal del usuario y la de su perfil
+     * local, por ese orden (hay antivirus que bloquean los sockets en {@code AppData}).
+     */
     @Test
     void listsSocketDirectoryCandidates() {
         Path install = Path.of("bot");
-        assertEquals(List.of(install.resolve("data").resolve("tmp"), Path.of("C:/u", "VistaVial", "tmp")),
-                Main.socketCandidates(install, "C:/u"));
-        assertEquals(List.of(Path.of("C:/u", "VistaVial", "tmp")), Main.socketCandidates(null, "C:/u"));
-        assertEquals(List.of(install.resolve("data").resolve("tmp")), Main.socketCandidates(install, " "));
-        assertEquals(List.of(), Main.socketCandidates(null, null));
+        assertEquals(List.of(install.resolve("data").resolve("tmp"), Path.of("C:/h", ".vistavial", "tmp"),
+                Path.of("C:/u", "VistaVial", "tmp")), Main.socketCandidates(install, "C:/h", "C:/u"));
+        assertEquals(List.of(Path.of("C:/u", "VistaVial", "tmp")), Main.socketCandidates(null, null, "C:/u"));
+        assertEquals(List.of(install.resolve("data").resolve("tmp")), Main.socketCandidates(install, "", " "));
+        assertEquals(List.of(), Main.socketCandidates(null, null, null));
     }
 
     /**

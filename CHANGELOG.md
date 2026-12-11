@@ -5,6 +5,11 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 
 ## [Sin publicar]
 
+### Corregido
+- El bot ya no se detiene al arrancar con «Unable to establish loopback connection» cuando la carpeta está en una
+  ruta larga y el antivirus bloquea las conexiones internas de Java en `AppData`: ahora prueba antes en la carpeta
+  personal del usuario.
+
 ## [1.9.0] - 2026-12-11
 
 ### Añadido

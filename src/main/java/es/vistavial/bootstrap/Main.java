@@ -76,30 +76,38 @@ public final class Main {
      * Algunos antivirus o políticas de seguridad lo impiden y la conexión falla con «Unable to establish
      * loopback connection».
      * Para evitarlo se usa una carpeta propia ({@code data/tmp} o, si la ruta es demasiado larga,
-     * {@code %LOCALAPPDATA%\VistaVial\tmp}) salvo que se indique otra con
-     * {@code -Djdk.net.unixdomain.tmpdir}.
+     * {@code %USERPROFILE%\.vistavial\tmp} o {@code %LOCALAPPDATA%\VistaVial\tmp}) salvo que se indique otra
+     * con {@code -Djdk.net.unixdomain.tmpdir}.
+     * No se puede probar antes cuál funciona: Java lee esta carpeta una sola vez, al crear el primer socket.
      * Debe ejecutarse antes de abrir cualquier conexión.
      */
     private static void prepareSocketDirectory() {
         if (System.getProperty(SOCKET_DIRECTORY) == null) {
             // Si ninguna candidata sirve, se usa la carpeta temporal por defecto.
-            socketDirectory(socketCandidates(installDirOrNull(), System.getenv("LOCALAPPDATA")))
+            socketDirectory(socketCandidates(installDirOrNull(), System.getenv("USERPROFILE"),
+                    System.getenv("LOCALAPPDATA")))
                     .ifPresent(dir -> System.setProperty(SOCKET_DIRECTORY, dir.toString()));
         }
     }
 
     /**
-     * Carpetas candidatas para el socket local, por orden: {@code data/tmp} del programa y, si se conoce el
-     * perfil local del usuario, {@code %LOCALAPPDATA%\VistaVial\tmp}.
+     * Carpetas candidatas para el socket local, por orden: {@code data/tmp} del programa,
+     * {@code %USERPROFILE%\.vistavial\tmp} y {@code %LOCALAPPDATA%\VistaVial\tmp}, estas dos si se conocen.
+     * La carpeta personal va antes que {@code AppData}: hay antivirus que bloquean ahí los sockets locales, como
+     * en la carpeta temporal.
      *
      * @param install carpeta de instalación, o {@code null} si no se conoce
+     * @param userProfile valor de {@code USERPROFILE}, o {@code null}
      * @param localAppData valor de {@code LOCALAPPDATA}, o {@code null}
      * @return las candidatas
      */
-    static List<Path> socketCandidates(Path install, String localAppData) {
+    static List<Path> socketCandidates(Path install, String userProfile, String localAppData) {
         var candidates = new ArrayList<Path>();
         if (install != null) {
             candidates.add(install.resolve("data").resolve("tmp"));
+        }
+        if (userProfile != null && !userProfile.isBlank()) {
+            candidates.add(Path.of(userProfile, ".vistavial", "tmp"));
         }
         if (localAppData != null && !localAppData.isBlank()) {
             candidates.add(Path.of(localAppData, "VistaVial", "tmp"));
