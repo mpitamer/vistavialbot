@@ -24,6 +24,8 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.junit.jupiter.api.io.TempDir;
 
 /** Pruebas de las alertas programadas ante errores de entrega. */
@@ -334,6 +336,33 @@ class AlertSchedulerTest {
         }
     }
 
+    /**
+     * Una alerta en cola de quien pierde el permiso o bloquea el bot se cancela, sin darla por entregada: no se
+     * envía ni se reintenta.
+     */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void cancelsQueuedAlarmsOfUsersWhoCannotReceiveThem(boolean denied) throws Exception {
+        var traffic = traffic();
+        var held = new java.util.ArrayList<Runnable>();
+        try (var users = repository();
+                var bot = new BotController(new Messenger(api), traffic, users, traffic, Set.of(), now::get);
+                var alerts = new AlertScheduler(users, traffic, bot, now::get, (user, task) -> held.add(task))) {
+            alerts.tick(MONDAY);
+            alerts.tick(MONDAY.plusMinutes(2));
+            assertEquals(1, held.size());
+            if (denied) {
+                bot.setAccessPolicy(user -> false);
+            } else {
+                users.setBlocked(USER, true);
+            }
+            held.removeFirst().run();
+            assertEquals(0, delivered());
+            assertTrue(users.pendingAlarms().isEmpty());
+            assertTrue(users.sentKeys(USER, "").isEmpty(), "No se da por entregada");
+        }
+    }
+
     /** Si el resumen llega y falla el álbum, el reintento envía solo el álbum (sin repetir el resumen). */
     @Test
     void retriesOnlyThePartThatFailed() throws Exception {
@@ -393,6 +422,41 @@ class AlertSchedulerTest {
             alerts.tick(MONDAY.plusMinutes(2));
             alerts.tick(MONDAY.plusMinutes(2).plusSeconds(15));
             assertEquals(1, api.recorded.count("sendMediaGroup"), "Un álbum");
+        }
+    }
+
+    /**
+     * Un aviso que espera en la cola se vuelve a comprobar justo antes de enviarlo: no se envía si el usuario se
+     * dio de baja, bloqueó el bot o perdió el permiso, ni si la incidencia ya no está.
+     * Si sigue valiendo, llega una sola vez.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"baja", "bloqueo", "sin permiso", "resuelta", "vigente"})
+    void revalidatesQueuedWarningsBeforeSendingThem(String change) throws Exception {
+        var traffic = traffic();
+        var p = camera("a", 10, Direction.UP).point();
+        var held = new java.util.ArrayList<Runnable>();
+        try (var users = repository();
+                var bot = new BotController(new Messenger(api), traffic, users, traffic, Set.of(), now::get);
+                var alerts = new AlertScheduler(users, traffic, bot, now::get, (user, task) -> held.add(task))) {
+            users.removeAlarm(USER, users.alarms(USER).getFirst().id());
+            users.update(USER, Setting.WARNINGS, true);
+            traffic.incidents = List.of(es.vistavial.TestData.incident("x", "A-6", 10, 10, IncidentType.CLOSURE, p));
+            alerts.tick(MONDAY);
+            assertEquals(1, held.size());
+            switch (change) {
+                case "baja" -> users.update(USER, Setting.WARNINGS, false);
+                case "bloqueo" -> users.setBlocked(USER, true);
+                case "sin permiso" -> bot.setAccessPolicy(user -> false);
+                case "resuelta" -> traffic.incidents = List.of();
+                default -> { }
+            }
+            held.removeFirst().run();
+            boolean valid = change.equals("vigente");
+            assertEquals(valid ? 1 : 0, warnings(), change);
+            alerts.tick(MONDAY.plusSeconds(15));
+            held.forEach(Runnable::run);
+            assertEquals(valid ? 1 : 0, warnings(), change + ": una sola vez");
         }
     }
 

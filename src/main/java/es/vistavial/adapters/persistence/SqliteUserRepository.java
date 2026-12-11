@@ -837,6 +837,11 @@ public final class SqliteUserRepository implements UserRepository, AutoCloseable
     }
 
     @Override
+    public boolean isBlocked(long user) {
+        return blocked.contains(user);
+    }
+
+    @Override
     public Optional<String> state(String key) {
         return query("select v from state where k = ?", r -> r.getString(1), key).stream().findFirst();
     }

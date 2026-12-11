@@ -422,6 +422,14 @@ public interface UserRepository {
     void setBlocked(long user, boolean blocked);
 
     /**
+     * Indica si el usuario bloqueó el bot (véase {@link #setBlocked}).
+     *
+     * @param user identificador de Telegram del usuario
+     * @return {@code true} si lo ha bloqueado
+     */
+    boolean isBlocked(long user);
+
+    /**
      * Valor guardado de un dato interno del bot (p. ej. el último minuto revisado por las alertas).
      *
      * @param key nombre del dato

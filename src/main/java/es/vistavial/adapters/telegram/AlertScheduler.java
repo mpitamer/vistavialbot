@@ -274,11 +274,12 @@ public final class AlertScheduler implements AutoCloseable {
             }
             String summary = p.key() + ":summary";
             deliver(p.user(), List.of(p.key()), () -> {
-                // Se vuelve a comprobar con el turno ya conseguido: el usuario pudo borrarla mientras
-                // esperaba.
+                // Se vuelve a comprobar con el turno ya conseguido: el usuario pudo borrarla, bloquear el bot
+                // o perder el permiso mientras esperaba.
                 var current = users.alarms(p.user()).stream().filter(a -> a.id() == p.alarm()).findFirst();
-                if (current.isEmpty() || clock.get().getEpochSecond() - p.created() > PENDING_TTL.toSeconds()) {
-                    throw new Cancelled();
+                if (current.isEmpty() || clock.get().getEpochSecond() - p.created() > PENDING_TTL.toSeconds()
+                        || users.isBlocked(p.user()) || !bot.mayUse(p.user())) {
+                    throw new Cancelled(); // Ni se envía ni se da por entregada.
                 }
                 bot.deliverAlarm(current.get(), users.wasSent(p.user(), summary),
                         () -> users.markSent(p.user(), summary));
@@ -338,6 +339,45 @@ public final class AlertScheduler implements AutoCloseable {
         }
         // Solo se da el parte por revisado cuando se recorrieron todos los usuarios sin error.
         lastWarnings = revision;
+    }
+
+    /** Resultado de volver a comprobar un aviso justo antes de enviarlo. */
+    private enum Recheck {
+        /** Sigue valiendo: se envía. */
+        VALID,
+        /** El usuario ya no recibe avisos (baja, bloqueo o sin permiso): no se envía ni se reintenta. */
+        GONE,
+        /** Alguna incidencia ya no está, ha cambiado de nivel o no afecta a sus favoritos: se calcula de nuevo. */
+        CHANGED
+    }
+
+    /**
+     * Vuelve a comprobar un aviso justo antes de enviarlo, con los datos de ese momento.
+     *
+     * @param user identificador de Telegram del usuario
+     * @param incidents incidencias del aviso, también las que solo se resumen
+     * @return si se envía, se descarta o se vuelve a calcular
+     */
+    private Recheck recheck(long user, List<Incident> incidents) {
+        var prefs = users.preferences(user);
+        if (!prefs.accepted() || !prefs.warnings() || users.isBlocked(user) || !bot.mayUse(user)) {
+            return Recheck.GONE;
+        }
+        var current = new HashMap<String, Incident>();
+        for (Incident i : feeds.currentIncidents(clock.get(), MAX_INCIDENT_AGE)) {
+            current.put(i.id(), i);
+            feeds.sameAs(i).forEach(id -> current.putIfAbsent(id, i));
+        }
+        var favorites = users.favorites(user);
+        var cameras = feeds.cameras();
+        for (Incident i : incidents) {
+            Incident now = current.get(i.id());
+            if (now == null || now.warningLevel() != i.warningLevel()
+                    || !BotController.affectsAny(favorites, now, cameras)) {
+                return Recheck.CHANGED;
+            }
+        }
+        return Recheck.VALID;
     }
 
     /**
@@ -447,7 +487,17 @@ public final class AlertScheduler implements AutoCloseable {
         // También con los identificadores de la otra fuente, por si después solo queda aquella versión.
         var keys = fresh.stream().flatMap(i -> Stream.concat(Stream.of(i.id()), feeds.sameAs(i).stream())
                 .map(id -> "event:" + id + ":" + i.warningLevel())).distinct().toList();
-        boolean queued = deliver(user, keys, () -> bot.deliverWarning(user, shown, escalated, more), outcome -> {
+        boolean queued = deliver(user, keys, () -> {
+            // Con el turno ya conseguido: mientras esperaba pudo darse de baja o resolverse alguna incidencia.
+            switch (recheck(user, fresh)) {
+                case GONE -> throw new Cancelled();
+                case CHANGED -> {
+                    retryWarnings.add(user); // Se calcula de nuevo en la comprobación siguiente.
+                    throw new Cancelled();
+                }
+                default -> bot.deliverWarning(user, shown, escalated, more);
+            }
+        }, outcome -> {
             switch (outcome) {
                 case RETRY -> retryWarnings.add(user);
                 case GIVE_UP -> keys.forEach(k -> {

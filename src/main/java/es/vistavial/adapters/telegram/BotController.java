@@ -401,6 +401,16 @@ public final class BotController implements AutoCloseable {
     }
 
     /**
+     * Indica si un usuario puede usar el bot según las listas negra y blanca.
+     *
+     * @param user identificador de Telegram del usuario
+     * @return {@code true} si puede
+     */
+    public boolean mayUse(long user) {
+        return access.allows(user);
+    }
+
+    /**
      * Avisa a un usuario sin permiso de que no puede usar el bot.
      * Se le responde con un mensaje en el chat privado; si pulsó un botón, además se cierra su espera.
      * Las consultas inline y los mensajes editados no se responden, y no se avisa por encima del límite de
