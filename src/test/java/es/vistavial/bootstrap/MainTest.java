@@ -76,7 +76,8 @@ class MainTest {
 
     /**
      * Se usa la primera candidata de ruta corta que se puede crear; si ninguna sirve, la del sistema.
-     * Las rutas buenas son relativas (dentro de {@code target/}) para que la prueba no dependa de lo larga que
+     * Las rutas buenas son relativas (dentro de {@code target/}) para que la prueba no dependa de lo larga
+     * que
      * sea la carpeta temporal del equipo.
      */
     @Test

@@ -123,7 +123,8 @@ public final class AlertScheduler implements AutoCloseable {
     /** Entregas de alertas y avisos que se preparan y envían a la vez, como máximo. */
     static final int MAX_PARALLEL_DELIVERIES = 16;
     /**
-     * Espera máxima de una alerta a que se lean por primera vez las cámaras (al arrancar); después se envía lo
+     * Espera máxima de una alerta a que se lean por primera vez las cámaras (al arrancar); después se envía
+     * lo
      * que haya.
      */
     static final Duration CAMERA_WAIT = Duration.ofMinutes(5);
@@ -367,7 +368,8 @@ public final class AlertScheduler implements AutoCloseable {
     }
 
     /**
-     * Indica si falta en el catálogo alguna cámara de la alerta: una cámara favorita que no está o un tramo sin
+     * Indica si falta en el catálogo alguna cámara de la alerta: una cámara favorita que no está o un tramo
+     * sin
      * ninguna.
      *
      * @param alarm alerta
@@ -386,7 +388,9 @@ public final class AlertScheduler implements AutoCloseable {
         VALID,
         /** El usuario ya no recibe avisos (baja, bloqueo o sin permiso): no se envía ni se reintenta. */
         GONE,
-        /** Alguna incidencia ya no está, ha cambiado de nivel o no afecta a sus favoritos: se calcula de nuevo. */
+        /**
+         * Alguna incidencia ya no está, ha cambiado de nivel o no afecta a sus favoritos: se calcula de nuevo.
+         */
         CHANGED
     }
 
@@ -527,7 +531,8 @@ public final class AlertScheduler implements AutoCloseable {
         var keys = fresh.stream().flatMap(i -> Stream.concat(Stream.of(i.id()), feeds.sameAs(i).stream())
                 .map(id -> "event:" + id + ":" + i.warningLevel())).distinct().toList();
         boolean queued = deliver(user, keys, () -> {
-            // Con el turno ya conseguido: mientras esperaba pudo darse de baja o resolverse alguna incidencia.
+            // Con el turno ya conseguido: mientras esperaba pudo darse de baja o resolverse alguna
+            // incidencia.
             switch (recheck(user, fresh)) {
                 case GONE -> throw new Cancelled();
                 case CHANGED -> {

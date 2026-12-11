@@ -220,8 +220,10 @@ class ImageCacheTest {
     }
 
     /**
-     * Con la cámara caída, cada consulta no vuelve a intentar la descarga: se espera un poco antes del siguiente
-     * intento (3 s, y el doble cada vez que vuelve a fallar) y entretanto se sirve la última imagen como respaldo.
+     * Con la cámara caída, cada consulta no vuelve a intentar la descarga: se espera un poco antes del
+     * siguiente
+     * intento (3 s, y el doble cada vez que vuelve a fallar) y entretanto se sirve la última imagen como
+     * respaldo.
      */
     @Test
     void waitsBeforeRetryingACameraThatFailed() throws Exception {
@@ -249,7 +251,9 @@ class ImageCacheTest {
         assertEquals(5, server.requests.size());
     }
 
-    /** Sin imagen previa, un fallo tampoco se repite en cada consulta: se avisa del error sin pedirla otra vez. */
+    /**
+     * Sin imagen previa, un fallo tampoco se repite en cada consulta: se avisa del error sin pedirla otra vez.
+     */
     @Test
     void waitsBeforeRetryingACameraWithoutImage() throws Exception {
         server.down = true;

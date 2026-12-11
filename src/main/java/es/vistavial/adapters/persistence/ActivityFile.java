@@ -28,7 +28,8 @@ import org.slf4j.LoggerFactory;
  * Registro de consultas en un fichero de texto, con una línea por consulta en columnas alineadas.
  * Se abre con cualquier editor (Bloc de notas incluido).
  *
- * <p>Contiene datos personales (identificador y nombre de usuario de Telegram), así que solo debe poder leerlo
+ * <p>Contiene datos personales (identificador y nombre de usuario de Telegram), así que solo debe poder
+ * leerlo
  * el usuario del sistema que ejecuta el bot.
  * Se comprueba antes de cada escritura, y se corrige si hace falta: el fichero puede venir de otro equipo o
  * haber heredado permisos de su carpeta.

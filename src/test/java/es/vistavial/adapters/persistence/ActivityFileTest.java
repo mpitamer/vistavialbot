@@ -58,7 +58,8 @@ class ActivityFileTest {
     }
 
     /**
-     * Un fichero que ya existía con permisos más abiertos (copiado de otro equipo, o creado cuando no se pudieron
+     * Un fichero que ya existía con permisos más abiertos (copiado de otro equipo, o creado cuando no se
+     * pudieron
      * ajustar) se protege antes de añadirle ninguna consulta.
      */
     @Test

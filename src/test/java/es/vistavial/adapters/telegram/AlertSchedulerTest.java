@@ -339,7 +339,8 @@ class AlertSchedulerTest {
     }
 
     /**
-     * Una alerta en cola de quien pierde el permiso o bloquea el bot se cancela, sin darla por entregada: no se
+     * Una alerta en cola de quien pierde el permiso o bloquea el bot se cancela, sin darla por entregada: no
+     * se
      * envía ni se reintenta.
      */
     @ParameterizedTest
@@ -385,7 +386,8 @@ class AlertSchedulerTest {
     }
 
     /**
-     * Un error de la base de datos justo después de reservar una entrega no la deja reservada para siempre: se
+     * Un error de la base de datos justo después de reservar una entrega no la deja reservada para siempre:
+     * se
      * entrega en la comprobación siguiente.
      */
     @Test
@@ -469,8 +471,9 @@ class AlertSchedulerTest {
                 var bot = new BotController(new Messenger(api), traffic, users, traffic, Set.of(), now::get);
                 var alerts = new AlertScheduler(users, traffic, bot, now::get, (user, task) -> task.run())) {
             alerts.tick(MONDAY);
+            // Más comprobaciones que intentos tiene una entrega fallida.
             for (int s = 0; s <= 60; s += 15) {
-                alerts.tick(MONDAY.plusMinutes(2).plusSeconds(s)); // Más que los intentos de una entrega fallida.
+                alerts.tick(MONDAY.plusMinutes(2).plusSeconds(s));
             }
             assertEquals(0, delivered(), "Espera a las cámaras");
             assertEquals(1, users.pendingAlarms().size());
@@ -521,7 +524,8 @@ class AlertSchedulerTest {
     }
 
     /**
-     * Si la foto llega y falla el mensaje de navegación que va detrás, no se vuelve a enviar la foto: la alerta
+     * Si la foto llega y falla el mensaje de navegación que va detrás, no se vuelve a enviar la foto: la
+     * alerta
      * ya está entregada.
      */
     @Test
@@ -563,7 +567,8 @@ class AlertSchedulerTest {
     }
 
     /**
-     * Un aviso que espera en la cola se vuelve a comprobar justo antes de enviarlo: no se envía si el usuario se
+     * Un aviso que espera en la cola se vuelve a comprobar justo antes de enviarlo: no se envía si el usuario
+     * se
      * dio de baja, bloqueó el bot o perdió el permiso, ni si la incidencia ya no está.
      * Si sigue valiendo, llega una sola vez.
      */

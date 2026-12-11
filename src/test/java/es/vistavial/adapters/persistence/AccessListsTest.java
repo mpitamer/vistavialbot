@@ -71,7 +71,8 @@ class AccessListsTest {
 
     /**
      * Algunos editores de Windows guardan una marca invisible (BOM) al principio del fichero.
-     * El primer identificador cuenta igual: si se perdiera, la lista blanca quedaría vacía y dejaría entrar a todos.
+     * El primer identificador cuenta igual: si se perdiera, la lista blanca quedaría vacía y dejaría entrar a
+     * todos.
      */
     @Test
     void readsTheFirstIdentifierAfterAByteOrderMark() throws Exception {
@@ -84,7 +85,8 @@ class AccessListsTest {
     }
 
     /**
-     * Una lista blanca con líneas pero ningún identificador válido (por ejemplo, «@alias») no abre el bot a todos:
+     * Una lista blanca con líneas pero ningún identificador válido (por ejemplo, «@alias») no abre el bot a
+     * todos:
      * se escribió para restringirlo, así que no entra nadie hasta que se corrija.
      */
     @Test

@@ -391,7 +391,8 @@ public final class BotController implements AutoCloseable {
 
     /**
      * Avisa en segundo plano de que hay demasiadas consultas seguidas.
-     * Como mucho un aviso pendiente por usuario, y se descarta si espera tanto que Telegram ya no lo aceptaría.
+     * Como mucho un aviso pendiente por usuario, y se descarta si espera tanto que Telegram ya no lo
+     * aceptaría.
      *
      * @param user identificador de Telegram del usuario
      * @param callback identificador de la pulsación que se responde

@@ -13,10 +13,29 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 
 ### Cambiado
 - Dependencias al día: SQLite JDBC 3.55.0.0 y JaCoCo 0.8.16.
+- Una lista blanca con líneas pero sin ningún identificador válido (por ejemplo, `@alias`) no deja entrar a nadie,
+  en vez de abrir el bot a todos.
+- De quien no tiene permiso solo se anota «⛔ Sin permiso» en el registro de consultas, sin su texto ni su
+  ubicación.
+
+### Corregido
+- Las listas negra y blanca leen el primer identificador aunque el editor haya guardado una marca BOM al principio.
+- El registro de consultas comprueba antes de cada escritura que solo pueda leerlo el usuario del equipo, y lo
+  corrige; si no puede, no anota nada.
+- Un aviso o una alerta que espera turno se vuelve a comprobar justo antes de enviarlo: no se envía si el usuario se
+  dio de baja, bloqueó el bot o perdió el permiso, ni si la incidencia se resolvió o cambió.
+- Una alerta no repite sus fotos si solo falla el mensaje de navegación que va detrás.
+- Una cámara caída no se vuelve a pedir en cada consulta: se espera unos segundos entre intentos y entretanto se
+  muestra la última imagen.
+- Un usuario que pulsa sin parar ya no retrasa a los demás mientras se le avisa de que espere.
+- Una entrega de alerta no se queda bloqueada tras un error de la base de datos ni al cerrar el bot.
+- Una alerta que vence justo al arrancar espera (hasta 5 min) a que se lean las cámaras, en vez de llegar sin fotos.
 
 ### Interno
 - Los comentarios del código se parten por frases y, si una frase no cabe, a 110 columnas, para leerlos en GitHub.
-- 239 pruebas automáticas.
+- Pruebas más fiables: se reactiva la que estaba desactivada, `MainTest` no depende de la ruta de la carpeta
+  temporal y `HttpFetcherTest` pasa de 32 s a 4 s.
+- 260 pruebas automáticas, ninguna omitida.
 
 ## [1.8.1] - 2026-12-08
 
