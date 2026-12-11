@@ -24,6 +24,8 @@ import org.slf4j.LoggerFactory;
  * <p>Un usuario de la lista negra no puede usar el bot.
  * Si la lista blanca tiene algún identificador, solo pueden usarlo los que figuran en ella; vacía, el bot
  * está abierto a todos.
+ * Una lista blanca con líneas pero sin ningún identificador válido no deja entrar a nadie: se escribió para
+ * restringir el bot.
  * La lista negra tiene prioridad.
  * Los ficheros se vuelven a leer cuando cambian, sin reiniciar el bot; si faltan, se crean con un ejemplo.
  */
@@ -75,36 +77,51 @@ public final class AccessLists implements AccessPolicy {
 
     @Override
     public boolean allows(long user) {
-        if (blacklist.ids().contains(user)) {
+        if (blacklist.entries().ids().contains(user)) {
             return false;
         }
-        Set<Long> allowed = whitelist.ids();
-        return allowed.isEmpty() || allowed.contains(user);
+        Entries allowed = whitelist.entries();
+        return !allowed.any() || allowed.ids().contains(user);
+    }
+
+    /**
+     * Contenido de una lista.
+     *
+     * @param ids identificadores válidos
+     * @param any {@code true} si hay alguna línea que no es comentario, sea válida o no
+     */
+    record Entries(Set<Long> ids, boolean any) {
+        /** Lista sin ninguna línea. */
+        static final Entries NONE = new Entries(Set.of(), false);
     }
 
     /**
      * Lee los identificadores de una lista: uno por línea, sin lo que va detrás de {@code #}.
-     * Las líneas que no son un número se ignoran.
+     * Las líneas que no son un número se ignoran, y se quita la marca BOM que algunos editores ponen al
+     * principio del fichero.
      *
      * @param lines líneas del fichero
      * @param file fichero, para el aviso de las líneas no válidas
      * @return los identificadores
      */
-    static Set<Long> parse(List<String> lines, Path file) {
+    static Entries parse(List<String> lines, Path file) {
         var ids = new HashSet<Long>();
-        for (String line : lines) {
+        boolean any = false;
+        for (int i = 0; i < lines.size(); i++) {
+            String line = i == 0 && lines.get(0).startsWith("\uFEFF") ? lines.get(0).substring(1) : lines.get(i);
             int hash = line.indexOf('#');
             String value = (hash >= 0 ? line.substring(0, hash) : line).strip();
             if (value.isEmpty()) {
                 continue;
             }
+            any = true;
             try {
                 ids.add(Long.parseLong(value));
             } catch (NumberFormatException e) {
                 log.warn("{}: «{}» no es un identificador de Telegram; se ignora", file.getFileName(), value);
             }
         }
-        return Set.copyOf(ids);
+        return new Entries(Set.copyOf(ids), any);
     }
 
     /** Fichero de una lista, que se vuelve a leer cuando cambia su fecha de modificación. */
@@ -113,8 +130,8 @@ public final class AccessLists implements AccessPolicy {
         private final Path file;
         /** Fecha de modificación de lo leído. */
         private FileTime read;
-        /** Identificadores leídos. */
-        private Set<Long> ids = Set.of();
+        /** Contenido leído. */
+        private Entries entries = Entries.NONE;
 
         /**
          * Crea el fichero con su plantilla si no existe.
@@ -139,27 +156,27 @@ public final class AccessLists implements AccessPolicy {
         }
 
         /**
-         * Identificadores de la lista, leídos de nuevo si el fichero ha cambiado.
-         * Si no se puede leer, se mantienen los últimos leídos.
+         * Contenido de la lista, leído de nuevo si el fichero ha cambiado.
+         * Si no se puede leer, se mantiene lo último leído.
          *
-         * @return los identificadores
+         * @return el contenido
          */
-        synchronized Set<Long> ids() {
+        synchronized Entries entries() {
             try {
                 if (Files.notExists(file)) {
-                    ids = Set.of();
+                    entries = Entries.NONE;
                     read = null;
-                    return ids;
+                    return entries;
                 }
                 FileTime modified = Files.getLastModifiedTime(file);
                 if (!modified.equals(read)) {
-                    ids = parse(Files.readAllLines(file, StandardCharsets.UTF_8), file);
+                    entries = parse(Files.readAllLines(file, StandardCharsets.UTF_8), file);
                     read = modified;
                 }
             } catch (IOException e) {
                 log.warn("No se puede leer {}: {}", file, e.toString());
             }
-            return ids;
+            return entries;
         }
     }
 }

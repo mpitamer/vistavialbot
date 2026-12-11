@@ -69,6 +69,30 @@ class AccessListsTest {
         assertFalse(lists.allows(8), "No está en la lista blanca");
     }
 
+    /**
+     * Algunos editores de Windows guardan una marca invisible (BOM) al principio del fichero.
+     * El primer identificador cuenta igual: si se perdiera, la lista blanca quedaría vacía y dejaría entrar a todos.
+     */
+    @Test
+    void readsTheFirstIdentifierAfterAByteOrderMark() throws Exception {
+        write("whitelist.txt", "\uFEFF42\n", 1000);
+        write("blacklist.txt", "\uFEFF7\n", 1000);
+        var lists = lists();
+        assertTrue(lists.allows(42));
+        assertFalse(lists.allows(99), "Solo entran los de la lista blanca");
+        assertFalse(lists.allows(7), "El primer vetado también cuenta");
+    }
+
+    /**
+     * Una lista blanca con líneas pero ningún identificador válido (por ejemplo, «@alias») no abre el bot a todos:
+     * se escribió para restringirlo, así que no entra nadie hasta que se corrija.
+     */
+    @Test
+    void aWhitelistWithOnlyInvalidLinesLetsNobodyIn() throws Exception {
+        write("whitelist.txt", "@alias\n", 1000);
+        assertFalse(lists().allows(42));
+    }
+
     /** Los cambios se aplican sin reiniciar el bot, y una lista borrada deja de contar. */
     @Test
     void readsTheListsAgainWhenTheyChange() throws Exception {

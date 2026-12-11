@@ -145,6 +145,9 @@ crea vacíos la primera vez, con un ejemplo comentado, y los vuelve a leer en cu
 - **Lista blanca:** si tiene algún identificador, solo pueden usar el bot los que figuran en ella; vacía, el bot
   está abierto a todos.
 
+Si la lista blanca tiene líneas pero ninguna es un identificador válido (por ejemplo, `@alias`), no entra nadie
+hasta que se corrija: se escribió para restringir el bot, y el registro avisa de cada línea no válida.
+
 La lista negra tiene prioridad, y las listas valen para todos, administradores (`admin.ids`) incluidos: si usas
 la lista blanca, incluye tu propio identificador. El permiso se comprueba en cada mensaje y en cada botón, así que
 retirarlo o darlo surte efecto en la siguiente acción del usuario, aunque ya estuviera usando el bot. Quien no tiene
