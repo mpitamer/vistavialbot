@@ -20,6 +20,8 @@ import java.util.Arrays;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentMap;
 import java.util.function.LongSupplier;
 import javax.imageio.ImageIO;
 
@@ -54,6 +56,12 @@ public final class ImageCache implements ImageProvider {
     static final long MIN_REFRESH_MILLIS = 3_000;
     /** Tiempo durante el que se sigue mostrando la última imagen si el servidor falla. */
     static final long STALE_ON_ERROR_MILLIS = 10 * 60_000;
+    /** Espera tras el primer fallo de una cámara antes de volver a intentarlo. */
+    static final long RETRY_MIN_MILLIS = 3_000;
+    /** Espera máxima entre intentos con una cámara que sigue fallando (se dobla en cada fallo). */
+    static final long RETRY_MAX_MILLIS = 60_000;
+    /** Cámaras con fallos recordados como mucho: las más antiguas se olvidan. */
+    private static final int MAX_FAILURES = 4_096;
     /** Antigüedad máxima de una imagen que se conserva frente a copias anteriores servidas por la DGT. */
     static final long MAX_HOLD_MILLIS = 15 * 60_000;
     /** Tamaño máximo admitido de una imagen. */
@@ -72,14 +80,28 @@ public final class ImageCache implements ImageProvider {
      * @param lastModified validador {@code Last-Modified} de la última respuesta, o {@code null}
      * @param etag         validador {@code ETag} de la última respuesta, o {@code null}
      * @param checkedAt    última comprobación correcta con el servidor (milisegundos)
+     * @param url          dirección de la que se obtuvo: si la cámara cambia de dirección, sus validadores no
+     * valen
      */
-    private record Entry(Snapshot snapshot, byte[] digest, String lastModified, String etag, long checkedAt) {
+    private record Entry(Snapshot snapshot, byte[] digest, String lastModified, String etag, long checkedAt,
+            String url) {
+    }
+
+    /**
+     * Fallo reciente de una cámara.
+     *
+     * @param retryAt instante a partir del cual se vuelve a intentar (milisegundos)
+     * @param delay   espera que se aplicó, para doblarla si vuelve a fallar
+     */
+    private record Failure(long retryAt, long delay) {
     }
 
     /** Entradas por identificador de cámara, en orden de uso (LRU). Protegido por {@code this}. */
     private final Map<String, Entry> entries = new LinkedHashMap<>(64, 0.75f, true);
-    /** Cerrojos por grupo de cámaras: serializan las descargas de una misma cámara sin bloquear las demás. */
-    private final Object[] locks = new Object[64];
+    /** Cerrojo de cada cámara: serializa las descargas de una misma cámara sin bloquear las demás. */
+    private final ConcurrentMap<String, Object> locks = new ConcurrentHashMap<>();
+    /** Fallos recientes por dirección de imagen, en orden de llegada. Protegido por {@code this}. */
+    private final Map<String, Failure> failures = new LinkedHashMap<>();
     /** Cliente HTTP de las descargas de imágenes. */
     private final HttpFetcher http;
     /** Tiempo durante el que una imagen se sirve sin volver a comprobarla, en milisegundos. */
@@ -110,7 +132,6 @@ public final class ImageCache implements ImageProvider {
         this.http = http;
         this.freshMillis = freshSeconds * 1000L;
         this.clock = clock;
-        Arrays.setAll(locks, i -> new Object());
     }
 
     @Override
@@ -134,27 +155,72 @@ public final class ImageCache implements ImageProvider {
 
     @Override
     public Snapshot image(Camera camera, boolean refresh) throws IOException, InterruptedException {
-        // Un cerrojo por grupo de cámaras: dos usuarios que piden la misma imagen provocan una sola petición.
-        synchronized (locks[Math.floorMod(camera.id().hashCode(), locks.length)]) {
+        // Un cerrojo por cámara: dos usuarios que piden la misma imagen provocan una sola petición.
+        synchronized (locks.computeIfAbsent(camera.id(), id -> new Object())) {
             Entry cached;
+            Failure failure;
+            String url = camera.imageUrl();
             synchronized (this) {
                 cached = entries.get(camera.id());
+                failure = failures.get(url);
+            }
+            if (cached != null && !cached.url.equals(url)) {
+                cached = null; // Otra dirección: ni su imagen ni sus validadores valen.
             }
             long now = clock.getAsLong();
             long age = cached == null ? Long.MAX_VALUE : now - cached.checkedAt;
             if (age < (refresh ? Math.min(MIN_REFRESH_MILLIS, freshMillis) : freshMillis)) {
                 return cached.snapshot;
             }
-            try {
-                return revalidate(camera, cached, now);
-            } catch (IOException e) {
-                if (cached != null && age < STALE_ON_ERROR_MILLIS) {
-                    // Misma imagen (mismo array, para reenviarla sin subirla), marcada como respaldo para que
-                    // el pie de foto indique que no se ha podido actualizar.
-                    return new Snapshot(cached.snapshot.jpeg(), cached.snapshot.capturedAt(), true);
-                }
-                throw e;
+            if (failure != null && now < failure.retryAt) {
+                // Falló hace poco: no se vuelve a intentar en cada consulta.
+                return fallback(cached, age, new IOException("Cámara sin respuesta; se reintentará en breve"));
             }
+            try {
+                Snapshot snapshot = revalidate(camera, cached, now);
+                synchronized (this) {
+                    failures.remove(url);
+                }
+                return snapshot;
+            } catch (IOException e) {
+                failed(url, failure, now);
+                return fallback(cached, age, e);
+            }
+        }
+    }
+
+    /**
+     * Imagen de respaldo tras un fallo: la de la caché si tiene menos de {@link #STALE_ON_ERROR_MILLIS}.
+     * Es la misma imagen (mismo array, para reenviarla sin subirla), marcada como respaldo para que el pie de
+     * foto indique que no se ha podido actualizar.
+     *
+     * @param cached copia en caché, o {@code null}
+     * @param age    antigüedad de la copia, en milisegundos
+     * @param error  error que se lanza si no hay respaldo
+     * @return la imagen de respaldo
+     * @throws IOException si no hay respaldo
+     */
+    private static Snapshot fallback(Entry cached, long age, IOException error) throws IOException {
+        if (cached != null && age < STALE_ON_ERROR_MILLIS) {
+            return new Snapshot(cached.snapshot.jpeg(), cached.snapshot.capturedAt(), true);
+        }
+        throw error;
+    }
+
+    /**
+     * Anota el fallo de una cámara: la espera hasta el siguiente intento empieza en {@link #RETRY_MIN_MILLIS}
+     * y se dobla con cada fallo seguido, hasta {@link #RETRY_MAX_MILLIS}.
+     *
+     * @param url     dirección de la imagen
+     * @param last    fallo anterior, o {@code null}
+     * @param now     instante del fallo, en milisegundos
+     */
+    private synchronized void failed(String url, Failure last, long now) {
+        long delay = last == null ? RETRY_MIN_MILLIS : Math.min(RETRY_MAX_MILLIS, last.delay * 2);
+        failures.remove(url); // Al final del orden de llegada.
+        failures.put(url, new Failure(now + delay, delay));
+        if (failures.size() > MAX_FAILURES) {
+            failures.remove(failures.keySet().iterator().next());
         }
     }
 
@@ -178,7 +244,7 @@ public final class ImageCache implements ImageProvider {
             }
             // 304: la imagen no ha cambiado; se conserva el mismo array (y su file_id en Telegram).
             store(camera.id(), new Entry(cached.snapshot, cached.digest, response.lastModified(),
-                    response.etag(), now));
+                    response.etag(), now, camera.imageUrl()));
             return cached.snapshot;
         }
         if (cached != null && isOlder(response.lastModified(), cached.snapshot.capturedAt(), now)) {
@@ -186,7 +252,7 @@ public final class ImageCache implements ImageProvider {
             // se tiene.
             // Se conserva la más reciente (con sus validadores) en lugar de retroceder.
             store(camera.id(), new Entry(cached.snapshot, cached.digest, cached.lastModified, cached.etag,
-                    now));
+                    now, camera.imageUrl()));
             return cached.snapshot;
         }
         // 200: se decide por el contenido, nunca por la fecha.
@@ -196,7 +262,8 @@ public final class ImageCache implements ImageProvider {
         Snapshot snapshot = cached != null && Arrays.equals(digest, cached.digest)
                 ? cached.snapshot
                 : decode(response.body(), response.lastModified());
-        store(camera.id(), new Entry(snapshot, digest, response.lastModified(), response.etag(), now));
+        store(camera.id(), new Entry(snapshot, digest, response.lastModified(), response.etag(), now,
+                camera.imageUrl()));
         return snapshot;
     }
 

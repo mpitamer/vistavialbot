@@ -218,4 +218,44 @@ class ImageCacheTest {
         server.lastModified = "x";
         assertThrows(IOException.class, () -> cache.image(camera), "Imagen negra: cámara sin señal");
     }
+
+    /**
+     * Con la cámara caída, cada consulta no vuelve a intentar la descarga: se espera un poco antes del siguiente
+     * intento (3 s, y el doble cada vez que vuelve a fallar) y entretanto se sirve la última imagen como respaldo.
+     */
+    @Test
+    void waitsBeforeRetryingACameraThatFailed() throws Exception {
+        cache.image(camera);
+        now.addAndGet(11_000);
+        server.down = true;
+        for (int i = 0; i < 20; i++) {
+            assertTrue(cache.image(camera).fallback());
+        }
+        assertEquals(2, server.requests.size(), "Un solo intento fallido en la espera");
+        assertFalse(cache.isFresh(camera), "Un respaldo no cuenta como imagen al día");
+
+        now.addAndGet(3_000);
+        assertTrue(cache.image(camera).fallback());
+        assertEquals(3, server.requests.size(), "Pasada la espera, se vuelve a intentar");
+        now.addAndGet(3_000);
+        cache.image(camera);
+        assertEquals(3, server.requests.size(), "Tras otro fallo se espera el doble");
+
+        server.down = false;
+        now.addAndGet(3_000);
+        assertFalse(cache.image(camera).fallback(), "Se recupera al volver la cámara");
+        now.addAndGet(11_000);
+        cache.image(camera);
+        assertEquals(5, server.requests.size());
+    }
+
+    /** Sin imagen previa, un fallo tampoco se repite en cada consulta: se avisa del error sin pedirla otra vez. */
+    @Test
+    void waitsBeforeRetryingACameraWithoutImage() throws Exception {
+        server.down = true;
+        for (int i = 0; i < 5; i++) {
+            assertThrows(IOException.class, () -> cache.image(camera));
+        }
+        assertEquals(1, server.requests.size());
+    }
 }
