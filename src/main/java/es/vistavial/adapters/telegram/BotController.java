@@ -382,7 +382,10 @@ public final class BotController implements AutoCloseable {
         Requests.describe(update, feeds.cameras()).ifPresent(request -> {
             JsonNode from = update.has("callback_query") ? update.at("/callback_query/from")
                     : update.at("/message/from");
-            activity.record(clock.get(), from.path("id").asLong(), from.path("username").asText(""), request);
+            long user = from.path("id").asLong();
+            // De quien no tiene permiso solo se anota el intento: ni su texto ni su ubicación.
+            String what = access.allows(user) ? request : "⛔ Sin permiso";
+            activity.record(clock.get(), user, from.path("username").asText(""), what);
         });
     }
 

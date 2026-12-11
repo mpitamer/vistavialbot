@@ -130,8 +130,10 @@ que quieras sobre `data/vistavial.db`, borra `data/vistavial.db-wal` y `data/vis
 ### Registro de consultas
 
 El bot anota cada consulta en `data/consultas.txt`, junto a la base de datos: fecha y hora, identificador de Telegram,
-alias (@usuario) y lo que se pidió, en columnas que se leen con cualquier editor. Al crearlo, el fichero queda
-accesible solo para el usuario del equipo que ejecuta el bot, y `data/` no se sube al repositorio. No se anotan las
+alias (@usuario) y lo que se pidió, en columnas que se leen con cualquier editor. Antes de cada escritura se
+comprueba que el fichero sea accesible solo para el usuario del equipo que ejecuta el bot, y se corrige si hace
+falta; si no se puede garantizar, no se anota nada y el bot sigue funcionando. `data/` no se sube al repositorio.
+De quien no tiene permiso para usar el bot solo se anota «⛔ Sin permiso», sin su texto ni su ubicación. No se anotan las
 búsquedas del modo inline (Telegram envía una por cada letra), las actualizaciones de la ubicación en directo ni los
 cambios de página. Contiene datos personales de quienes usan el bot: guárdalo y bórralo con ese cuidado.
 

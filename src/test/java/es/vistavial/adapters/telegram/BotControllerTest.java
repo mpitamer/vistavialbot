@@ -536,9 +536,13 @@ class BotControllerTest {
     @Test
     void tellsUsersWithoutPermissionThatTheyCannotUseTheBot() throws Exception {
         accept();
+        var recorded = new ArrayList<String>();
+        bot.setActivityLog((at, user, username, request) -> recorded.add(request));
         bot.setAccessPolicy(user -> user != USER);
         send("/menu");
         assertTrue(screen().contains("No tienes permiso"), screen());
+        location(40.42, -3.70);
+        assertEquals(List.of("⛔ Sin permiso", "⛔ Sin permiso"), recorded, "Ni su texto ni su ubicación");
         api.clear();
         press("menu");
         assertTrue(screen().contains("No tienes permiso"), screen());

@@ -5,6 +5,7 @@
 package es.vistavial.adapters.persistence;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.charset.StandardCharsets;
@@ -54,6 +55,40 @@ class ActivityFileTest {
             var posix = Files.getFileAttributeView(file, PosixFileAttributeView.class);
             assertEquals("rw-------", PosixFilePermissions.toString(posix.readAttributes().permissions()));
         }
+    }
+
+    /**
+     * Un fichero que ya existía con permisos más abiertos (copiado de otro equipo, o creado cuando no se pudieron
+     * ajustar) se protege antes de añadirle ninguna consulta.
+     */
+    @Test
+    void protectsAnExistingFileBeforeWritingToIt() throws Exception {
+        Path file = Files.writeString(dir.resolve("consultas.txt"), "previo\n");
+        var posix = Files.getFileAttributeView(file, PosixFileAttributeView.class);
+        if (posix != null) {
+            posix.setPermissions(PosixFilePermissions.fromString("rw-r--r--"));
+        } else {
+            var acl = Files.getFileAttributeView(file, AclFileAttributeView.class);
+            var open = new java.util.ArrayList<>(acl.getAcl());
+            open.add(java.nio.file.attribute.AclEntry.newBuilder(open.getFirst())
+                    .setPermissions(java.nio.file.attribute.AclEntryPermission.READ_DATA).build());
+            acl.setAcl(open);
+            assertTrue(acl.getAcl().size() > 1, "El fichero de partida no está protegido");
+        }
+        new ActivityFile(file, ZoneId.of("UTC")).record(Instant.EPOCH, 1, "a", "Menú");
+        assertTrue(ActivityFile.isOwnerOnly(file));
+        assertEquals(2, Files.readAllLines(file).size());
+    }
+
+    /** Si no se puede garantizar que solo lo lea el propietario, no se escribe ninguna consulta. */
+    @Test
+    void writesNothingWhenTheFileCannotBeProtected() throws Exception {
+        Path file = dir.resolve("consultas.txt");
+        var log = new ActivityFile(file, ZoneId.of("UTC"), f -> false);
+        log.record(Instant.EPOCH, 1, "fulano", "Menú");
+        log.record(Instant.EPOCH, 2, "mengano", "Menú");
+        String text = Files.exists(file) ? Files.readString(file) : "";
+        assertFalse(text.contains("fulano") || text.contains("mengano"), text);
     }
 
     /** Si no se puede escribir, la consulta se atiende igual: el registro no lanza excepciones. */
