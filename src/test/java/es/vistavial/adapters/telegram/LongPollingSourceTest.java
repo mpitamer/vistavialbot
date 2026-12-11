@@ -5,7 +5,8 @@
 package es.vistavial.adapters.telegram;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -19,13 +20,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.LinkedBlockingDeque;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 
 /** Pruebas de la recepción de actualizaciones con {@code getUpdates} contra un Telegram simulado. */
@@ -166,32 +165,32 @@ class LongPollingSourceTest {
     }
 
     /**
-     * Detener el bot mientras espera para reintentar (por ejemplo, tras un 5xx de Telegram) debería terminar
-     * la recepción sin error, igual que al detenerlo durante una petición.
+     * Detener el bot mientras espera para reintentar (por ejemplo, tras un 5xx de Telegram) termina la
+     * recepción sin error, igual que al detenerlo durante una petición.
      */
     @Test
-    @Disabled("Bug en LongPollingSource.run: la InterruptedException de pause() se lanza desde un bloque catch y sale "
-            + "de run(); Main la registra como «No se pudo iniciar Vista Vial» al cerrar el bot")
     void stopsQuietlyWhileWaitingToRetry() throws Exception {
-        var failed = new CountDownLatch(1);
         MessageGateway gateway = (method, fields, uploads) -> {
-            failed.countDown();
             throw new TelegramException(502, "Bad Gateway");
         };
         var polling = new LongPollingSource(gateway);
-        var thread = Executors.newVirtualThreadPerTaskExecutor();
-        Future<Object> run = thread.submit(() -> {
-            polling.run(u -> { });
-            return null;
+        var error = new java.util.concurrent.atomic.AtomicReference<Throwable>();
+        var thread = Thread.ofPlatform().start(() -> {
+            try {
+                polling.run(u -> { });
+            } catch (Throwable e) {
+                error.set(e);
+            }
         });
-        thread.shutdown();
-        assertTrue(failed.await(5, TimeUnit.SECONDS));
-        polling.stop(); // Durante la espera de 1 s antes de reintentar.
-        try {
-            run.get(5, TimeUnit.SECONDS);
-        } catch (ExecutionException e) {
-            assertInstanceOf(InterruptedException.class, e.getCause());
-            throw new AssertionError("run() termina con " + e.getCause() + " al detenerla", e.getCause());
+        // Se espera a que esté de verdad en la pausa de 1 s antes de reintentar.
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+        while (thread.getState() != Thread.State.TIMED_WAITING && System.nanoTime() < deadline) {
+            Thread.onSpinWait();
         }
+        assertEquals(Thread.State.TIMED_WAITING, thread.getState(), "No llegó a la pausa");
+        polling.stop();
+        thread.join(5_000);
+        assertFalse(thread.isAlive(), "run() no termina al detenerla");
+        assertNull(error.get(), "run() termina con un error al detenerla");
     }
 }

@@ -39,6 +39,12 @@ class HttpFetcherTest {
     private final Deque<String[]> errors = new ConcurrentLinkedDeque<>();
     /** Peticiones recibidas en {@code /flaky}. */
     private final AtomicInteger requests = new AtomicInteger();
+    /** Libera las respuestas colgadas de {@code /stall.xml} al terminar cada prueba. */
+    private final java.util.concurrent.CountDownLatch release = new java.util.concurrent.CountDownLatch(1);
+    /** Peticiones que han recibido las cabeceras de {@code /stall.xml}. */
+    private final AtomicInteger stalled = new AtomicInteger();
+    /** Atiende las peticiones en paralelo: dos respuestas colgadas no se esperan una a otra. */
+    private final java.util.concurrent.ExecutorService handlers = java.util.concurrent.Executors.newCachedThreadPool();
     /** Cliente de las pruebas de {@code /flaky}. */
     private final HttpFetcher fetcher = new HttpFetcher();
 
@@ -46,6 +52,7 @@ class HttpFetcherTest {
     @BeforeEach
     void start() throws Exception {
         server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.setExecutor(handlers);
         server.createContext("/img.jpg", exchange -> {
             String since = exchange.getRequestHeaders().getFirst("If-Modified-Since");
             received.set(since);
@@ -81,8 +88,9 @@ class HttpFetcherTest {
             exchange.sendResponseHeaders(200, 0); // Longitud desconocida: el cliente espera más datos.
             exchange.getResponseBody().write("<d2:payload>".getBytes(java.nio.charset.StandardCharsets.UTF_8));
             exchange.getResponseBody().flush();
+            stalled.incrementAndGet();
             try {
-                Thread.sleep(30_000); // El servidor se queda colgado a mitad del cuerpo.
+                release.await(30, java.util.concurrent.TimeUnit.SECONDS); // Colgado a mitad del cuerpo.
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
             }
@@ -109,7 +117,9 @@ class HttpFetcherTest {
     /** Detiene el servidor. */
     @AfterEach
     void stop() {
+        release.countDown();
         server.stop(0);
+        handlers.shutdownNow();
     }
 
     /** Las publicaciones se piden comprimidas y se entregan ya descomprimidas; si no vienen en gzip, tal cual. */
@@ -142,6 +152,7 @@ class HttpFetcherTest {
             }
             assertThrows(java.io.IOException.class, () -> http.getIfChanged(stalled, null, null, 1000));
         });
+        assertEquals(2, this.stalled.get(), "Las dos fallan por el cuerpo, no por esperar las cabeceras");
         assertFalse(Thread.currentThread().isInterrupted(), "El hilo no se queda interrumpido");
     }
 

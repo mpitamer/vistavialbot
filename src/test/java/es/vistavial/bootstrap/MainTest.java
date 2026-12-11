@@ -74,13 +74,19 @@ class MainTest {
         assertEquals(List.of(), Main.socketCandidates(null, null));
     }
 
-    /** Se usa la primera candidata de ruta corta que se puede crear; si ninguna sirve, la del sistema. */
+    /**
+     * Se usa la primera candidata de ruta corta que se puede crear; si ninguna sirve, la del sistema.
+     * Las rutas buenas son relativas (dentro de {@code target/}) para que la prueba no dependa de lo larga que
+     * sea la carpeta temporal del equipo.
+     */
     @Test
     void choosesTheFirstUsableSocketDirectory() throws Exception {
-        Path tooLong = dir.resolve("x".repeat(90));
-        Path file = Files.writeString(dir.resolve("fichero"), "");
+        Path base = Files.createDirectories(Path.of("target", "sockets-" + ProcessHandle.current().pid()));
+        Path tooLong = base.resolve("x".repeat(90));
+        Path file = Files.writeString(base.resolve("fichero"), "");
         Path underAFile = file.resolve("tmp"); // No se puede crear una carpeta dentro de un fichero.
-        Path good = dir.resolve("tmp");
+        Path good = base.resolve("tmp");
+        assertTrue(good.toString().length() < 90, "Ruta de prueba demasiado larga: " + good);
         assertEquals(Optional.of(good), Main.socketDirectory(List.of(tooLong, underAFile, good)));
         assertTrue(Files.isDirectory(good), "La crea");
         assertFalse(Files.exists(tooLong));
