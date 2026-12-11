@@ -34,11 +34,14 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.ConcurrentMap;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Supplier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -130,6 +133,8 @@ public final class BotController implements AutoCloseable {
     static final int MAX_ACTIONS_PER_MINUTE = 30;
     /** Actualizaciones de un usuario que puede haber en cola a la vez; las siguientes se descartan. */
     static final int MAX_QUEUED_PER_USER = 10;
+    /** Tiempo tras el que un aviso de saturación pendiente ya no se envía: Telegram no lo aceptaría. */
+    static final Duration NOTICE_TTL = Duration.ofSeconds(10);
     /** Espera en cola a partir de la cual se registra un aviso (indica carga alta). */
     private static final long SLOW_QUEUE_MILLIS = 5_000;
     /** Inactividad tras la que se libera la sesión de un usuario. */
@@ -172,8 +177,22 @@ public final class BotController implements AutoCloseable {
     private final InlineSearch inline;
     /** Acciones de cada usuario en el minuto actual: {@code [minuto, acciones]}. */
     private final ConcurrentMap<Long, long[]> rate = new ConcurrentHashMap<>();
-    /** Actualizaciones de cada usuario en cola o en proceso, para limitarlas antes de encolar. */
-    private final ConcurrentMap<Long, AtomicInteger> queued = new ConcurrentHashMap<>();
+    /**
+     * Actualizaciones de cada usuario en cola o en proceso, para limitarlas antes de encolar.
+     * Se reservan y liberan de forma atómica; un usuario sin ninguna no tiene entrada.
+     */
+    private final ConcurrentMap<Long, Integer> queued = new ConcurrentHashMap<>();
+    /**
+     * Avisos de «demasiadas consultas», fuera del hilo que recibe las actualizaciones: si Telegram tarda en
+     * responderlos, el resto de usuarios no espera.
+     * Un solo hilo y una cola corta; lo que no cabe se descarta.
+     */
+    private final ThreadPoolExecutor throttleNotices = new ThreadPoolExecutor(1, 1, 0, TimeUnit.MILLISECONDS,
+            new ArrayBlockingQueue<>(64), Thread.ofVirtual().name("throttle-notice").factory());
+    /** Usuarios con un aviso de saturación pendiente: como mucho uno por usuario. */
+    private final Set<Long> noticePending = ConcurrentHashMap.newKeySet();
+    /** Avisos de saturación descartados (cola llena, ya había uno pendiente o caducados). */
+    final AtomicLong droppedNotices = new AtomicLong();
     /** Limpieza periódica de la memoria de usuarios inactivos. */
     private final ScheduledExecutorService janitor =
             Executors.newSingleThreadScheduledExecutor(Thread.ofVirtual().name("housekeeping").factory());
@@ -240,9 +259,6 @@ public final class BotController implements AutoCloseable {
         long now = clock.get().getEpochSecond();
         sessions.values().removeIf(s -> now - s.seen > SESSION_IDLE.toSeconds());
         rate.values().removeIf(w -> w[0] < now / 60);
-        // Clave a clave y de forma atómica: un contador que enqueue acaba de obtener (y aún no ha sumado) no
-        // se retira.
-        queued.keySet().forEach(k -> queued.computeIfPresent(k, (key, q) -> q.get() == 0 ? null : q));
         motion.purge(now);
     }
 
@@ -319,19 +335,17 @@ public final class BotController implements AutoCloseable {
             }
         }
         long user = userOf(update);
-        var queue = queued.computeIfAbsent(user, k -> new AtomicInteger());
-        if (queue.incrementAndGet() > MAX_QUEUED_PER_USER) {
+        if (!reserve(user)) {
             // Admisión antes de encolar: quien pulsa sin parar no acumula trabajo sin límite en su carril; lo
             // que sobra se descarta.
-            queue.decrementAndGet();
             String callback = update.at("/callback_query/id").asText("");
             if (!callback.isEmpty()) {
-                out.toast(callback, Texts.of(users.preferences(user).language()).get("error.throttled"), false);
+                throttleNotice(user, callback);
             }
             return;
         }
         long enqueued = System.nanoTime();
-        submit(user, () -> {
+        boolean accepted = lanes.submit(user, () -> {
             try {
                 long waited = (System.nanoTime() - enqueued) / 1_000_000;
                 if (waited > SLOW_QUEUE_MILLIS) {
@@ -339,9 +353,72 @@ public final class BotController implements AutoCloseable {
                 }
                 handle(update);
             } finally {
-                queue.decrementAndGet();
+                release(user);
             }
         });
+        if (!accepted) {
+            release(user); // El bot se está deteniendo: la tarea no se ejecutará.
+        }
+    }
+
+    /**
+     * Reserva un hueco en la cola del usuario, si no ha llegado a {@link #MAX_QUEUED_PER_USER}.
+     *
+     * @param user identificador de Telegram del usuario
+     * @return {@code true} si se ha reservado
+     */
+    private boolean reserve(long user) {
+        var reserved = new boolean[1];
+        queued.compute(user, (key, n) -> {
+            int count = n == null ? 0 : n;
+            if (count >= MAX_QUEUED_PER_USER) {
+                return n;
+            }
+            reserved[0] = true;
+            return count + 1;
+        });
+        return reserved[0];
+    }
+
+    /**
+     * Libera un hueco de la cola del usuario; sin ninguno ocupado, se retira su entrada.
+     *
+     * @param user identificador de Telegram del usuario
+     */
+    private void release(long user) {
+        queued.computeIfPresent(user, (key, n) -> n <= 1 ? null : n - 1);
+    }
+
+    /**
+     * Avisa en segundo plano de que hay demasiadas consultas seguidas.
+     * Como mucho un aviso pendiente por usuario, y se descarta si espera tanto que Telegram ya no lo aceptaría.
+     *
+     * @param user identificador de Telegram del usuario
+     * @param callback identificador de la pulsación que se responde
+     */
+    private void throttleNotice(long user, String callback) {
+        if (!noticePending.add(user)) {
+            droppedNotices.incrementAndGet();
+            return;
+        }
+        long at = System.nanoTime();
+        try {
+            throttleNotices.execute(() -> {
+                try {
+                    if (System.nanoTime() - at > NOTICE_TTL.toNanos()) {
+                        droppedNotices.incrementAndGet();
+                    } else {
+                        var text = Texts.of(users.preferences(user).language()).get("error.throttled");
+                        out.toast(callback, text, false);
+                    }
+                } finally {
+                    noticePending.remove(user);
+                }
+            });
+        } catch (RejectedExecutionException e) {
+            noticePending.remove(user);
+            droppedNotices.incrementAndGet();
+        }
     }
 
     /**
@@ -350,9 +427,12 @@ public final class BotController implements AutoCloseable {
      *
      * @param user identificador de Telegram del usuario
      * @param task tarea
+     * @throws RejectedExecutionException si el bot se está deteniendo y la tarea no se ejecutará
      */
     public void submit(long user, Runnable task) {
-        lanes.submit(user, task);
+        if (!lanes.submit(user, task)) {
+            throw new RejectedExecutionException("El bot se está deteniendo");
+        }
     }
 
     /**
@@ -1071,6 +1151,7 @@ public final class BotController implements AutoCloseable {
     @Override
     public void close() {
         janitor.shutdownNow();
+        throttleNotices.shutdownNow();
         // Se terminan las acciones ya recibidas (por ejemplo, guardar un favorito) antes de cerrar la base de
         // datos, con un plazo para no bloquear el apagado.
         try {

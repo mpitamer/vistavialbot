@@ -52,8 +52,9 @@ final class UserLanes implements AutoCloseable {
      *
      * @param user identificador de Telegram del usuario
      * @param task tarea
+     * @return {@code false} si se ha descartado porque el bot se está deteniendo
      */
-    void submit(long user, Runnable task) {
+    boolean submit(long user, Runnable task) {
         try {
             lanes.compute(user, (key, lane) -> {
                 Lane l = lane == null ? new Lane() : lane;
@@ -64,8 +65,10 @@ final class UserLanes implements AutoCloseable {
                 l.tasks.add(task);
                 return l;
             });
+            return true;
         } catch (RejectedExecutionException e) {
             log.debug("Tarea descartada: el bot se está deteniendo.");
+            return false;
         }
     }
 

@@ -21,6 +21,7 @@ import es.vistavial.domain.GeoPoint;
 import es.vistavial.domain.Incident;
 import es.vistavial.domain.IncidentType;
 import es.vistavial.domain.Severity;
+import es.vistavial.ports.MessageGateway;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
@@ -754,13 +755,60 @@ class BotControllerTest {
                     Map.of("id", "q" + n, "from", Map.of("id", USER), "data", Keyboard.VERSION + ":menu",
                             "message", m))));
         }
-        assertTrue(api.toasts().stream().anyMatch(t -> t.contains("muchas consultas seguidas")), api.toasts().toString());
+        assertTimeoutPreemptively(Duration.ofSeconds(10), () -> {
+            while (api.toasts().stream().noneMatch(t -> t.contains("muchas consultas seguidas"))) {
+                Thread.onSpinWait();
+            }
+        }, "Se avisa de que hay demasiadas");
         busy.countDown();
         assertTimeoutPreemptively(Duration.ofSeconds(10), () -> {
             while (api.count("editMessageText") + api.count("sendMessage") < BotController.MAX_QUEUED_PER_USER) {
                 Thread.onSpinWait();
             }
         }, "Las pulsaciones admitidas se atienden");
+    }
+
+    /**
+     * El aviso de «demasiadas consultas» a un usuario saturado no se envía desde el hilo que recibe las
+     * actualizaciones: si Telegram tarda en responderlo, los demás usuarios siguen atendidos.
+     */
+    @Test
+    void aSaturatedUserDoesNotHoldUpOthers() throws Exception {
+        var ackGate = new java.util.concurrent.CountDownLatch(1);
+        MessageGateway slowAcks = (method, fields, uploads) -> {
+            if (method.equals("answerCallbackQuery") && "extra".equals(fields.get("callback_query_id"))) {
+                ackGate.await(); // Telegram no responde al aviso de saturación.
+            }
+            return api.call(method, fields, uploads);
+        };
+        var busy = new java.util.concurrent.CountDownLatch(1);
+        try (var other = new BotController(new Messenger(slowAcks), traffic, users, traffic, Set.of(ADMIN),
+                clock::get)) {
+            other.submit(USER, () -> {
+                try {
+                    busy.await();
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+            });
+            assertTimeoutPreemptively(Duration.ofSeconds(10), () -> {
+                for (int n = 0; n <= BotController.MAX_QUEUED_PER_USER; n++) {
+                    String id = n == BotController.MAX_QUEUED_PER_USER ? "extra" : "q" + n;
+                    other.enqueue(TelegramClient.JSON.valueToTree(Map.of("update_id", nextUpdate++,
+                            "callback_query", Map.of("id", id, "from", Map.of("id", USER),
+                                    "data", Keyboard.VERSION + ":menu", "message", message(USER)))));
+                }
+                var m = message(2);
+                m.put("text", "/start");
+                other.enqueue(TelegramClient.JSON.valueToTree(Map.of("update_id", nextUpdate++, "message", m)));
+                while (api.calls.stream().noneMatch(c -> c.method().equals("sendMessage")
+                        && Long.valueOf(2).equals(((Number) c.fields().get("chat_id")).longValue()))) {
+                    Thread.onSpinWait();
+                }
+            }, "Otro usuario se atiende aunque el aviso de saturación no haya salido");
+            ackGate.countDown();
+            busy.countDown();
+        }
     }
 
     /** La ayuda cita el nombre de usuario real del bot para el modo inline. */
