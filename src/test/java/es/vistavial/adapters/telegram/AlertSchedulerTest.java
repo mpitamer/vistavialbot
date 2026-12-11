@@ -7,6 +7,7 @@ package es.vistavial.adapters.telegram;
 import static es.vistavial.TestData.camera;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.fasterxml.jackson.databind.JsonNode;
@@ -15,6 +16,7 @@ import es.vistavial.adapters.telegram.TelegramClient.TelegramException;
 import es.vistavial.domain.Direction;
 import es.vistavial.domain.IncidentType;
 import es.vistavial.ports.MessageGateway;
+import es.vistavial.ports.UserRepository;
 import es.vistavial.ports.UserRepository.Setting;
 import java.nio.file.Path;
 import java.time.Instant;
@@ -360,6 +362,96 @@ class AlertSchedulerTest {
             assertEquals(0, delivered());
             assertTrue(users.pendingAlarms().isEmpty());
             assertTrue(users.sentKeys(USER, "").isEmpty(), "No se da por entregada");
+        }
+    }
+
+    /** Repositorio que falla una vez al consultar si algo ya se envió. */
+    private static UserRepository failingOnceOnWasSent(UserRepository real) {
+        var failed = new java.util.concurrent.atomic.AtomicBoolean();
+        return (UserRepository) java.lang.reflect.Proxy.newProxyInstance(UserRepository.class.getClassLoader(),
+                new Class<?>[] {UserRepository.class}, (proxy, method, args) -> {
+                    // Solo la consulta que se hace con la entrega ya reservada.
+                    boolean reserving = java.util.Arrays.stream(Thread.currentThread().getStackTrace())
+                            .anyMatch(f -> f.getMethodName().equals("deliver"));
+                    if (method.getName().equals("wasSent") && reserving && !failed.getAndSet(true)) {
+                        throw new IllegalStateException("Base de datos ocupada");
+                    }
+                    try {
+                        return method.invoke(real, args);
+                    } catch (java.lang.reflect.InvocationTargetException e) {
+                        throw e.getCause();
+                    }
+                });
+    }
+
+    /**
+     * Un error de la base de datos justo después de reservar una entrega no la deja reservada para siempre: se
+     * entrega en la comprobación siguiente.
+     */
+    @Test
+    void aDatabaseErrorWhileReservingDoesNotLeaveTheDeliveryStuck() throws Exception {
+        var traffic = traffic();
+        try (var real = repository();
+                var bot = new BotController(new Messenger(api), traffic, real, traffic, Set.of(), now::get);
+                var alerts = new AlertScheduler(failingOnceOnWasSent(real), traffic, bot, now::get,
+                        (user, task) -> task.run())) {
+            alerts.tick(MONDAY);
+            assertThrows(IllegalStateException.class, () -> alerts.tick(MONDAY.plusMinutes(2)));
+            assertEquals(0, alerts.reserved(), "Sin reservas huérfanas");
+            assertEquals(AlertScheduler.MAX_PARALLEL_DELIVERIES, alerts.freeDeliveries());
+            alerts.tick(MONDAY.plusMinutes(2).plusSeconds(15));
+            assertEquals(1, delivered());
+        }
+    }
+
+    /** Si el carril rechaza la entrega (el bot se está deteniendo), se liberan su turno y sus claves. */
+    @Test
+    void aRejectedDeliveryReleasesItsTurnAndKeys() throws Exception {
+        var traffic = traffic();
+        try (var users = repository();
+                var bot = new BotController(new Messenger(api), traffic, users, traffic, Set.of(), now::get);
+                var alerts = new AlertScheduler(users, traffic, bot, now::get, (user, task) -> {
+                    throw new java.util.concurrent.RejectedExecutionException("cerrando");
+                })) {
+            alerts.tick(MONDAY);
+            alerts.tick(MONDAY.plusMinutes(2));
+            assertEquals(0, alerts.reserved());
+            assertEquals(AlertScheduler.MAX_PARALLEL_DELIVERIES, alerts.freeDeliveries());
+            assertEquals(1, users.pendingAlarms().size(), "La alerta sigue pendiente para cuando vuelva");
+        }
+    }
+
+    /**
+     * Al cerrar con más entregas esperando turno de las que caben a la vez, las que esperan se abandonan sin
+     * quedarse reservadas ni ejecutarse después.
+     */
+    @Test
+    void closingAbandonsDeliveriesWaitingForATurn() throws Exception {
+        var traffic = traffic();
+        var held = new java.util.concurrent.CopyOnWriteArrayList<Runnable>();
+        var users = repository();
+        var bot = new BotController(new Messenger(api), traffic, users, traffic, Set.of(), now::get);
+        var alerts = new AlertScheduler(users, traffic, bot, now::get, (user, task) -> held.add(task));
+        try {
+            long favorite = users.favorites(USER).getFirst().id();
+            for (int n = 0; n < AlertScheduler.MAX_PARALLEL_DELIVERIES + 4; n++) {
+                long user = 1000 + n;
+                users.update(user, Setting.ACCEPTED, true);
+                users.addAlarm(user, "07:40", "12345", List.of(users.addFavorite(user, "A-6", "a", "A6", 10, 10)));
+            }
+            alerts.tick(MONDAY);
+            alerts.tick(MONDAY.plusMinutes(2));
+            assertEquals(AlertScheduler.MAX_PARALLEL_DELIVERIES, held.size(), "Las demás esperan turno");
+            alerts.close();
+            Thread.sleep(200);
+            assertEquals(AlertScheduler.MAX_PARALLEL_DELIVERIES, held.size(), "Ninguna espera se encola tras cerrar");
+            held.forEach(Runnable::run);
+            assertEquals(0, alerts.reserved(), "Sin reservas huérfanas");
+            assertEquals(AlertScheduler.MAX_PARALLEL_DELIVERIES, alerts.freeDeliveries());
+            assertTrue(favorite > 0);
+        } finally {
+            bot.close();
+            users.close();
         }
     }
 

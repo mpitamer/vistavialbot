@@ -30,6 +30,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
@@ -122,6 +123,10 @@ public final class AlertScheduler implements AutoCloseable {
     static final int MAX_PARALLEL_DELIVERIES = 16;
     /** Turnos de entrega: un permiso por entrega en curso, repartidos por orden de llegada. */
     private final Semaphore deliveries = new Semaphore(MAX_PARALLEL_DELIVERIES, true);
+    /** Hilos que esperan turno de entrega, para despertarlos al cerrar. */
+    private final Set<Thread> waiting = ConcurrentHashMap.newKeySet();
+    /** El planificador se ha cerrado: no se encola nada más. */
+    private volatile boolean closed;
 
     /** Resultado de un intento de entrega. */
     private enum Outcome {
@@ -598,19 +603,31 @@ public final class AlertScheduler implements AutoCloseable {
         }
         // Con las claves ya reservadas: quien la pidió pudo leer los envíos justo antes de que otra entrega
         // con las mismas claves terminara, y la habría repetido.
-        if (keys.stream().allMatch(k -> users.wasSent(user, k))) {
-            synchronized (inFlight) {
-                ids.forEach(inFlight::remove);
-            }
+        boolean done;
+        try {
+            done = keys.stream().allMatch(k -> users.wasSent(user, k));
+        } catch (RuntimeException e) {
+            unreserve(ids); // Hasta encolarla, liberar las claves es cosa de quien la pidió.
+            throw e;
+        }
+        if (done) {
+            unreserve(ids);
             return true;
         }
+        // El turno se devuelve una sola vez, lo devuelva la entrega o quien no pudo encolarla.
+        var turn = new AtomicBoolean(true);
+        Runnable releaseTurn = () -> {
+            if (turn.getAndSet(false)) {
+                deliveries.release();
+            }
+        };
         Runnable task = () -> {
             try {
                 try {
                     // En segundo plano: cede el turno de envío a quien está usando el bot.
                     SendLimiter.background(send);
                 } finally {
-                    deliveries.release();
+                    releaseTurn.run();
                 }
                 keys.forEach(k -> users.markSent(user, k));
                 ids.forEach(attempts::remove);
@@ -639,15 +656,44 @@ public final class AlertScheduler implements AutoCloseable {
         // Como mucho unas cuantas entregas a la vez (no cientos de descargas de golpe).
         // Si hay turno libre se encola ya; si no, un hilo virtual lo espera (por orden de llegada) sin
         // detener la revisión de las alertas.
+        // Al cerrar, las que esperan se abandonan: siguen pendientes en la base de datos para el próximo
+        // arranque.
         if (freePermit()) {
-            dispatch(user, task, ids);
+            dispatch(user, task, ids, releaseTurn);
         } else {
             Thread.ofVirtual().name("delivery-wait").start(() -> {
-                deliveries.acquireUninterruptibly();
-                dispatch(user, task, ids);
+                waiting.add(Thread.currentThread());
+                try {
+                    if (closed) {
+                        unreserve(ids);
+                        return;
+                    }
+                    deliveries.acquire();
+                    if (closed) {
+                        releaseTurn.run();
+                        unreserve(ids);
+                    } else {
+                        dispatch(user, task, ids, releaseTurn);
+                    }
+                } catch (InterruptedException e) {
+                    unreserve(ids);
+                } finally {
+                    waiting.remove(Thread.currentThread());
+                }
             });
         }
         return true;
+    }
+
+    /**
+     * Libera las claves reservadas de una entrega.
+     *
+     * @param ids claves («usuario|clave»)
+     */
+    private void unreserve(List<String> ids) {
+        synchronized (inFlight) {
+            ids.forEach(inFlight::remove);
+        }
     }
 
     /**
@@ -671,15 +717,14 @@ public final class AlertScheduler implements AutoCloseable {
      * @param user identificador de Telegram del usuario
      * @param task entrega
      * @param ids claves reservadas por la entrega («usuario|clave»)
+     * @param releaseTurn devuelve el turno (una sola vez, aunque la entrega ya lo haya devuelto)
      */
-    private void dispatch(long user, Runnable task, List<String> ids) {
+    private void dispatch(long user, Runnable task, List<String> ids, Runnable releaseTurn) {
         try {
             dispatcher.accept(user, task);
         } catch (RuntimeException e) {
-            deliveries.release();
-            synchronized (inFlight) {
-                ids.forEach(inFlight::remove);
-            }
+            releaseTurn.run();
+            unreserve(ids);
             log.warn("No se pudo encolar una alerta o aviso: {}", e.toString());
         }
     }
@@ -704,8 +749,28 @@ public final class AlertScheduler implements AutoCloseable {
         return false;
     }
 
+    /**
+     * Claves de entrega reservadas (en cola o enviándose), para las pruebas.
+     *
+     * @return el número de claves
+     */
+    int reserved() {
+        return inFlight.size();
+    }
+
+    /**
+     * Turnos de entrega libres, para las pruebas.
+     *
+     * @return el número de turnos
+     */
+    int freeDeliveries() {
+        return deliveries.availablePermits();
+    }
+
     @Override
     public void close() {
+        closed = true;
         timer.shutdownNow();
+        waiting.forEach(Thread::interrupt);
     }
 }
