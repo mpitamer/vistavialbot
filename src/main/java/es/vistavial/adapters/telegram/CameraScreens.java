@@ -744,8 +744,8 @@ final class CameraScreens extends ScreenGroup {
      */
     private void album(Ctx ctx, List<Camera> cameras, String pendingAction, int offset, boolean delivery)
             throws Exception {
-        String nextAction = albumAction(ctx, cameras, offset + 10); // Para «Siguientes», venga de donde venga.
-        var navigation = new Keyboard();
+        // Siempre y antes de nada: guarda el álbum en la sesión para «Siguientes» y para el reintento.
+        String nextAction = albumAction(ctx, cameras, offset + 10);
         String retry = offset == 0 ? pendingAction : "album:" + offset;
         if (ctx.needsConsent()) {
             screens.menu.askPassenger(ctx, retry);
@@ -771,15 +771,43 @@ final class CameraScreens extends ScreenGroup {
             out.album(ctx.target, items);
         }
         String note = albumNote(ctx, items.size(), failed, offset, end, cameras.size());
+        sendNote(ctx, note, albumNavigation(ctx, cameras, end, nextAction), delivery && !items.isEmpty());
+    }
+
+    /**
+     * Botones que van detrás de un bloque del álbum: «Siguientes», si quedan cámaras, y volver.
+     *
+     * @param ctx contexto de la acción
+     * @param cameras cámaras del álbum
+     * @param end posición siguiente a la última cámara enviada
+     * @param nextAction acción de «Siguientes»
+     * @return los botones
+     */
+    private Keyboard albumNavigation(Ctx ctx, List<Camera> cameras, int end, String nextAction) {
+        var navigation = new Keyboard();
         if (end < cameras.size()) {
             navigation.row(ctx.t.get("btn.albumNext", Math.min(10, cameras.size() - end)), nextAction);
         }
         navigation.add(backRow(ctx, ctx.s.albumBack));
+        return navigation;
+    }
+
+    /**
+     * Envía el mensaje de navegación que va detrás de las fotos de un álbum.
+     *
+     * @param ctx contexto de la acción
+     * @param note texto del mensaje
+     * @param navigation botones
+     * @param photosDelivered es una alerta programada cuyas fotos ya llegaron: si falla el mensaje, la alerta
+     * se da por entregada (salvo un 403 o el cierre del bot)
+     * @throws Exception si Telegram rechaza el envío o falla la red
+     */
+    private void sendNote(Ctx ctx, String note, Keyboard navigation, boolean photosDelivered) throws Exception {
         try {
             out.text(ctx.target.asNew(), note, navigation);
         } catch (Exception e) {
             boolean blocked = e instanceof TelegramClient.TelegramException t && t.code() == 403;
-            if (!delivery || items.isEmpty() || blocked || e instanceof InterruptedException) {
+            if (!photosDelivered || blocked || e instanceof InterruptedException) {
                 throw e;
             }
             log.warn("Fotos de una alerta entregadas sin su mensaje de navegación: {}", e.toString());

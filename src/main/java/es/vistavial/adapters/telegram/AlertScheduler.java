@@ -382,6 +382,18 @@ public final class AlertScheduler implements AutoCloseable {
                         : catalog.get(f.camera()).isEmpty());
     }
 
+    /**
+     * Indica si un usuario sigue recibiendo avisos: aceptó el aviso de uso, está suscrito, no bloqueó el bot y
+     * tiene permiso para usarlo.
+     *
+     * @param user identificador de Telegram del usuario
+     * @return {@code true} si los recibe
+     */
+    private boolean receivesWarnings(long user) {
+        var prefs = users.preferences(user);
+        return prefs.accepted() && prefs.warnings() && !users.isBlocked(user) && bot.mayUse(user);
+    }
+
     /** Resultado de volver a comprobar un aviso justo antes de enviarlo. */
     private enum Recheck {
         /** Sigue valiendo: se envía. */
@@ -402,8 +414,7 @@ public final class AlertScheduler implements AutoCloseable {
      * @return si se envía, se descarta o se vuelve a calcular
      */
     private Recheck recheck(long user, List<Incident> incidents) {
-        var prefs = users.preferences(user);
-        if (!prefs.accepted() || !prefs.warnings() || users.isBlocked(user) || !bot.mayUse(user)) {
+        if (!receivesWarnings(user)) {
             return Recheck.GONE;
         }
         var current = new HashMap<String, Incident>();
