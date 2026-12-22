@@ -25,6 +25,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.LongSupplier;
 import javax.imageio.ImageIO;
 
@@ -110,8 +111,12 @@ public final class ImageCache implements ImageProvider {
 
     /** Entradas por identificador de cámara, en orden de uso (LRU). Protegido por {@code this}. */
     private final Map<String, Entry> entries = new LinkedHashMap<>(64, 0.75f, true);
-    /** Cerrojo de cada cámara: serializa las descargas de una misma cámara sin bloquear las demás. */
-    private final ConcurrentMap<String, Object> locks = new ConcurrentHashMap<>();
+    /**
+     * Cerrojo de cada cámara: serializa las descargas de una misma cámara sin bloquear las demás.
+     * No es un bloque {@code synchronized} porque, en Java 21, un hilo virtual que espera dentro de uno retiene
+     * su hilo del sistema: unas pocas descargas lentas detendrían a todos los usuarios.
+     */
+    private final ConcurrentMap<String, ReentrantLock> locks = new ConcurrentHashMap<>();
     /** Fallos recientes por dirección de imagen, en orden de llegada. Protegido por {@code this}. */
     private final Map<String, Failure> failures = new LinkedHashMap<>();
     /** Turnos de descarga de cada servidor, por su nombre. */
@@ -172,7 +177,9 @@ public final class ImageCache implements ImageProvider {
     @Override
     public Snapshot image(Camera camera, boolean refresh) throws IOException, InterruptedException {
         // Un cerrojo por cámara: dos usuarios que piden la misma imagen provocan una sola petición.
-        synchronized (locks.computeIfAbsent(camera.id(), id -> new Object())) {
+        var lock = locks.computeIfAbsent(camera.id(), id -> new ReentrantLock());
+        lock.lock();
+        try {
             Entry cached;
             Failure failure;
             String url = camera.imageUrl();
@@ -202,6 +209,8 @@ public final class ImageCache implements ImageProvider {
                 failed(url, failure, now);
                 return fallback(cached, age, e);
             }
+        } finally {
+            lock.unlock();
         }
     }
 
