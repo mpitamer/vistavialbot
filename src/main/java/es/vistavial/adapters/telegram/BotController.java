@@ -234,7 +234,8 @@ public final class BotController implements AutoCloseable {
         onCommand((ctx, a) -> screens.nearby.routeStart(ctx), "/ruta", "/route");
         onCommand((ctx, a) -> screens.settings.settings(ctx), "/ajustes", "/settings");
         onCommand((ctx, a) -> screens.menu.help(ctx), "/ayuda", "/help");
-        onCommand((ctx, a) -> adminCommand(ctx, a[0]), "/stats", "/recargar", "/reload");
+        onCommand((ctx, a) -> adminCommand(ctx, a[0]), "/stats", "/recargar", "/reload",
+                "/pausar_avisos", "/pause_warnings", "/reanudar_avisos", "/resume_warnings");
         janitor.scheduleWithFixedDelay(this::housekeeping, 10, 10, TimeUnit.MINUTES);
     }
 
@@ -820,8 +821,9 @@ public final class BotController implements AutoCloseable {
     }
 
     /**
-     * Comandos de administración ({@code /stats}, {@code /recargar}); a los demás usuarios se les muestra la
-     * ayuda, como con cualquier comando desconocido.
+     * Comandos de administración ({@code /stats}, {@code /recargar}, {@code /pausar_avisos} y
+     * {@code /reanudar_avisos}); a los demás usuarios se les muestra la ayuda, como con cualquier comando
+     * desconocido.
      *
      * @param ctx contexto de la acción
      * @param command comando en minúsculas
@@ -830,12 +832,31 @@ public final class BotController implements AutoCloseable {
     private void adminCommand(Ctx ctx, String command) throws Exception {
         if (!admins.contains(ctx.user)) {
             screens.menu.help(ctx);
-        } else if (command.equals("/stats")) {
-            screens.menu.stats(ctx);
-        } else {
-            feeds.refresh();
-            out.text(ctx.target, ctx.t.get("admin.reloading"), ScreenGroup.home(ctx));
+            return;
         }
+        switch (command) {
+            case "/stats" -> screens.menu.stats(ctx);
+            case "/pausar_avisos", "/pause_warnings" -> pauseWarnings(ctx, true);
+            case "/reanudar_avisos", "/resume_warnings" -> pauseWarnings(ctx, false);
+            default -> {
+                feeds.refresh();
+                out.text(ctx.target, ctx.t.get("admin.reloading"), ScreenGroup.home(ctx));
+            }
+        }
+    }
+
+    /**
+     * Pausa o reanuda los avisos de incidencias de todos los usuarios (las alertas programadas siguen).
+     * Sirve para cortar los avisos falsos si las fuentes de datos publicaran información manipulada.
+     *
+     * @param ctx contexto de la acción
+     * @param paused {@code true} para pausarlos
+     * @throws Exception si Telegram rechaza el envío o falla la red
+     */
+    private void pauseWarnings(Ctx ctx, boolean paused) throws Exception {
+        users.saveState(AlertScheduler.WARNINGS_PAUSED, String.valueOf(paused));
+        out.text(ctx.target, ctx.t.get(paused ? "admin.warningsPaused" : "admin.warningsResumed"),
+                ScreenGroup.home(ctx));
     }
 
     /**

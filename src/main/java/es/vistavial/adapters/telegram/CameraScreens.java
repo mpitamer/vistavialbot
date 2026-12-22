@@ -626,12 +626,13 @@ final class CameraScreens extends ScreenGroup {
      *
      * @param ctx contexto de la acción
      * @param c cámara
-     * @return {@code true} si se ha guardado; {@code false} si ya estaba en sus favoritos
+     * @return {@code true} si se ha guardado; {@code false} si ya estaba en sus favoritos o no caben más
      */
     boolean saveFavorite(Ctx ctx, Camera c) {
-        boolean exists = users.favorites(ctx.user).stream().anyMatch(f -> f.camera().equals(c.id()));
-        if (exists) {
-            ctx.toast = ctx.t.get("toast.alreadySaved");
+        var favorites = users.favorites(ctx.user);
+        boolean exists = favorites.stream().anyMatch(f -> f.camera().equals(c.id()));
+        if (exists || favorites.size() >= MAX_FAVORITES) {
+            ctx.toast = exists ? ctx.t.get("toast.alreadySaved") : ctx.t.get("toast.favoritesFull", MAX_FAVORITES);
             return false;
         }
         users.addFavorite(ctx.user, Messenger.stripEmoji(ctx.v.cameraButton(c)), c.id(),
@@ -895,7 +896,8 @@ final class CameraScreens extends ScreenGroup {
     }
 
     /**
-     * Guarda en favoritos el tramo de 50 km que empieza en el PK {@code lo}.
+     * Guarda en favoritos el tramo de 50 km que empieza en el PK {@code lo}, si tiene cámaras y caben más
+     * favoritos.
      *
      * @param ctx contexto de la acción
      * @param roadKey clave de la carretera en el catálogo
@@ -903,8 +905,16 @@ final class CameraScreens extends ScreenGroup {
      * @throws Exception si Telegram rechaza el envío o falla la red
      */
     void saveSegment(Ctx ctx, String roadKey, int lo) throws Exception {
-        var cameras = feeds.cameras().road(roadKey);
-        String name = cameras.isEmpty() ? roadKey : cameras.getFirst().road();
+        var cameras = feeds.cameras().range(roadKey, lo, lo + RANGE_SIZE, Direction.BOTH);
+        if (cameras.isEmpty()) {
+            ctx.toast = ctx.t.get("toast.noSegment"); // El tramo viene en el botón: puede ser antiguo o inventado.
+            return;
+        }
+        if (users.favorites(ctx.user).size() >= MAX_FAVORITES) {
+            ctx.toast = ctx.t.get("toast.favoritesFull", MAX_FAVORITES);
+            return;
+        }
+        String name = cameras.getFirst().road();
         users.addFavorite(ctx.user, name + " · PK " + lo + "–" + (lo + RANGE_SIZE), "", roadKey, lo, lo + RANGE_SIZE);
         ctx.toast = ctx.t.get("toast.segmentSaved");
     }

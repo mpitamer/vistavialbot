@@ -470,10 +470,15 @@ final class FavoriteScreens extends ScreenGroup {
                     Messenger.stripEmoji(ctx.v.cameraButton(c)), c.id(), Roads.key(c.road()), c.hasPk() ? c.pk() : 0)));
         }
         int missing = ctx.s.groupCameras.size() - batch.size();
-        var saved = users.saveToGroup(ctx.user, batch, groupId);
         ctx.s.groupCameras = List.of();
         ctx.s.groupBack = "";
-        ctx.toast = savedToast(ctx, groupId, saved, missing);
+        var known = users.favorites(ctx.user);
+        long added = batch.stream().filter(c -> known.stream().noneMatch(f -> f.camera().equals(c.camera()))).count();
+        if (known.size() + added > MAX_FAVORITES) {
+            ctx.toast = ctx.t.get("toast.favoritesFull", MAX_FAVORITES);
+        } else {
+            ctx.toast = savedToast(ctx, groupId, users.saveToGroup(ctx.user, batch, groupId), missing);
+        }
         group(ctx, groupId, 0);
     }
 

@@ -320,4 +320,21 @@ class SqliteUserRepositoryTest {
             assertEquals(5, repo.sentKeys(1, "").size() + repo.sentKeys(2, "").size());
         }
     }
+
+    /**
+     * Crear grupos sin parar no llena la base de datos: los vacíos se borran; los que tienen favoritos,
+     * nunca.
+     */
+    @Test
+    void doesNotAccumulateEmptyGroups() throws Exception {
+        try (var repo = open()) {
+            long work = repo.addGroup(1, "Trabajo");
+            repo.setFavoriteGroup(1, repo.addFavorite(1, "A", "a", "A6", 10, 10), work);
+            for (int i = 0; i < 3 * SqliteUserRepository.MAX_GROUPS; i++) {
+                repo.addGroup(1, "Grupo " + i);
+            }
+            assertTrue(repo.groups(1).size() <= SqliteUserRepository.MAX_GROUPS);
+            assertTrue(repo.group(1, work).isPresent());
+        }
+    }
 }

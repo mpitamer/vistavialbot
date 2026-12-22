@@ -76,6 +76,20 @@ public final class AlertScheduler implements AutoCloseable {
     static final Duration MAX_INCIDENT_AGE = Duration.ofMinutes(15);
     /** Incidencias como máximo por aviso, para que el mensaje siga siendo legible. */
     private static final int MAX_WARNINGS_PER_MESSAGE = 4;
+    /**
+     * Mensajes de aviso por usuario cada {@link #WARNING_WINDOW}.
+     * Con un parte manipulado o erróneo, que publicara incidencias nuevas sin parar, el bot no debe
+     * convertirse
+     * en una fuente de mensajes no deseados.
+     */
+    static final int MAX_WARNING_MESSAGES = 6;
+    /** Periodo en el que se cuentan los {@link #MAX_WARNING_MESSAGES}. */
+    static final Duration WARNING_WINDOW = Duration.ofHours(1);
+    /**
+     * Clave de {@link UserRepository#state(String)} que vale {@code true} mientras un administrador pausa los
+     * avisos.
+     */
+    static final String WARNINGS_PAUSED = "alerts.warningsPaused";
 
     /** Como mucho se recuperan los minutos de los últimos 10 min (por ejemplo, tras suspender el equipo). */
     static final int MAX_CATCH_UP_MINUTES = 10;
@@ -120,6 +134,8 @@ public final class AlertScheduler implements AutoCloseable {
     private final Map<String, Integer> attempts = new ConcurrentHashMap<>();
     /** Usuarios con un aviso de incidencias fallido, que se reintenta en la comprobación siguiente. */
     private final Set<Long> retryWarnings = ConcurrentHashMap.newKeySet();
+    /** Instantes de los avisos entregados a cada usuario en la última {@link #WARNING_WINDOW}. */
+    private final Map<Long, List<Instant>> recentWarnings = new ConcurrentHashMap<>();
     /** Entregas de alertas y avisos que se preparan y envían a la vez, como máximo. */
     static final int MAX_PARALLEL_DELIVERIES = 16;
     /**
@@ -330,10 +346,15 @@ public final class AlertScheduler implements AutoCloseable {
      * dos fuentes ({@link TrafficSource#sameAs}): si empeora, se vuelve a avisar.
      * Cada mensaje muestra hasta {@link #MAX_WARNINGS_PER_MESSAGE} fichas y resume el resto («… y N más»),
      * que se dan igualmente por avisadas.
+     * Mientras un administrador los tenga en pausa ({@link #WARNINGS_PAUSED}) no se envía ninguno; al
+     * reanudarlos se avisa de lo que siga vigente.
      *
      * @param now instante actual
      */
     private void warnings(Instant now) {
+        if (warningsPaused(users)) {
+            return;
+        }
         long revision = feeds.incidentsRevision();
         boolean newReport = revision != lastWarnings;
         if (!newReport && retryWarnings.isEmpty()) {
@@ -356,15 +377,36 @@ public final class AlertScheduler implements AutoCloseable {
         }
         if (!severe.isEmpty()) {
             var cameras = feeds.cameras();
-            for (long user : targets) {
-                var own = favorites.get(user);
-                if (own != null) {
-                    warnUser(user, own, severe, cameras);
-                }
-            }
+            targets.stream().filter(favorites::containsKey)
+                    .forEach(user -> warnUser(user, favorites.get(user), severe, cameras));
         }
         // Solo se da el parte por revisado cuando se recorrieron todos los usuarios sin error.
         lastWarnings = revision;
+    }
+
+    /**
+     * Indica si un administrador ha dejado en pausa los avisos de incidencias.
+     *
+     * @param users repositorio en el que se guarda la pausa, para que sobreviva a un reinicio
+     * @return {@code true} si están en pausa
+     */
+    static boolean warningsPaused(UserRepository users) {
+        return users.state(WARNINGS_PAUSED).filter("true"::equals).isPresent();
+    }
+
+    /**
+     * Indica si el usuario ya ha recibido los avisos que se admiten en la última {@link #WARNING_WINDOW}.
+     *
+     * @param user identificador de Telegram del usuario
+     * @return {@code true} si hay que esperar para enviarle otro
+     */
+    private boolean warnedEnough(long user) {
+        Instant since = clock.get().minus(WARNING_WINDOW);
+        var recent = recentWarnings.computeIfPresent(user, (u, sent) -> {
+            var kept = sent.stream().filter(at -> at.isAfter(since)).toList();
+            return kept.isEmpty() ? null : kept;
+        });
+        return recent != null && recent.size() >= MAX_WARNING_MESSAGES;
     }
 
     /**
@@ -414,7 +456,7 @@ public final class AlertScheduler implements AutoCloseable {
      * @return si se envía, se descarta o se vuelve a calcular
      */
     private Recheck recheck(long user, List<Incident> incidents) {
-        if (!receivesWarnings(user)) {
+        if (!receivesWarnings(user) || warningsPaused(users)) {
             return Recheck.GONE;
         }
         var current = new HashMap<String, Incident>();
@@ -506,21 +548,17 @@ public final class AlertScheduler implements AutoCloseable {
     }
 
     /**
-     * Calcula y encola el aviso de un usuario con las incidencias graves que afectan a sus favoritos.
+     * Incidencias de las que aún hay que avisar a un usuario: nuevas o que han empeorado.
      *
      * @param user identificador de Telegram del usuario
-     * @param favorites sus favoritos
-     * @param severe incidencias graves de datos actuales
-     * @param cameras catálogo de cámaras
+     * @param candidates incidencias graves que afectan a sus favoritos
+     * @param escalated recibe los identificadores de las que han empeorado desde el último aviso
+     * @return las incidencias, en el orden del parte
      */
-    private void warnUser(long user, List<Favorite> favorites, SevereIncidents severe, CameraCatalog cameras) {
+    private List<Incident> notWarnedYet(long user, List<Incident> candidates, Set<String> escalated) {
         var fresh = new ArrayList<Incident>();
-        var escalated = new HashSet<String>();
         Set<String> sent = null;
-        for (Incident i : severe.candidates(favorites, cameras)) {
-            if (!BotController.affectsAny(favorites, i, cameras)) {
-                continue;
-            }
+        for (Incident i : candidates) {
             if (sent == null) {
                 sent = users.sentKeys(user, "event:"); // Una consulta por usuario afectado, no una por incidencia.
             }
@@ -532,7 +570,27 @@ public final class AlertScheduler implements AutoCloseable {
                 }
             }
         }
+        return fresh;
+    }
+
+    /**
+     * Calcula y encola el aviso de un usuario con las incidencias graves que afectan a sus favoritos.
+     *
+     * @param user identificador de Telegram del usuario
+     * @param favorites sus favoritos
+     * @param severe incidencias graves de datos actuales
+     * @param cameras catálogo de cámaras
+     */
+    private void warnUser(long user, List<Favorite> favorites, SevereIncidents severe, CameraCatalog cameras) {
+        var escalated = new HashSet<String>();
+        var affecting = severe.candidates(favorites, cameras).stream()
+                .filter(i -> BotController.affectsAny(favorites, i, cameras)).toList();
+        var fresh = notWarnedYet(user, affecting, escalated);
         if (fresh.isEmpty()) {
+            return;
+        }
+        if (warnedEnough(user)) {
+            retryWarnings.add(user); // Se agruparán en un solo aviso en cuanto pase el periodo.
             return;
         }
         // Todas se registran como avisadas, también las que solo se resumen como «… y N más».
@@ -554,6 +612,8 @@ public final class AlertScheduler implements AutoCloseable {
             }
         }, outcome -> {
             switch (outcome) {
+                case DELIVERED -> recentWarnings.merge(user, List.of(clock.get()),
+                        (before, last) -> Stream.concat(before.stream(), last.stream()).toList());
                 case RETRY -> retryWarnings.add(user);
                 case GIVE_UP -> keys.forEach(k -> {
                     // Se desiste: se da por tratado para no reintentarlo indefinidamente.
@@ -561,7 +621,7 @@ public final class AlertScheduler implements AutoCloseable {
                     attempts.remove(user + "|" + k);
                 });
                 default -> {
-                    // Entregado: ya se registró.
+                    // Cancelado: no se envió nada que anotar.
                 }
             }
         });

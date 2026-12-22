@@ -775,4 +775,59 @@ class AlertSchedulerTest {
             assertEquals(1, delivered(), "Se recupera la alerta de las 07:40");
         }
     }
+
+    /** Publica una incidencia grave nueva en la A-6 y ejecuta una comprobación. */
+    private void newClosure(FakeTraffic traffic, AlertScheduler alerts, int n) {
+        traffic.incidents = List.of(es.vistavial.TestData.incident("n" + n, "A-6", 10, 10, IncidentType.CLOSURE,
+                camera("a", 10, Direction.UP).point()));
+        traffic.updated = now.get();
+        traffic.revision = n + 1;
+        alerts.tick(now.get().atZone(MONDAY.getZone()));
+    }
+
+    /**
+     * Un parte que publica cortes nuevos sin parar no inunda al usuario: a partir del máximo se espera, y
+     * lo que siga vigente se avisa al pasar el periodo, sin necesidad de un parte nuevo.
+     */
+    @Test
+    void neverFloodsAUserWithWarnings() throws Exception {
+        var traffic = traffic();
+        try (var users = repository();
+                var bot = new BotController(new Messenger(api), traffic, users, traffic, Set.of(), now::get);
+                var alerts = new AlertScheduler(users, traffic, bot, now::get, (user, task) -> task.run())) {
+            users.update(USER, Setting.WARNINGS, true);
+            int sent = AlertScheduler.MAX_WARNING_MESSAGES;
+            for (int n = 0; n < sent + 5; n++) {
+                newClosure(traffic, alerts, n);
+            }
+            assertEquals(sent, warnings());
+            now.set(now.get().plus(AlertScheduler.WARNING_WINDOW));
+            traffic.updated = now.get();
+            alerts.tick(now.get().atZone(MONDAY.getZone()));
+            assertEquals(sent + 1, warnings(), "El último, que sigue vigente, llega después");
+        }
+    }
+
+    /** En pausa no sale ningún aviso, ni siquiera uno ya encolado; al reanudar se avisa de lo vigente. */
+    @Test
+    void pausesWarningsForEveryone() throws Exception {
+        var traffic = traffic();
+        var queued = new java.util.ArrayList<Runnable>();
+        try (var users = repository();
+                var bot = new BotController(new Messenger(api), traffic, users, traffic, Set.of(), now::get);
+                var alerts = new AlertScheduler(users, traffic, bot, now::get, (user, task) -> queued.add(task))) {
+            users.update(USER, Setting.WARNINGS, true);
+            newClosure(traffic, alerts, 0);
+            assertEquals(1, queued.size());
+            users.saveState(AlertScheduler.WARNINGS_PAUSED, "true");
+            queued.removeFirst().run();
+            newClosure(traffic, alerts, 1);
+            assertEquals(0, queued.size());
+            assertEquals(0, warnings());
+            users.saveState(AlertScheduler.WARNINGS_PAUSED, "false");
+            alerts.tick(now.get().atZone(MONDAY.getZone()));
+            queued.removeFirst().run();
+            assertEquals(1, warnings());
+        }
+    }
 }

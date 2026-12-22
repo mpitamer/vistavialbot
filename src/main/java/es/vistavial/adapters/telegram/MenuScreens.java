@@ -84,6 +84,9 @@ final class MenuScreens extends ScreenGroup {
         long[] totals = users.totals();
         var lines = new ArrayList<String>();
         lines.add(ctx.t.get("admin.stats", totals[0], totals[1], totals[2], totals[3], images.cached()));
+        if (AlertScheduler.warningsPaused(users)) {
+            lines.add(1, ctx.t.get("admin.warningsPaused"));
+        }
         for (var status : feeds.status().values()) {
             lines.add((status.healthy() ? "✅ " : "⚠️ ") + "<b>" + Views.html(status.name()) + "</b> · " + status.records()
                     + " · " + ctx.v.age(status.updated())

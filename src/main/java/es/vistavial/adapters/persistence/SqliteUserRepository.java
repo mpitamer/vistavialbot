@@ -496,11 +496,17 @@ public final class SqliteUserRepository implements UserRepository, AutoCloseable
                 r -> new Group(r.getLong(1), r.getString(2), r.getInt(3)), user, id).stream().findFirst();
     }
 
+    /** Grupos de un usuario a partir de los que se borran los vacíos antes de crear otro. */
+    static final int MAX_GROUPS = 50;
+
     @Override
     public synchronized long addGroup(long user, String name) {
         var same = equivalentGroup(user, name, 0);
         if (same.isPresent()) {
             return same.get();
+        }
+        if (query("select 1 from fav_groups where user = ?", r -> 1, user).size() >= MAX_GROUPS) {
+            deleteEmptyGroups(user); // Los que tienen favoritos ya están limitados por el máximo de estos.
         }
         execute("insert or ignore into fav_groups(user, name) values(?, ?)", user, name);
         return query("select id from fav_groups where user = ? and name = ?", r -> r.getLong(1), user, name).getFirst();

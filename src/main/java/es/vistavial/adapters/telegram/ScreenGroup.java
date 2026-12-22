@@ -28,6 +28,9 @@ import java.util.regex.Pattern;
  */
 abstract class ScreenGroup {
 
+    /** Favoritos que puede guardar cada usuario. */
+    static final int MAX_FAVORITES = 200;
+
     /** Todas las pantallas, para pasar de un grupo a otro. */
     final Screens screens;
     /** Envío de mensajes a Telegram. */

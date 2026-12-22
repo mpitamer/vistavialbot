@@ -1658,4 +1658,74 @@ class BotControllerTest {
                 "Sin cámaras de su sentido a menos de 10 km: las del otro sentido de la A-6, no la M-40");
         assertEquals(AccidentScreens.key(up), AccidentScreens.key(accident("x", 25, NOW)), "Clave estable por id");
     }
+
+    /** Solo un administrador puede pausar los avisos de todos; las estadísticas recuerdan que lo están. */
+    @Test
+    void letsAdministratorsPauseWarnings() {
+        accept();
+        send("/pausar_avisos");
+        assertFalse(AlertScheduler.warningsPaused(users), "Un usuario cualquiera no puede");
+        users.update(ADMIN, es.vistavial.ports.UserRepository.Setting.ACCEPTED, true);
+        send(ADMIN, "/pausar_avisos");
+        assertTrue(AlertScheduler.warningsPaused(users));
+        assertTrue(screen().contains("en pausa"));
+        send(ADMIN, "/stats");
+        assertTrue(screen().contains("en pausa"));
+        send(ADMIN, "/reanudar_avisos");
+        assertFalse(AlertScheduler.warningsPaused(users));
+        send(ADMIN, "/stats");
+        assertFalse(screen().contains("en pausa"));
+    }
+
+    /** Con el máximo de favoritos no se guarda ninguno más, ni cámaras sueltas, ni tramos, ni en un grupo. */
+    @Test
+    void limitsFavoritesPerUser() {
+        accept();
+        for (int i = 0; i < ScreenGroup.MAX_FAVORITES; i++) {
+            users.addFavorite(USER, "F" + i, "x" + i, "A6", i, i);
+        }
+        press("cam:b");
+        press("fav+:b");
+        assertTrue(api.toasts().getLast().contains("máximo de 200 favoritos"), api.toasts().getLast());
+        press("segfav:A6:0");
+        assertTrue(api.toasts().getLast().contains("máximo de 200 favoritos"), api.toasts().getLast());
+        press("cam:b");
+        pressLabel("Guardar en un grupo");
+        pressLabel("Casa");
+        assertTrue(api.toasts().getLast().contains("máximo de 200 favoritos"), api.toasts().getLast());
+        assertEquals(ScreenGroup.MAX_FAVORITES, users.favorites(USER).size());
+    }
+
+    /** Un botón falsificado no guarda un tramo inexistente ni una alerta con días inventados. */
+    @Test
+    void ignoresForgedButtons() {
+        accept();
+        press("segfav:INVENTADA:0");
+        press("segfav:A6:900");
+        assertTrue(users.favorites(USER).isEmpty());
+        assertEquals("No hay cámaras en ese tramo", api.toasts().getLast());
+        press("segfav:A6:0");
+        press("an");
+        press("at:" + users.favorites(USER).getFirst().id());
+        press("ady:hola");
+        press("adt:x");
+        press("atm:07:30");
+        assertTrue(users.alarms(USER).isEmpty());
+    }
+
+    /** Con el máximo de alertas no se crea ninguna más y se explica por qué. */
+    @Test
+    void limitsAlarmsPerUser() {
+        accept();
+        long favorite = users.addFavorite(USER, "A-6", "a", "A6", 10, 10);
+        for (int i = 0; i < AlertScreens.MAX_ALARMS; i++) {
+            users.addAlarm(USER, "07:%02d".formatted(i), "12345", List.of(favorite));
+        }
+        press("an");
+        press("at:" + favorite);
+        press("ady:12345");
+        press("atm:08:30");
+        assertTrue(screen().contains("máximo de 20 alertas"), screen());
+        assertEquals(AlertScreens.MAX_ALARMS, users.alarms(USER).size());
+    }
 }

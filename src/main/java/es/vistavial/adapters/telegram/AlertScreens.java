@@ -30,6 +30,9 @@ import java.util.stream.Collectors;
  */
 final class AlertScreens extends ScreenGroup {
 
+    /** Alertas programadas que puede tener cada usuario. */
+    static final int MAX_ALARMS = 20;
+
     /** Hora escrita por el usuario: {@code 7:40}, {@code 07.40}, {@code 7h40}. */
     private static final Pattern CLOCK = Pattern.compile("^\\s*(\\d{1,2})[:.h]?(\\d{2})\\s*$");
 
@@ -62,10 +65,16 @@ final class AlertScreens extends ScreenGroup {
         on("afp", (ctx, a) -> alarmFavorites(ctx, Integer.parseInt(a[1])));
         on("ad", (ctx, a) -> alarmDays(ctx));
         on("ady", (ctx, a) -> {
-            ctx.s.alarmDays = a[1];
+            if (a[1].matches("[1-7]{1,7}")) {
+                ctx.s.alarmDays = a[1];
+            }
             alarmTime(ctx);
         });
-        on("adt", (ctx, a) -> toggleAlarmDay(ctx, a[1]));
+        on("adt", (ctx, a) -> {
+            if (a[1].matches("[1-7]")) {
+                toggleAlarmDay(ctx, a[1]);
+            }
+        });
         on("atime", (ctx, a) -> alarmTime(ctx));
         on("atm", (ctx, a) -> {
             if (!createAlarm(ctx, a[1] + ":" + a[2])) {
@@ -253,7 +262,7 @@ final class AlertScreens extends ScreenGroup {
     }
 
     /**
-     * Crea la alerta en preparación a la hora indicada.
+     * Crea la alerta en preparación a la hora indicada, si el usuario no tiene ya {@link #MAX_ALARMS}.
      *
      * @param ctx contexto de la acción
      * @param text hora en formato de 24 horas ({@code 7:40}, {@code 07.40}, {@code 7h40})
@@ -272,13 +281,18 @@ final class AlertScreens extends ScreenGroup {
             return false;
         }
         String clockText = time.format(DateTimeFormatter.ofPattern("HH:mm"));
-        users.addAlarm(ctx.user, clockText, ctx.s.alarmDays, ctx.s.alarmFavorites);
-        ctx.toast = ctx.t.get("toast.alarmCreated");
-        String days = ctx.v.days(ctx.s.alarmDays);
+        String notice;
+        if (users.alarms(ctx.user).size() >= MAX_ALARMS) {
+            notice = ctx.t.get("alerts.full", MAX_ALARMS);
+        } else {
+            users.addAlarm(ctx.user, clockText, ctx.s.alarmDays, ctx.s.alarmFavorites);
+            ctx.toast = ctx.t.get("toast.alarmCreated");
+            notice = ctx.t.get("alerts.created", clockText, ctx.v.days(ctx.s.alarmDays));
+        }
         ctx.s.alarmFavorites = List.of();
         ctx.s.alarmDays = "";
         ctx.s.prompt = "";
-        alerts(ctx, ctx.t.get("alerts.created", clockText, days));
+        alerts(ctx, notice);
         return true;
     }
 
