@@ -5,6 +5,8 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 
 ## [Sin publicar]
 
+## [1.10.0] - 2026-12-22
+
 ### Seguridad
 - Protección frente a fuentes de datos manipuladas o averiadas:
   - Las descargas se cortan a los 32 MB ya descomprimidas (la mayor ocupa unos 5 MB) y a los 20.000 registros: un
@@ -537,7 +539,8 @@ Revisión completa del proyecto tras probarlo con los datos reales de la DGT.
 
 Primera versión, construida a partir de la especificación inicial.
 
-[Sin publicar]: https://github.com/mpitamer/vistavialbot/compare/v1.9.1...HEAD
+[Sin publicar]: https://github.com/mpitamer/vistavialbot/compare/v1.10.0...HEAD
+[1.10.0]: https://github.com/mpitamer/vistavialbot/compare/v1.9.1...v1.10.0
 [1.9.1]: https://github.com/mpitamer/vistavialbot/compare/v1.9.0...v1.9.1
 [1.9.0]: https://github.com/mpitamer/vistavialbot/compare/v1.8.1...v1.9.0
 [1.8.1]: https://github.com/mpitamer/vistavialbot/compare/v1.8.0...v1.8.1
