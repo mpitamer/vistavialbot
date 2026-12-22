@@ -11,8 +11,9 @@
 # entorno TELEGRAM_BOT_TOKEN, que tiene prioridad.
 TELEGRAM_BOT_TOKEN=
 
-# Identificadores de chat (separados por comas) que pueden usar /stats y
-# /recargar. Para conocer el tuyo, escribe a @userinfobot en Telegram.
+# Identificadores de chat (separados por comas) que pueden usar /stats,
+# /recargar, /pausar_avisos y /reanudar_avisos. Para conocer el tuyo, escribe
+# a @userinfobot en Telegram.
 admin.chat.ids=
 
 # Base de datos SQLite (ruta relativa a la carpeta del JAR).

@@ -5,6 +5,26 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 
 ## [Sin publicar]
 
+### Seguridad
+- Protección frente a fuentes de datos manipuladas o averiadas:
+  - Las descargas se cortan a los 32 MB ya descomprimidas (la mayor ocupa unos 5 MB) y a los 20.000 registros: un
+    fichero comprimido a propósito ya no puede agotar la memoria.
+  - Los enlaces, menciones y caracteres invisibles se quitan de los textos externos, para que nadie pueda usar los
+    avisos del bot para llevar a los usuarios a una página fraudulenta.
+  - Solo se aceptan imágenes y redirecciones de los servidores de tráfico conocidos, nunca de la red local.
+  - Un registro erróneo (por ejemplo, una carretera con un número absurdo) ya no impide cargar el catálogo.
+- Cada usuario recibe como mucho 6 mensajes de aviso por hora; los que no caben se agrupan en el siguiente.
+- El bot hace como mucho 12 descargas a la vez a cada servidor de cámaras, entre todos los usuarios.
+- Máximo de 200 favoritos y 20 alertas por usuario.
+
+### Añadido
+- `/pausar_avisos` y `/reanudar_avisos`, solo para administradores: detienen los avisos de incidencias de todos los
+  usuarios si las fuentes publicaran información falsa. La pausa se conserva al reiniciar y consta en `/stats`.
+
+### Cambiado
+- Al llegar a 5 MB, `data/consultas.txt` pasa a llamarse `consultas.anterior.txt` y se empieza otro.
+- Dependencias al día: Jackson 2.23.1 y Logback 1.6.10.
+
 ## [1.9.1] - 2026-12-11
 
 ### Corregido

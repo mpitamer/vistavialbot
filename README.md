@@ -180,7 +180,9 @@ Genera `target/vistavialbot.jar` y una copia en la raíz del proyecto, lista par
 | `/ajustes` | Radio, sentido, avisos, idioma y accesibilidad |
 | `/ayuda` | Cómo usar el bot |
 
-Los usuarios indicados en `admin.chat.ids` disponen además de `/stats` (uso y estado de cada fuente) y `/recargar`.
+Los usuarios indicados en `admin.chat.ids` disponen además de `/stats` (uso y estado de cada fuente),
+`/recargar`, y `/pausar_avisos` y `/reanudar_avisos`, que detienen y reanudan los avisos de incidencias de todos los
+usuarios (por ejemplo, si las fuentes publicaran información falsa; las alertas programadas siguen).
 
 También puedes escribir directamente `A-6 km 20`, `ap7 300 decreciente`, `N-I 101,5`, solo `A-6` o un municipio
 (`Getafe`). `/camaras`, `/incidencias` y `/accidentes` admiten lo mismo detrás (`/camaras A-6`, `/incidencias Madrid`), y

@@ -72,6 +72,10 @@ flowchart LR
 - **Lectura en streaming y comprimida.** Las publicaciones de la DGT ocupan varios megabytes; se piden en gzip (unas 30
   veces menos datos) y StAX las procesa en una pasada con memoria constante, descomprimiendo a la vez. Cada tramo de una `situation` (mismo sentido y PK solapados o casi contiguos) es una incidencia
   con su propia ubicación e identidad estable.
+- **Datos externos no fiables.** Se limpian y se limitan donde entran (`DatexReader`, `RegionalParsers`,
+  `HttpFetcher`): textos sin enlaces (`ExternalText`), imágenes solo de servidores conocidos (`TrustedHosts`), tamaño
+  máximo tras descomprimir y nombres que caben en los botones. Para añadir una fuente con imágenes en otro servidor
+  hay que incluirlo en `TrustedHosts`; si no, sus cámaras se descartan y consta en el registro.
 - **Tolerancia a fallos.** Si una descarga falla se conservan los últimos datos válidos, el bot informa de su
   antigüedad y `/stats` muestra el error.
 - **Imágenes subidas por el bot.** Se descargan, validan y suben a Telegram, en lugar de pasar la URL: así se detectan

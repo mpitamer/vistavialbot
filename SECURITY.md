@@ -19,6 +19,21 @@ Cada día se guarda una copia de la base en `data/backups` (configurable con `ba
 recientes (`backup.keep`). Contienen los mismos datos, así que se protegen igual: están excluidas de Git y no deben
 compartirse.
 
+El registro `data/consultas.txt` guarda quién pide qué. Solo lo puede abrir el usuario del equipo que ejecuta el bot; al
+llegar a 5 MB pasa a llamarse `consultas.anterior.txt`, que sustituye al que hubiera.
+
+## Datos externos
+
+El bot trata las fuentes de tráfico como datos no fiables, por si alguien las manipulara:
+
+- Limita el tamaño de las descargas ya descomprimidas y el número de registros, y no procesa entidades XML externas.
+- Solo pide imágenes a los servidores de tráfico conocidos (`TrustedHosts`), también al seguir una redirección.
+- Quita los enlaces, las menciones y los caracteres invisibles de los textos (`ExternalText`).
+- Envía como mucho 6 mensajes de aviso por usuario y hora.
+
+No puede saber si una incidencia es falsa. Si las fuentes publicaran información manipulada, un administrador puede
+detener los avisos de todos los usuarios con `/pausar_avisos` y reanudarlos con `/reanudar_avisos`.
+
 ## Versiones con soporte
 
 Solo la última versión publicada recibe correcciones de seguridad. Para actualizar, sustituye `vistavialbot.jar` por el
