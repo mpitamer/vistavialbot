@@ -35,6 +35,8 @@ public final class DatexReader {
 
     /** Fábrica de analizadores, segura frente a XXE y reutilizable entre hilos. */
     private static final XMLInputFactory FACTORY = createFactory();
+    /** Registros máximos de una publicación; la mayor tiene unos 2.500. */
+    static final int MAX_ROWS = 20_000;
 
     /** Clase de utilidades: no se instancia. */
     private DatexReader() {
@@ -93,13 +95,18 @@ public final class DatexReader {
 
         /**
          * Añade un valor a la clave; los textos vacíos se ignoran.
+         * Los textos se limpian ({@link ExternalText#clean}); los atributos (identificadores) y las
+         * direcciones
+         * de las cámaras solo se recortan.
          *
          * @param key clave
          * @param value texto del elemento
          */
         void add(String key, String value) {
             if (value != null && !value.isBlank()) {
-                values.computeIfAbsent(key, k -> new ArrayList<>()).add(value.strip());
+                boolean raw = key.indexOf('@') >= 0 || key.endsWith("deviceUrl") || key.endsWith("link");
+                values.computeIfAbsent(key, k -> new ArrayList<>())
+                        .add(raw ? ExternalText.limit(value.strip()) : ExternalText.clean(value.strip()));
             }
         }
 
@@ -308,8 +315,12 @@ public final class DatexReader {
             this.mapper = mapper;
         }
 
-        /** Apertura de un elemento: puede reconocer el documento o empezar una fila o subfila. */
-        void start() {
+        /**
+         * Apertura de un elemento: puede reconocer el documento o empezar una fila o subfila.
+         *
+         * @throws XMLStreamException si hay más de {@link #MAX_ROWS} registros
+         */
+        void start() throws XMLStreamException {
             String tag = xml.getLocalName();
             path.push(tag);
             text.setLength(0);
@@ -320,6 +331,9 @@ public final class DatexReader {
                 row = new Row();
                 rowDepth = path.size();
                 rowsSeen++;
+                if (rowsSeen > MAX_ROWS) {
+                    throw new XMLStreamException("Más de " + MAX_ROWS + " registros");
+                }
             }
             if (row != null && part == null && tag.equals(partElement)) {
                 part = new Row();

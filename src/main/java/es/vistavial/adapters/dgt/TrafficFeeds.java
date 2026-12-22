@@ -230,16 +230,24 @@ public final class TrafficFeeds implements TrafficSource, AutoCloseable {
      * Sustituye las cámaras de una fuente y reconstruye el catálogo con las de todas las fuentes.
      * El catálogo nuevo se publica de una vez, de modo que las consultas en curso nunca ven un catálogo a
      * medio construir.
+     * Las cámaras cuya imagen no está en un servidor conocido se descartan ({@link TrustedHosts}).
      *
      * @param source nombre de la fuente
      * @param rows cámaras leídas
      */
-    private synchronized void replaceCameras(String source, List<Camera> rows) {
-        requirePlausible(source, cameraParts.getOrDefault(source, List.of()).size(), rows.size());
-        cameraParts.put(source, rows);
+    synchronized void replaceCameras(String source, List<Camera> rows) {
+        var trusted = rows.stream().filter(c -> TrustedHosts.allows(c.imageUrl())).toList();
+        if (trusted.size() < rows.size()) {
+            log.warn("Fuente {}: se descartan {} cámaras con la imagen en un servidor desconocido", source,
+                    rows.size() - trusted.size());
+        }
+        requirePlausible(source, cameraParts.getOrDefault(source, List.of()).size(), trusted.size());
+        var parts = new HashMap<>(cameraParts);
+        parts.put(source, trusted);
         var all = new ArrayList<Camera>();
-        cameraParts.values().forEach(all::addAll);
+        parts.values().forEach(all::addAll);
         catalog = new CameraCatalog(all);
+        cameraParts.put(source, trusted); // Solo si el catálogo se ha podido construir.
         rebuildIncidents(); // Las incidencias sin coordenadas se sitúan junto a las cámaras.
     }
 

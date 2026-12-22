@@ -42,6 +42,13 @@ public class HttpFetcher {
             + Objects.requireNonNullElse(HttpFetcher.class.getPackage().getImplementationVersion(), "dev");
     /** Intentos por petición ante errores de red o del servidor. */
     private static final int ATTEMPTS = 3;
+    /** Redirecciones seguidas que se admiten en una petición. */
+    private static final int MAX_REDIRECTS = 5;
+    /**
+     * Tamaño máximo de una publicación ya descomprimida: la mayor ocupa unos 5 MB.
+     * Un gzip de unos cientos de KB puede contener gigabytes y agotar la memoria.
+     */
+    static final long MAX_FEED_BYTES = 32_000_000;
 
     /** Cliente HTTP compartido por todas las descargas. */
     private final HttpClient client;
@@ -54,8 +61,10 @@ public class HttpFetcher {
     }
 
     /**
-     * Cliente con el tiempo máximo indicado por petición; sigue las redirecciones normales y confía, además
-     * de en las autoridades de Java, en la de los servidores del Gobierno Vasco (véase {@link ExtraTrust}).
+     * Cliente con el tiempo máximo indicado por petición; solo sigue redirecciones a servidores conocidos
+     * ({@link #redirect}) y confía, además de en las autoridades de Java, en la de los servidores del
+     * Gobierno
+     * Vasco (véase {@link ExtraTrust}).
      *
      * @param timeout tiempo máximo de cada petición
      */
@@ -63,7 +72,7 @@ public class HttpFetcher {
         this.timeout = timeout;
         this.client = HttpClient.newBuilder()
                 .connectTimeout(Duration.ofSeconds(8))
-                .followRedirects(HttpClient.Redirect.NORMAL)
+                .followRedirects(HttpClient.Redirect.NEVER)
                 .sslContext(ExtraTrust.context())
                 .build();
     }
@@ -97,14 +106,59 @@ public class HttpFetcher {
      * tal cual.
      *
      * @param url dirección
-     * @return el contenido, ya descomprimido
+     * @return el contenido, ya descomprimido; leerlo falla si supera {@link #MAX_FEED_BYTES}
      * @throws IOException si falla la red o el servidor responde con un error
      * @throws InterruptedException si se interrumpe la espera
      */
     public InputStream get(String url) throws IOException, InterruptedException {
         var response = send(HttpRequest.newBuilder(URI.create(url)).timeout(timeout).header("User-Agent", USER_AGENT)
                 .header("Accept-Encoding", "gzip").GET().build());
-        return decoded(response.headers().firstValue("Content-Encoding").orElse(""), guarded(response.body()));
+        return new LimitedStream(decoded(response.headers().firstValue("Content-Encoding").orElse(""),
+                guarded(response.body())), MAX_FEED_BYTES);
+    }
+
+    /** Flujo que falla si entrega más bytes de los admitidos. */
+    static final class LimitedStream extends FilterInputStream {
+        /** Bytes que todavía se admiten. */
+        private long left;
+
+        /**
+         * Envuelve un flujo.
+         *
+         * @param in flujo original
+         * @param limit bytes máximos
+         */
+        LimitedStream(InputStream in, long limit) {
+            super(in);
+            this.left = limit;
+        }
+
+        @Override
+        public int read() throws IOException {
+            int b = super.read();
+            count(b < 0 ? 0 : 1);
+            return b;
+        }
+
+        @Override
+        public int read(byte[] buffer, int offset, int length) throws IOException {
+            int n = super.read(buffer, offset, length);
+            count(n);
+            return n;
+        }
+
+        /**
+         * Descuenta los bytes leídos.
+         *
+         * @param n bytes leídos (negativo al final del flujo)
+         * @throws IOException si se supera el límite
+         */
+        private void count(int n) throws IOException {
+            left -= Math.max(0, n);
+            if (left < 0) {
+                throw new IOException("Contenido demasiado grande");
+            }
+        }
     }
 
     /**
@@ -189,7 +243,7 @@ public class HttpFetcher {
             }
             pause = 500L << (attempt + 1);
             try {
-                var response = client.send(request, HttpResponse.BodyHandlers.ofInputStream());
+                var response = follow(request);
                 int status = response.statusCode();
                 if (status == 200 || status == 304) {
                     return response;
@@ -213,6 +267,57 @@ public class HttpFetcher {
             }
         }
         throw last;
+    }
+
+    /**
+     * Envía una petición y sigue sus redirecciones admitidas.
+     *
+     * @param request petición
+     * @return la primera respuesta que no es una redirección
+     * @throws IOException si falla la red o la redirección no se admite
+     * @throws InterruptedException si se interrumpe la espera
+     */
+    private HttpResponse<InputStream> follow(HttpRequest request) throws IOException, InterruptedException {
+        HttpRequest current = request;
+        for (int hop = 0; ; hop++) {
+            var response = client.send(current, HttpResponse.BodyHandlers.ofInputStream());
+            int status = response.statusCode();
+            if (status < 300 || status >= 400 || status == 304) {
+                return response;
+            }
+            response.body().close();
+            URI next = redirect(current.uri(), response.headers().firstValue("Location").orElse(null));
+            if (next == null || hop == MAX_REDIRECTS) {
+                throw new HttpStatusException(status);
+            }
+            current = HttpRequest.newBuilder(request, (name, value) -> true).uri(next).build();
+        }
+    }
+
+    /**
+     * Destino de una redirección, si se admite: el mismo servidor u otro conocido ({@link TrustedHosts}), y
+     * sin pasar
+     * de {@code https} a {@code http}.
+     * Un servidor manipulado podría redirigir al bot hacia la red local.
+     *
+     * @param from dirección pedida
+     * @param location cabecera {@code Location}, o {@code null}
+     * @return el destino, o {@code null} si no se admite
+     */
+    static URI redirect(URI from, String location) {
+        if (location == null) {
+            return null;
+        }
+        URI to;
+        try {
+            to = from.resolve(location.strip());
+        } catch (IllegalArgumentException e) {
+            return null;
+        }
+        boolean sameServer = from.getAuthority().equals(to.getAuthority());
+        boolean web = "https".equalsIgnoreCase(to.getScheme())
+                || "http".equalsIgnoreCase(to.getScheme()) && !"https".equalsIgnoreCase(from.getScheme());
+        return web && (sameServer || TrustedHosts.allows(to)) ? to : null;
     }
 
     /**

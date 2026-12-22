@@ -99,7 +99,8 @@ public final class Roads {
     }
 
     /**
-     * Número de la carretera para ordenar: «7» en «AP-7», 6 en «N-VI»; las que no tienen número van al final.
+     * Número de la carretera para ordenar: «7» en «AP-7», 6 en «N-VI»; las que no tienen número, o tienen uno
+     * absurdo de más de 9 cifras, van al final.
      *
      * @param name nombre de la carretera
      * @return el número, o {@link Integer#MAX_VALUE} si no tiene
@@ -110,7 +111,10 @@ public final class Roads {
             return Integer.MAX_VALUE;
         }
         String n = m.group(2);
-        return Character.isDigit(n.charAt(0)) ? Integer.parseInt(n) : roman(n);
+        if (!Character.isDigit(n.charAt(0))) {
+            return roman(n);
+        }
+        return n.length() > 9 ? Integer.MAX_VALUE : Integer.parseInt(n);
     }
 
     /**

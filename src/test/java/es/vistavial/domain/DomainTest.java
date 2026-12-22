@@ -56,6 +56,9 @@ class DomainTest {
         var roads = new ArrayList<>(List.of("A-10", "N-VI", "A-2", "AP-7", "N-II", "A-1", "N-100", "M-30", "N-I"));
         roads.sort(Roads.NATURAL);
         assertEquals(List.of("A-1", "A-2", "A-10", "AP-7", "M-30", "N-I", "N-II", "N-VI", "N-100"), roads);
+        var absurd = new ArrayList<>(List.of("A-99999999999", "A-2"));
+        absurd.sort(Roads.NATURAL);
+        assertEquals(List.of("A-2", "A-99999999999"), absurd, "Un número enorme no impide ordenar");
     }
 
     /** Clasifica las carreteras en autopistas, nacionales y otras. */
@@ -132,4 +135,5 @@ class DomainTest {
         assertFalse(incident.affects("A62", 10, 13, 0));
         assertTrue(incident.severe());
     }
+
 }

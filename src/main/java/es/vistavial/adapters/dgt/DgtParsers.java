@@ -74,16 +74,27 @@ public final class DgtParsers {
         return DatexReader.read(in, "device", "DevicePublication", r -> {
             String id = r.first("device@id");
             String url = r.first("deviceUrl");
-            String road = r.first("roadName");
+            String road = ExternalText.label(r.first("roadName"));
             GeoPoint point = point(r, "");
-            if (!r.first("typeOfDevice").equalsIgnoreCase("camera") || id.isBlank() || road.isBlank()
+            if (!r.first("typeOfDevice").equalsIgnoreCase("camera") || !usableId(id) || road.isBlank()
                     || !url.startsWith("http") || point == null) {
                 return null;
             }
             return new Camera(id, road, r.number("kilometerPoint"),
                     Direction.parse(r.first("tpegDirectionRoad", "tpegDirection")), point,
-                    r.first("roadDestination"), r.first("province"), url, TrafficSource.DGT);
+                    r.first("roadDestination"), ExternalText.label(r.first("province")), url, TrafficSource.DGT);
         });
+    }
+
+    /**
+     * Indica si el identificador de una cámara cabe en la acción de un botón (véase
+     * {@link ExternalText#label}).
+     *
+     * @param id identificador
+     * @return {@code true} si se puede usar
+     */
+    private static boolean usableId(String id) {
+        return !id.isBlank() && ExternalText.label(id).equals(id);
     }
 
     /**
@@ -333,7 +344,7 @@ public final class DgtParsers {
      */
     private static String road(Row record, Row situation) {
         String road = record.first("roadName", "roadNumber");
-        return road.isBlank() ? situation.first("roadName", "roadNumber") : road;
+        return ExternalText.label(road.isBlank() ? situation.first("roadName", "roadNumber") : road);
     }
 
     /**
@@ -362,7 +373,8 @@ public final class DgtParsers {
         records.forEach(rec -> comments.addAll(concat(rec.all("generalPublicComment.value"), rec.all("comment.value"))));
         double hi = Double.isFinite(extent.hi()) ? extent.hi() : extent.lo();
         return new Incident(id, road(first, situation), extent.lo(), hi, section.getFirst().direction(), extent.from(),
-                first.first("from.municipality", "municipality"), first.first("from.province", "province"),
+                first.first("from.municipality", "municipality"),
+                    ExternalText.label(first.first("from.province", "province")),
                 DatexVocabulary.classify(details), List.copyOf(details), severity, start, end,
                 String.join(" ", comments), TrafficSource.DGT, extent.to());
     }

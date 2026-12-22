@@ -329,7 +329,7 @@ public final class RegionalIncidents {
         for (String raw : record.all("administrativeArea/value")) {
             if (!IGNORED.contains(raw)) {
                 String folded = raw.strip().toLowerCase(Locale.ROOT);
-                return PROVINCES.getOrDefault(folded, raw.strip());
+                return ExternalText.label(PROVINCES.getOrDefault(folded, raw.strip()));
             }
         }
         return "";

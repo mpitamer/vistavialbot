@@ -233,4 +233,64 @@ class HttpFetcherTest {
     void identifiesItselfWithoutTheWordBot() {
         assertFalse(HttpFetcher.USER_AGENT.toLowerCase(java.util.Locale.ROOT).contains("bot"), HttpFetcher.USER_AGENT);
     }
+
+    /** Un gzip diminuto que se expande sin fin se corta al llegar al límite, sin agotar la memoria. */
+    @Test
+    void stopsReadingAFeedThatNeverEnds() throws Exception {
+        var packed = new java.io.ByteArrayOutputStream();
+        try (var gzip = new java.util.zip.GZIPOutputStream(packed)) {
+            byte[] zeros = new byte[1_000_000];
+            for (long sent = 0; sent <= HttpFetcher.MAX_FEED_BYTES; sent += zeros.length) {
+                gzip.write(zeros);
+            }
+        }
+        server.createContext("/bomb.xml", exchange -> {
+            exchange.getResponseHeaders().add("Content-Encoding", "gzip");
+            exchange.sendResponseHeaders(200, packed.size());
+            exchange.getResponseBody().write(packed.toByteArray());
+            exchange.close();
+        });
+        try (var in = fetcher.get(url.replace("/img.jpg", "/bomb.xml"))) {
+            var error = assertThrows(java.io.IOException.class,
+                    () -> in.transferTo(java.io.OutputStream.nullOutputStream()));
+            assertEquals("Contenido demasiado grande", error.getMessage());
+        }
+        try (var in = new HttpFetcher.LimitedStream(new java.io.ByteArrayInputStream(new byte[3]), 2)) {
+            assertEquals(0, in.read());
+            assertEquals(0, in.read());
+            assertThrows(java.io.IOException.class, in::read, "También leyendo byte a byte");
+        }
+    }
+
+    /**
+     * Sigue las redirecciones del mismo servidor, pero no las que llevan a otro desconocido ni las infinitas.
+     */
+    @Test
+    void followsOnlySafeRedirects() throws Exception {
+        var target = new AtomicReference<>("/img.jpg");
+        server.createContext("/hop", exchange -> {
+            exchange.getResponseHeaders().add("Location", target.get());
+            exchange.sendResponseHeaders(302, -1);
+            exchange.close();
+        });
+        String hop = url.replace("/img.jpg", "/hop");
+        assertArrayEquals(new byte[] {1, 2, 3}, fetcher.getIfChanged(hop, null, null, 100).body());
+        for (String unsafe : java.util.List.of(url.replace("127.0.0.1", "localhost"), "/hop", "http://[mal", "")) {
+            target.set(unsafe);
+            assertThrows(java.io.IOException.class, () -> fetcher.getIfChanged(hop, null, null, 100), unsafe);
+        }
+    }
+
+    /** Destinos admitidos de una redirección: el mismo servidor u otro conocido, sin perder el cifrado. */
+    @Test
+    void checksWhereARedirectLeads() {
+        var from = java.net.URI.create("https://www.trafikoa.eus/a.jpg");
+        assertEquals("https://www.trafikoa.euskadi.eus/a.jpg",
+                String.valueOf(HttpFetcher.redirect(from, "https://www.trafikoa.euskadi.eus/a.jpg")));
+        assertEquals("https://www.trafikoa.eus/b.jpg", String.valueOf(HttpFetcher.redirect(from, "/b.jpg")));
+        for (String unsafe : new String[] {null, "http://www.trafikoa.eus/a.jpg", "https://192.168.1.1/",
+                "https://example.com/a.jpg", "ftp://www.trafikoa.eus/a.jpg", "file:///c:/a.jpg"}) {
+            assertNull(HttpFetcher.redirect(from, unsafe), unsafe);
+        }
+    }
 }

@@ -11,6 +11,7 @@ import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.net.URI;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
@@ -22,6 +23,8 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
+import java.util.concurrent.Semaphore;
+import java.util.concurrent.TimeUnit;
 import java.util.function.LongSupplier;
 import javax.imageio.ImageIO;
 
@@ -68,6 +71,15 @@ public final class ImageCache implements ImageProvider {
     private static final int MAX_IMAGE_BYTES = 5_000_000;
     /** Píxeles máximos de una imagen (unos 80 MB al decodificarla); las cámaras de tráfico rondan los 0,3 Mpx. */
     static final long MAX_PIXELS = 20_000_000;
+    /**
+     * Descargas simultáneas a un mismo servidor, entre todos los usuarios: el bot no debe servir para
+     * saturarlo.
+     */
+    static final int MAX_DOWNLOADS_PER_HOST = 12;
+    /** Espera máxima de un turno de descarga; así un servidor caído no acumula consultas. */
+    private static final long DOWNLOAD_WAIT_SECONDS = 20;
+    /** Imágenes que se decodifican a la vez: cada una puede ocupar decenas de MB durante un instante. */
+    private static final int MAX_DECODING = 4;
     /** Memoria máxima de la caché (suficiente para todas las cámaras de la DGT). */
     private static final long MAX_CACHE_BYTES = 48_000_000;
 
@@ -102,6 +114,10 @@ public final class ImageCache implements ImageProvider {
     private final ConcurrentMap<String, Object> locks = new ConcurrentHashMap<>();
     /** Fallos recientes por dirección de imagen, en orden de llegada. Protegido por {@code this}. */
     private final Map<String, Failure> failures = new LinkedHashMap<>();
+    /** Turnos de descarga de cada servidor, por su nombre. */
+    private final ConcurrentMap<String, Semaphore> downloads = new ConcurrentHashMap<>();
+    /** Turnos de decodificación. */
+    private final Semaphore decoding = new Semaphore(MAX_DECODING);
     /** Cliente HTTP de las descargas de imágenes. */
     private final HttpFetcher http;
     /** Tiempo durante el que una imagen se sirve sin volver a comprobarla, en milisegundos. */
@@ -225,6 +241,29 @@ public final class ImageCache implements ImageProvider {
     }
 
     /**
+     * Descarga la imagen cuando hay un turno libre en su servidor ({@link #MAX_DOWNLOADS_PER_HOST}).
+     *
+     * @param url dirección de la imagen
+     * @param cached copia en caché, o {@code null}
+     * @return la respuesta del servidor
+     * @throws IOException si falla la descarga o no se consigue turno a tiempo
+     * @throws InterruptedException si se interrumpe la espera
+     */
+    private HttpFetcher.Conditional download(String url, Entry cached) throws IOException, InterruptedException {
+        String host = String.valueOf(URI.create(url).getHost());
+        var turns = downloads.computeIfAbsent(host, h -> new Semaphore(MAX_DOWNLOADS_PER_HOST, true));
+        if (!turns.tryAcquire(DOWNLOAD_WAIT_SECONDS, TimeUnit.SECONDS)) {
+            throw new IOException("Demasiadas descargas pendientes de " + host);
+        }
+        try {
+            return http.getIfChanged(url, cached == null ? null : cached.lastModified,
+                    cached == null ? null : cached.etag, MAX_IMAGE_BYTES);
+        } finally {
+            turns.release();
+        }
+    }
+
+    /**
      * Pide la imagen al servidor de la cámara, condicionada a la copia en caché si la hay, y guarda el
      * resultado.
      *
@@ -236,8 +275,7 @@ public final class ImageCache implements ImageProvider {
      * @throws InterruptedException si se interrumpe la espera
      */
     private Snapshot revalidate(Camera camera, Entry cached, long now) throws IOException, InterruptedException {
-        var response = http.getIfChanged(camera.imageUrl(), cached == null ? null : cached.lastModified,
-                cached == null ? null : cached.etag, MAX_IMAGE_BYTES);
+        var response = download(camera.imageUrl(), cached);
         if (response.unchanged()) {
             if (cached == null) {
                 throw new IOException("Respuesta 304 sin imagen previa");
@@ -259,9 +297,17 @@ public final class ImageCache implements ImageProvider {
         // Dos imágenes distintas pueden compartir «Last-Modified» (precisión de segundos) y una respuesta
         // puede llegar sin cabeceras.
         byte[] digest = sha256(response.body());
-        Snapshot snapshot = cached != null && Arrays.equals(digest, cached.digest)
-                ? cached.snapshot
-                : decode(response.body(), response.lastModified());
+        Snapshot snapshot;
+        if (cached != null && Arrays.equals(digest, cached.digest)) {
+            snapshot = cached.snapshot;
+        } else {
+            decoding.acquire();
+            try {
+                snapshot = decode(response.body(), response.lastModified());
+            } finally {
+                decoding.release();
+            }
+        }
         store(camera.id(), new Entry(snapshot, digest, response.lastModified(), response.etag(), now,
                 camera.imageUrl()));
         return snapshot;

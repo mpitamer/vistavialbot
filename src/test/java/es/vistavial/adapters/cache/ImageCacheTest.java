@@ -262,4 +262,38 @@ class ImageCacheTest {
         }
         assertEquals(1, server.requests.size());
     }
+
+    /** Aunque se pidan muchas cámaras a la vez, su servidor nunca recibe más de las descargas admitidas. */
+    @Test
+    void neverSaturatesACameraServer() throws Exception {
+        var active = new java.util.concurrent.atomic.AtomicInteger();
+        var peak = new java.util.concurrent.atomic.AtomicInteger();
+        var full = new java.util.concurrent.CountDownLatch(ImageCache.MAX_DOWNLOADS_PER_HOST);
+        byte[] picture = jpeg(Color.GRAY);
+        var slow = new HttpFetcher() {
+            @Override
+            public Conditional getIfChanged(String url, String since, String etag, int maxBytes)
+                    throws InterruptedException {
+                peak.accumulateAndGet(active.incrementAndGet(), Math::max);
+                full.countDown();
+                full.await(10, java.util.concurrent.TimeUnit.SECONDS); // Hasta que se ocupan todos los turnos.
+                Thread.sleep(5);
+                active.decrementAndGet();
+                return new Conditional(picture, null, null);
+            }
+        };
+        var shared = new ImageCache(slow, 10, now::get);
+        try (var users = java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor()) {
+            var images = new ArrayList<java.util.concurrent.Future<?>>();
+            for (int i = 0; i < 100; i++) {
+                var other = camera("c" + i, i, Direction.UP);
+                images.add(users.submit(() -> shared.image(other)));
+            }
+            for (var image : images) {
+                image.get(20, java.util.concurrent.TimeUnit.SECONDS);
+            }
+        }
+        assertEquals(ImageCache.MAX_DOWNLOADS_PER_HOST, peak.get());
+        assertEquals(100, shared.cached(), "Y todas acaban llegando");
+    }
 }

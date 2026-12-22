@@ -137,7 +137,8 @@ public final class RegionalParsers {
             if (place.road().isBlank()) {
                 return null;
             }
-            return new Camera(sctId(url), place.road(), place.pk(), Direction.UNKNOWN, point, place.destination(), "",
+            return new Camera(sctId(url), ExternalText.label(place.road()), place.pk(),
+                    Direction.UNKNOWN, point, place.destination(), "",
                     sctImage(url), SCT_ORGANISMS.getOrDefault(font, font.isBlank() ? SCT_ORGANISMS.get("SCT") : font));
         });
     }
@@ -246,7 +247,7 @@ public final class RegionalParsers {
             if (coordinates.size() < 2 || !url.startsWith("http")) {
                 continue;
             }
-            String name = properties.path("nombre").asText("").split("#")[0].strip();
+            String name = ExternalText.clean(properties.path("nombre").asText("").split("#")[0].strip());
             cameras.add(new Camera(stableId("vg-", url), "Vitoria-Gasteiz", Double.NaN, Direction.UNKNOWN,
                     new GeoPoint(coordinates.get(1).asDouble(), coordinates.get(0).asDouble()), name, "Álava", url,
                     "Ayuntamiento de Vitoria-Gasteiz"));
@@ -414,12 +415,13 @@ public final class RegionalParsers {
         if (point == null || !nearEuskadi(point)) {
             return null; // Sin posición o con una absurda (el catálogo sitúa alguna cámara en Francia).
         }
-        String name = CCTV_PREFIX.matcher(node.path("cameraName").asText("")).replaceFirst("").strip();
-        String road = regionalRoad(node.path("road").asText(""));
+        String name = CCTV_PREFIX
+                    .matcher(ExternalText.clean(node.path("cameraName").asText(""))).replaceFirst("").strip();
+        String road = regionalRoad(ExternalText.clean(node.path("road").asText("")));
         double pk = euskadiPk(node.path("kilometer").asText(""));
         if (road.isBlank()) {
             // Cámara urbana sin carretera: se agrupa por su nombre, como las de Cataluña sin carretera.
-            road = name;
+            road = ExternalText.label(name);
             pk = Double.NaN;
         }
         if (road.isBlank()) {
@@ -558,6 +560,6 @@ public final class RegionalParsers {
         if (radial.matches()) {
             road = "N-" + new String[] {"I", "II", "III", "IV", "V", "VI"}[Integer.parseInt(radial.group(1)) - 1];
         }
-        return road;
+        return ExternalText.label(road);
     }
 }
