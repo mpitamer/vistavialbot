@@ -9,6 +9,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
 import java.nio.file.attribute.AclEntry;
 import java.nio.file.attribute.AclEntryPermission;
@@ -34,6 +35,10 @@ import org.slf4j.LoggerFactory;
  * Se comprueba antes de cada escritura, y se corrige si hace falta: el fichero puede venir de otro equipo o
  * haber heredado permisos de su carpeta.
  * Si no se puede garantizar, no se anota nada; el bot sigue funcionando.
+ *
+ * <p>Al llegar a {@link #MAX_BYTES} pasa a llamarse {@code consultas.anterior.txt}, que sustituye al que
+ * hubiera, y
+ * se empieza otro: nadie puede llenar el disco a base de consultas.
  */
 public final class ActivityFile implements ActivityLog {
 
@@ -43,6 +48,8 @@ public final class ActivityFile implements ActivityLog {
     private static final String ROW = "%-19s  %-12s  %-24s  %s";
     /** Fecha y hora de cada consulta, en la zona del equipo. */
     private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
+    /** Tamaño a partir del cual se empieza un fichero nuevo. */
+    static final long MAX_BYTES = 5_000_000;
     /** Longitud máxima de la consulta: lo justo para saber qué se pidió. */
     private static final int MAX_REQUEST = 80;
 
@@ -94,6 +101,9 @@ public final class ActivityFile implements ActivityLog {
     @Override
     public synchronized void record(Instant at, long user, String username, String request) {
         try {
+            if (Files.exists(file) && Files.size(file) >= MAX_BYTES) {
+                Files.move(file, previous(file), StandardCopyOption.REPLACE_EXISTING);
+            }
             if (Files.notExists(file)) {
                 create();
             }
@@ -104,11 +114,22 @@ public final class ActivityFile implements ActivityLog {
             }
             String alias = username == null || username.isBlank() ? "—" : "@" + username;
             String what = request.length() > MAX_REQUEST ? request.substring(0, MAX_REQUEST - 1) + "…" : request;
-            String line = ROW.formatted(TIME.format(at.atZone(zone)), user, alias, what.replaceAll("\\s+", " "));
+            String line = ROW.formatted(TIME.format(at.atZone(zone)), user, alias,
+                    what.replaceAll("[\\s\\p{Cc}]+", " "));
             Files.writeString(file, line + System.lineSeparator(), StandardCharsets.UTF_8, StandardOpenOption.APPEND);
         } catch (IOException e) {
             warnOnce("No se puede escribir el registro de consultas {}: {}", e);
         }
+    }
+
+    /**
+     * Fichero con las consultas anteriores: {@code consultas.txt} → {@code consultas.anterior.txt}.
+     *
+     * @param file fichero del registro
+     * @return su versión anterior, en la misma carpeta
+     */
+    static Path previous(Path file) {
+        return file.resolveSibling(file.getFileName().toString().replaceFirst("(\\.[^.]*)?$", ".anterior$1"));
     }
 
     /**

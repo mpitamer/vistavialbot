@@ -100,4 +100,24 @@ class ActivityFileTest {
         log.record(Instant.EPOCH, 1, "a", "Menú");
         log.record(Instant.EPOCH, 1, "a", "Menú");
     }
+
+    /**
+     * Al llegar al tamaño máximo se empieza otro fichero y se conserva solo el anterior, también protegido.
+     */
+    @Test
+    void startsANewFileWhenItGrowsTooMuch() throws Exception {
+        Path file = dir.resolve("consultas.txt");
+        Path previous = dir.resolve("consultas.anterior.txt");
+        var log = new ActivityFile(file, ZoneId.of("UTC"));
+        for (String content : new String[] {"a", "b"}) {
+            Files.writeString(file, content.repeat((int) ActivityFile.MAX_BYTES));
+            log.record(Instant.EPOCH, 1, "a", "Menú\u0007\nfalsa línea");
+            assertEquals(3, Files.readAllLines(file).size(), "Cabecera y una sola línea");
+            assertTrue(Files.readString(previous).startsWith(content), "El anterior es el último que se llenó");
+            assertEquals(ActivityFile.MAX_BYTES, Files.size(previous));
+        }
+        log.record(Instant.EPOCH, 1, "a", "Menú");
+        assertEquals(4, Files.readAllLines(file).size(), "Y sigue en el mismo");
+        assertTrue(ActivityFile.isOwnerOnly(file));
+    }
 }
