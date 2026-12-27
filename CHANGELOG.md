@@ -5,6 +5,8 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 
 ## [Sin publicar]
 
+## [1.10.1] - 2026-12-27
+
 ### Corregido
 - Las incidencias de Cataluña y del País Vasco habían desaparecido porque la copia que ofrece la DGT llevaba días sin
   actualizarse. Ahora se leen directamente del Servei Català de Trànsit y del Gobierno Vasco, y la copia de la DGT
@@ -546,7 +548,8 @@ Revisión completa del proyecto tras probarlo con los datos reales de la DGT.
 
 Primera versión, construida a partir de la especificación inicial.
 
-[Sin publicar]: https://github.com/mpitamer/vistavialbot/compare/v1.10.0...HEAD
+[Sin publicar]: https://github.com/mpitamer/vistavialbot/compare/v1.10.1...HEAD
+[1.10.1]: https://github.com/mpitamer/vistavialbot/compare/v1.10.0...v1.10.1
 [1.10.0]: https://github.com/mpitamer/vistavialbot/compare/v1.9.1...v1.10.0
 [1.9.1]: https://github.com/mpitamer/vistavialbot/compare/v1.9.0...v1.9.1
 [1.9.0]: https://github.com/mpitamer/vistavialbot/compare/v1.8.1...v1.9.0
