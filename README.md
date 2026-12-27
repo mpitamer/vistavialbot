@@ -196,9 +196,9 @@ También puedes escribir directamente `A-6 km 20`, `ap7 300 decreciente`, `N-I 1
 | Incidencias | [DGT · DATEX II 3.7](https://nap.dgt.es/dataset/incidencias-dgt-datex2-v3-7) | cada 3 min |
 | Paneles de mensaje variable | DGT · DATEX II 3.7 (ubicación y mensajes) | cada 3 min |
 | Cámaras de Cataluña | [Servei Català de Trànsit](https://www.gencat.cat/transit/opendata/cameres.xml) (`sct.enabled`, activado) | cada 3 h |
-| Incidencias de Cataluña | Servei Català de Trànsit, republicadas por la DGT en [DATEX II 1.0](https://nap.dgt.es/datex2/sct/SituationPublication/all/content.xml) (`sct.enabled`) | cada 3 min |
+| Incidencias de Cataluña | [Servei Català de Trànsit](https://www.gencat.cat/transit/opendata/incidenciesGML.xml) (`sct.enabled`); de respaldo, la [copia de la DGT](https://nap.dgt.es/datex2/sct/SituationPublication/all/content.xml) | cada 3 min |
 | Cámaras del País Vasco | [Open Data Euskadi](https://api.euskadi.eus/traffic/v1.0/cameras): Gobierno Vasco y Diputación Foral de Bizkaia (`euskadi.enabled`, activado) | cada 3 h |
-| Incidencias del País Vasco | Gobierno Vasco, republicadas por la DGT en [DATEX II 1.0](https://nap.dgt.es/datex2/dt-gv/SituationPublication/all/content.xml) (`euskadi.enabled`) | cada 3 min |
+| Incidencias del País Vasco | [Página de incidencias del Gobierno Vasco](https://apps.trafikoa.euskadi.eus/wps/portal/trafico/incidenciasTrafico) (`euskadi.enabled`); de respaldo, la [copia de la DGT](https://nap.dgt.es/datex2/dt-gv/SituationPublication/all/content.xml) | cada 3 min |
 | Cámaras de Vitoria-Gasteiz | Ayuntamiento de Vitoria-Gasteiz (`vitoria.enabled`, desactivado) | cada 3 h |
 | Municipios | [Relación de municipios del INE](https://www.ine.es/daco/daco42/codmun/codmun_ind.htm) y, para su posición, habitantes y nombres en otras lenguas, [Wikidata](https://www.wikidata.org) (dominio público) | incluidos en el programa; se regeneran con `tools\municipios\descargar.ps1` |
 
@@ -213,9 +213,8 @@ España:
 - **Cámaras sin sentido**: ninguna de las dos fuentes indica hacia qué sentido enfoca cada cámara, así que no se
   ofrece la del sentido contrario. En el País Vasco no hay cámaras urbanas de Bilbao ni de Vitoria-Gasteiz (sus
   servidores no ofrecen las imágenes), y algunas del Gobierno Vasco se actualizan solo cada media hora.
-- **Incidencias sin gravedad**: el semáforo se basa solo en el tipo (corte, accidente, retención…). El Servei Català
-  de Trànsit no indica el sentido de las que afectan a uno solo, y algunas incidencias se publican sin coordenadas:
-  aparecen al consultar su carretera y, si hay una cámara a menos de 2 km de su PK, también en «Cerca de mí».
+- **Incidencias sin gravedad**: el semáforo se basa solo en el tipo (corte, accidente, retención…). Las del
+  País Vasco indican el destino del sentido afectado, no si el PK crece o decrece.
 - **Sin paneles**: sus organismos no publican los mensajes de los paneles de mensaje variable.
 
 ## Imágenes siempre recientes

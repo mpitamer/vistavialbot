@@ -49,7 +49,7 @@ Por dónde empezar, según el cambio:
 | Quiero… | Mira primero |
 |---|---|
 | Añadir o cambiar una pantalla o un botón | `adapters/telegram/*Screens.java`, `BotController#action` (tabla de acciones en el Javadoc de la clase) y `messages_*.properties` |
-| Añadir una fuente de datos autonómica | `adapters/dgt/TrafficFeeds#start` (programación de cada fuente), `RegionalParsers` y `RegionalIncidents` |
+| Añadir una fuente de datos autonómica | `adapters/dgt/TrafficFeeds#start` (programación de cada fuente), `RegionalParsers` (cámaras), `LiveIncidents` y `RegionalIncidents` (incidencias) |
 | Cambiar cómo se guardan los datos | `ports/UserRepository` y `adapters/persistence/SqliteUserRepository` (migraciones por versión de esquema) |
 | Cambiar alertas o avisos | `adapters/telegram/AlertScheduler` (turnos de entrega, claves de envío) y `AlertScreens` |
 | Ajustar límites de envío o concurrencia | `adapters/telegram/SendLimiter` y `UserLanes` |

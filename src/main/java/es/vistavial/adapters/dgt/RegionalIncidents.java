@@ -27,6 +27,7 @@ import javax.xml.stream.XMLStreamException;
 /**
  * Incidencias de Cataluña y del País Vasco que la DGT republica en su Punto de Acceso Nacional, en DATEX II
  * 1.0.
+ * Son la fuente de respaldo de {@link LiveIncidents}.
  *
  * <p>Las publican el Servei Català de Trànsit ({@code datex2/sct}) y la Dirección de Tráfico del Gobierno
  * Vasco ({@code datex2/dt-gv}), y solo incluyen las situaciones vigentes.
@@ -328,11 +329,21 @@ public final class RegionalIncidents {
     private static String province(Row record) {
         for (String raw : record.all("administrativeArea/value")) {
             if (!IGNORED.contains(raw)) {
-                String folded = raw.strip().toLowerCase(Locale.ROOT);
-                return ExternalText.label(PROVINCES.getOrDefault(folded, raw.strip()));
+                return officialProvince(raw);
             }
         }
         return "";
+    }
+
+    /**
+     * Nombre oficial de una provincia: «Álava» → «Araba/Álava».
+     *
+     * @param raw nombre publicado
+     * @return el nombre oficial, o el mismo si no tiene otro
+     */
+    static String officialProvince(String raw) {
+        String folded = raw.strip().toLowerCase(Locale.ROOT);
+        return ExternalText.label(PROVINCES.getOrDefault(folded, raw.strip()));
     }
 
     /**

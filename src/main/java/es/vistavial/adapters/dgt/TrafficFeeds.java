@@ -16,6 +16,8 @@ import es.vistavial.domain.Panel;
 import es.vistavial.domain.Region;
 import es.vistavial.domain.Roads;
 import es.vistavial.ports.TrafficSource;
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
 import java.io.InputStream;
 import java.time.Duration;
 import java.time.Instant;
@@ -146,6 +148,8 @@ public final class TrafficFeeds implements TrafficSource, AutoCloseable {
     private final Map<String, Runnable> jobs = new LinkedHashMap<>();
     /** Estado de cada fuente. */
     private final Map<String, FeedStatus> statuses = new ConcurrentHashMap<>();
+    /** Último aviso registrado de cada fuente mientras dura su fallo ({@link #warnOnce}). */
+    private final Map<String, String> warnings = new ConcurrentHashMap<>();
     /** Cámaras de cada fuente, que se combinan en un único catálogo. Protegido por {@code this}. */
     private final Map<String, List<Camera>> cameraParts = new HashMap<>();
     /** Incidencias de la DGT de la última lectura correcta. Protegido por {@code this}. */
@@ -198,18 +202,24 @@ public final class TrafficFeeds implements TrafficSource, AutoCloseable {
         });
         if (enabled("sct.enabled", true)) {
             schedule("sct", RegionalParsers.SCT_URL, 10_800, RegionalParsers::sct, batch -> replaceCameras("sct", batch.rows()));
-            schedule(SCT_INCIDENTS, RegionalIncidents.SCT_URL, 180,
-                    in -> RegionalIncidents.parse(in, Instant.now(), RegionalIncidents.SCT_SOURCE, false),
-                    batch -> replaceRegionalIncidents(SCT_INCIDENTS, batch.rows(), batch.published()));
+            String url = config.getProperty(SCT_INCIDENTS + ".url", LiveIncidents.CATALONIA_URL);
+            scheduleRegionalIncidents(SCT_INCIDENTS, () -> {
+                // Con su fecha (Last-Modified): si el fichero se congela, se usa la copia de la DGT.
+                var file = http.getIfChanged(url, null, null, (int) HttpFetcher.MAX_FEED_BYTES);
+                return LiveIncidents.catalan(new ByteArrayInputStream(file.body()),
+                        LiveIncidents.catalanDate(file.lastModified()));
+            }, RegionalIncidents.SCT_URL,
+                    in -> RegionalIncidents.parse(in, Instant.now(), RegionalIncidents.SCT_SOURCE, false));
         }
         if (enabled("euskadi.enabled", true)) {
             String url = config.getProperty("euskadi.url", RegionalParsers.EUSKADI_URL);
             scheduleLoader("euskadi", 10_800,
                     () -> RegionalParsers.euskadi(page -> http.get(url + "?_page=" + page)),
                     batch -> replaceCameras("euskadi", batch.rows()));
-            schedule(EUSKADI_INCIDENTS, RegionalIncidents.EUSKADI_URL, 180,
-                    in -> RegionalIncidents.parse(in, Instant.now(), RegionalIncidents.EUSKADI_SOURCE, true),
-                    batch -> replaceRegionalIncidents(EUSKADI_INCIDENTS, batch.rows(), batch.published()));
+            String live = config.getProperty(EUSKADI_INCIDENTS + ".url", LiveIncidents.BASQUE_URL);
+            scheduleRegionalIncidents(EUSKADI_INCIDENTS,
+                    () -> read(live, in -> LiveIncidents.basque(in, Instant.now())), RegionalIncidents.EUSKADI_URL,
+                    in -> RegionalIncidents.parse(in, Instant.now(), RegionalIncidents.EUSKADI_SOURCE, true));
         }
         // Retira las incidencias autonómicas caducadas aunque ninguna otra fuente se actualice.
         scheduler.scheduleWithFixedDelay(() -> {
@@ -290,8 +300,15 @@ public final class TrafficFeeds implements TrafficSource, AutoCloseable {
     /** Retira del parte las incidencias autonómicas caducadas ({@link RegionalPart#expired(Instant)}). */
     private synchronized void expireRegionalIncidents() {
         Instant now = Instant.now();
-        if (regionalIncidents.values().removeIf(part -> part.expired(now))) {
-            log.warn("Incidencias autonómicas caducadas: se retiran hasta que su fuente se actualice");
+        boolean removed = regionalIncidents.entrySet().removeIf(e -> {
+            boolean expired = e.getValue().expired(now);
+            if (expired) {
+                log.warn("Fuente {}: sus incidencias se retiran hasta que se actualice (leídas a las {})", e.getKey(),
+                        e.getValue().loaded());
+            }
+            return expired;
+        });
+        if (removed) {
             rebuildIncidents();
         }
     }
@@ -460,11 +477,99 @@ public final class TrafficFeeds implements TrafficSource, AutoCloseable {
     private <T> void schedule(String name, String defaultUrl, int defaultSeconds, Parser<T> parser,
             Consumer<Batch<T>> publish) {
         String url = config.getProperty(name + ".url", defaultUrl);
-        scheduleLoader(name, defaultSeconds, () -> {
-            try (InputStream body = http.get(url)) {
-                return parser.parse(body);
+        scheduleLoader(name, defaultSeconds, () -> read(url, parser), publish);
+    }
+
+    /**
+     * Descarga e interpreta un documento.
+     *
+     * @param <T> tipo de los elementos
+     * @param url dirección
+     * @param parser interpreta el documento
+     * @return los elementos y la fecha de publicación
+     * @throws Exception si la descarga falla o el contenido no es válido
+     */
+    private <T> Batch<T> read(String url, Parser<T> parser) throws Exception {
+        try (InputStream body = http.get(url)) {
+            return parser.parse(body);
+        }
+    }
+
+    /**
+     * Programa las incidencias de una fuente autonómica, cada 3 minutos: las de su organismo o, si fallan o
+     * no están al día, la copia de la DGT (configurable con {@code <fuente>.backup.url}).
+     *
+     * @param name nombre de la fuente
+     * @param direct lectura del organismo
+     * @param backupUrl dirección de la copia de la DGT si no se configura otra
+     * @param backup interpreta la copia de la DGT
+     */
+    private void scheduleRegionalIncidents(String name, Loader<Incident> direct, String backupUrl,
+            Parser<Incident> backup) {
+        String url = config.getProperty(name + ".backup.url", backupUrl);
+        scheduleLoader(name, 180, () -> upToDate(name, direct, () -> read(url, backup)),
+                batch -> replaceRegionalIncidents(name, batch.rows(), batch.published()));
+    }
+
+    /**
+     * Lee la fuente directa o, si falla o no está al día, la de respaldo.
+     *
+     * @param name nombre de la fuente, para el registro
+     * @param direct fuente directa
+     * @param backup fuente de respaldo
+     * @return las incidencias de la primera que está al día
+     * @throws Exception el error de la fuente directa, si la de respaldo tampoco sirve
+     */
+    private Batch<Incident> upToDate(String name, Loader<Incident> direct, Loader<Incident> backup) throws Exception {
+        String key = name + ".backup";
+        try {
+            var batch = requireCurrent(direct.load());
+            warnings.remove(key);
+            return batch;
+        } catch (InterruptedException e) {
+            throw e;
+        } catch (Exception e) {
+            Batch<Incident> copy;
+            try {
+                copy = requireCurrent(backup.load());
+            } catch (InterruptedException interrupted) {
+                throw interrupted;
+            } catch (Exception other) {
+                e.addSuppressed(other);
+                throw e;
             }
-        }, publish);
+            warnOnce(key, "Fuente " + name + ": se usa la copia de la DGT (" + e.getMessage() + ")");
+            return copy;
+        }
+    }
+
+    /**
+     * Rechaza un documento de hace más de {@link #REGIONAL_MAX_DOCUMENT_AGE}, aunque se descargue bien.
+     *
+     * @param <T> tipo de los elementos
+     * @param batch documento leído
+     * @return el mismo documento
+     * @throws IOException si es demasiado antiguo
+     */
+    private static <T> Batch<T> requireCurrent(Batch<T> batch) throws IOException {
+        Instant published = batch.published();
+        if (published != null && published.isBefore(Instant.now().minus(REGIONAL_MAX_DOCUMENT_AGE))) {
+            throw new IOException("Datos sin actualizar desde " + published);
+        }
+        return batch;
+    }
+
+    /**
+     * Registra un aviso solo si es distinto del último de la misma clave: un fallo que dura horas se repite
+     * en cada descarga.
+     *
+     * @param key fuente a la que se refiere
+     * @param message aviso
+     */
+    private void warnOnce(String key, String message) {
+        if (!message.equals(warnings.put(key, message))) {
+            log.warn(message);
+        }
     }
 
     /**
@@ -490,6 +595,7 @@ public final class TrafficFeeds implements TrafficSource, AutoCloseable {
                 publish.accept(batch);
                 Instant published = published(batch);
                 statuses.put(name, new FeedStatus(name, true, batch.rows().size(), published, ""));
+                warnings.remove(name);
                 log.info("Fuente {}: {} registros ({} ms)", name, batch.rows().size(),
                         (System.nanoTime() - begin) / 1_000_000);
             } catch (InterruptedException e) {
@@ -503,8 +609,8 @@ public final class TrafficFeeds implements TrafficSource, AutoCloseable {
                 var previous = statuses.get(name);
                 statuses.put(name, new FeedStatus(name, false, previous.records(), previous.updated(),
                         e.getClass().getSimpleName() + ": " + e.getMessage()));
-                log.warn("Fuente {}: no se pudo actualizar ({}: {}). Se mantienen los últimos datos válidos.", name,
-                        e.getClass().getSimpleName(), e.getMessage());
+                warnOnce(name, "Fuente " + name + ": no se pudo actualizar (" + e.getClass().getSimpleName() + ": "
+                        + e.getMessage() + "). Se mantienen los últimos datos válidos.");
             } finally {
                 running.set(false);
             }

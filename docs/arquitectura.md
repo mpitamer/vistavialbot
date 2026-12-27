@@ -66,6 +66,11 @@ flowchart LR
   una sola copia (la de la DGT), pero conserva la autonómica y la equivalencia entre ambas: si el parte de la DGT se
   queda sin actualizar, los avisos usan la copia autonómica, y lo ya avisado con un identificador no se repite con el
   otro.
+- **Incidencias autonómicas con respaldo.** Se leen de su organismo (`LiveIncidents`) y, si falla o sus datos no están
+  al día, de la copia de la DGT (`RegionalIncidents`), que en diciembre de 2026 estuvo días congelada sin dar error. Un
+  documento de más de 2 horas no se acepta; la página vasca no indica su fecha y se rechaza si pasa 24 horas sin
+  novedades. No se usa la API de Open Data Euskadi porque no dice qué incidencias han terminado. Los datos vascos se
+  extraen del código de esa página: si la rediseñan, habrá que adaptar `LiveIncidents.basque`.
 - **Sin framework de Telegram.** La Bot API es HTTP + JSON; un cliente propio de unas 200 líneas sobre el `HttpClient`
   del JDK da control total sobre los tiempos de espera, el error 429 (`retry_after`) y la subida de imágenes, y evita
   dependencias que cambian de versión con frecuencia.

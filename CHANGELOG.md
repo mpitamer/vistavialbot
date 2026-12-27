@@ -5,6 +5,13 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 
 ## [Sin publicar]
 
+### Corregido
+- Las incidencias de Cataluña y del País Vasco habían desaparecido porque la copia que ofrece la DGT llevaba días sin
+  actualizarse. Ahora se leen directamente del Servei Català de Trànsit y del Gobierno Vasco, y la copia de la DGT
+  queda de respaldo. Las de Cataluña indican además el sentido respecto al PK.
+- Un fallo de una fuente se avisa en el registro una sola vez mientras dura, con el nombre de la fuente y, si sus datos
+  son antiguos, su fecha. Antes se repetía cada 3 minutos.
+
 ## [1.10.0] - 2026-12-22
 
 ### Seguridad

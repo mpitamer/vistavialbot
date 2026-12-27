@@ -6,6 +6,7 @@ package es.vistavial.application;
 
 import es.vistavial.domain.GeoPoint;
 import es.vistavial.domain.Municipality;
+import es.vistavial.domain.Region;
 import es.vistavial.domain.Roads;
 import java.io.BufferedReader;
 import java.io.IOException;
@@ -14,6 +15,7 @@ import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -57,6 +59,8 @@ public final class Municipalities {
     private final List<Entry> entries;
     /** Municipios por código del INE. */
     private final Map<String, Municipality> byCode = new HashMap<>();
+    /** Municipios de cada comunidad con organismo de tráfico propio. */
+    private final Map<Region, List<Municipality>> byRegion = new EnumMap<>(Region.class);
 
     /**
      * Crea el buscador con la lista ya leída.
@@ -65,7 +69,12 @@ public final class Municipalities {
      */
     private Municipalities(List<Entry> entries) {
         this.entries = entries;
-        entries.forEach(e -> byCode.put(e.municipality().code(), e.municipality()));
+        for (Entry e : entries) {
+            Municipality m = e.municipality();
+            byCode.put(m.code(), m);
+            Region.ofProvince(m.province())
+                    .ifPresent(r -> byRegion.computeIfAbsent(r, k -> new ArrayList<>()).add(m));
+        }
     }
 
     /**
@@ -156,6 +165,18 @@ public final class Municipalities {
      */
     public Optional<Municipality> get(String code) {
         return Optional.ofNullable(byCode.get(code));
+    }
+
+    /**
+     * Municipio de la comunidad más próximo al punto.
+     *
+     * @param point posición
+     * @param region comunidad
+     * @return el municipio, o vacío si no hay ninguno de esa comunidad
+     */
+    public Optional<Municipality> nearest(GeoPoint point, Region region) {
+        return byRegion.getOrDefault(region, List.of()).stream()
+                .min(Comparator.comparingDouble(m -> point.distanceKm(m.point())));
     }
 
     /**

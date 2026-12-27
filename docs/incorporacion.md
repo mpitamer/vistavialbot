@@ -72,8 +72,8 @@ hilos (`jcmd <pid> Thread.dump_to_file`).
 | `incidents` | Parte de incidencias de la DGT | 3 min | 4,2 MB (144 KB comprimido) |
 | `panel.locations` | Ubicación de los paneles de mensaje variable | 3 h | 4,6 MB (110 KB comprimido) |
 | `panels` | Mensajes activos de los paneles | 3 min | 5 MB (96 KB comprimido) |
-| `sct`, `sct.incidents` | Cámaras e incidencias de Cataluña | 3 h / 3 min | 21 KB / 1,1 MB (35 KB comprimido) |
-| `euskadi`, `euskadi.incidents` | Cámaras e incidencias del País Vasco | 3 h / 3 min | Paginado / 0,6 MB (21 KB comprimido) |
+| `sct`, `sct.incidents` | Cámaras e incidencias de Cataluña | 3 h / 3 min | 21 KB / 110 KB |
+| `euskadi`, `euskadi.incidents` | Cámaras e incidencias del País Vasco | 3 h / 3 min | Paginado / 85 KB |
 | `vitoria` | Cámaras municipales de Vitoria-Gasteiz (desactivada por defecto) | 3 h | Pequeño |
 
 `HttpFetcher#get` pide las publicaciones comprimidas (gzip). Las de la DGT y las incidencias autonómicas lo admiten y
